@@ -304,10 +304,13 @@ public struct Call {
 
     static let settingNames = SettingChange.Kind.allCases.filter { !SettingChange.Kind.aiOnly.contains($0) }.map(\.word) + ["open-at-login"] + SettingChange.Kind.aiOnly.map(\.word)
 
+    static let retiredSettings: [String: (value: String, note: String)] = [
+        "strip-height": ("compact", "strip-height is no longer a setting, because the strip is always compact. Nothing was changed."),
+    ]
+
     func setting(_ name: String) -> (value: String, choices: String) {
         let settings = workspaces.settings
         switch name {
-        case "strip-height": return (settings.usesTallStrip ? "regular" : "compact", "compact, regular")
         case "switch-to-opened-apps": return (settings.switchesToOpenedApps ? "on" : "off", "on, off")
         case "auto-collapse-groups": return (settings.autoCollapsesGroups ? "on" : "off", "on, off")
         case "check-for-updates": return (settings.checksForUpdates ? "on" : "off", "on, off")
@@ -333,9 +336,6 @@ public struct Call {
             return value == "on"
         }
         switch name {
-        case "strip-height":
-            guard ["compact", "regular"].contains(value) else { throw ControlError.usage("strip-height is compact or regular.") }
-            return .change(.tallStrip(value == "regular"))
         case "switch-to-opened-apps": return .change(.switchesToOpenedApps(try onOff()))
         case "auto-collapse-groups": return .change(.autoCollapsesGroups(try onOff()))
         case "check-for-updates": return .change(.checksForUpdates(try onOff()))
@@ -393,7 +393,6 @@ extension SettingChange.Kind {
 
     var word: String {
         switch self {
-        case .tallStrip: return "strip-height"
         case .switchesToOpenedApps: return "switch-to-opened-apps"
         case .autoCollapsesGroups: return "auto-collapse-groups"
         case .checksForUpdates: return "check-for-updates"
@@ -407,7 +406,6 @@ extension SettingChange.Kind {
 
     var title: String {
         switch self {
-        case .tallStrip: return "Strip height"
         case .switchesToOpenedApps: return "Switch to an app's tab when it opens"
         case .autoCollapsesGroups: return "Collapse a tab group when you leave it"
         case .checksForUpdates: return "Check for updates every day"

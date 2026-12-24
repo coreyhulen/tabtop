@@ -219,7 +219,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         picker?.orderOut(nil)
         if let section { settingsWindow?.select(section) }
-        settingsWindow?.show(on: screen, below: manager.desk.workspaces.settings.stripHeight)
+        settingsWindow?.show(on: screen, below: StripLayout.compactHeight)
     }
 
     @discardableResult
@@ -322,9 +322,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func display(of tab: TabID) -> DisplayID? { manager?.desk.workspaces.strip(holding: tab)?.display }
 
     private func placeEditor() {
-        guard let layoutEditor, let manager, let display = display(of: layoutEditor.model.tab), let screen = screen(for: display) else { return }
+        guard let layoutEditor, let display = display(of: layoutEditor.model.tab), let screen = screen(for: display) else { return }
         let middle = panels[display]?.strip.middle(of: layoutEditor.model.tab) ?? screen.frame.width / 2
-        layoutEditor.place(under: screen.frame.minX + middle, in: screen.area(below: manager.desk.workspaces.settings.stripHeight))
+        layoutEditor.place(under: screen.frame.minX + middle, in: screen.area(below: StripLayout.compactHeight))
     }
 
     private func updateEditor() {
@@ -359,8 +359,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         replacePicker { iconPicker?.close() }
         colorPicker.onClose = { [weak self] in self?.giveFocusBack() }
         colorPicker.begin(from: current, change: change) { if let last = $0 { done(last) } }
-        let height = manager?.desk.workspaces.settings.stripHeight ?? 0
-        colorPicker.show(near: NSEvent.mouseLocation, in: display.flatMap(screen)?.area(below: height))
+        colorPicker.show(near: NSEvent.mouseLocation, in: display.flatMap(screen)?.area(below: StripLayout.compactHeight))
     }
 
     static func editingMenu() -> NSMenu {
@@ -434,7 +433,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             panels[id] = nil
         }
         for display in displays {
-            let frame = stripReveal.frame(on: display, height: manager.desk.workspaces.settings.stripHeight, isDragging: false)
+            let frame = stripReveal.frame(on: display, height: StripLayout.compactHeight, isDragging: false)
             let panel = panels[display.id] ?? StripPanel(frame: DisplayArea.topLeftOrigin(fromAppKit: frame, primaryHeight: primaryHeight))
             panels[display.id] = panel
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
@@ -442,7 +441,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         showOrHideStrips()
         panels.values.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
         if let settingsWindow, let screen = settingsWindow.screen ?? NSScreen.main {
-            settingsWindow.keep(in: screen.area(below: manager.desk.workspaces.settings.stripHeight))
+            settingsWindow.keep(in: screen.area(below: StripLayout.compactHeight))
         }
         updateStrips()
         placeEditor()
@@ -451,7 +450,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func showOrHideStrips() {
         guard let manager else { return }
         let desk = manager.desk
-        let height = desk.workspaces.settings.stripHeight
+        let height = StripLayout.compactHeight
         let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
         let covers = desk.filledDisplays.reduce(into: [:]) { $0[$1] = StripCover.filled }
             .merging(manager.fullScreenDisplays.map { ($0, .fullScreen) }) { $1 }
@@ -615,7 +614,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) },
             .separator(),
             ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
-            ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) },
+            ActionItem("Quit Tabtop") { [weak self] in self?.perform(.quit) },
         ]), event, for: strip, on: display)
     }
 
@@ -653,10 +652,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if blockedBy == .aeroSpace { note("Waiting for AeroSpace to quit") }
         problems.forEach(note)
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-        if let manager {
-            menu.addItem(ActionItem("New Tab") { [weak self] in self?.perform(.newTab()) })
-            menu.addItem(ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) })
-            menu.addItem(.separator())
+        if manager != nil {
             menu.addItem(ActionItem("Settings…") { [weak self] in
                 self?.showSettings(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
             })
@@ -669,7 +665,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 })
             }
         }
-        menu.addItem(ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) })
+        menu.addItem(ActionItem("Quit Tabtop") { [weak self] in self?.perform(.quit) })
     }
 }
 

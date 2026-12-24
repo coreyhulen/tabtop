@@ -53,7 +53,7 @@ extension Desk {
     func dropZone(at pointer: CGPoint, for window: WindowID, keeping gap: TabSpot?) -> DropZone? {
         guard records[window] != nil, let display = displays.first(where: { $0.bounds.contains(pointer) }),
               let strip = workspaces.strip(on: display.id) else { return nil }
-        let height = workspaces.settings.stripHeight
+        let height = StripLayout.compactHeight
         let top = display.usable.minY - height
         guard pointer.y >= top, pointer.y < display.usable.minY + Self.dockBand else { return nil }
         guard pointer.y < display.usable.minY else { return docking(window, on: strip) }

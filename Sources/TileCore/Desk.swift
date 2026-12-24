@@ -742,11 +742,7 @@ public struct Desk {
     }
 
     mutating func changeSettings(_ change: (inout Preferences) -> Void) {
-        let old = workspaces.settings.stripHeight
         change(&workspaces.settings)
-        let added = workspaces.settings.stripHeight - old
-        guard added != 0 else { return }
-        displaysChanged(to: displays.map { $0.reservingStrip(added) })
     }
 
     mutating func applyDefaultsToEveryTab() {
@@ -1020,7 +1016,7 @@ public struct Desk {
 
         var frames = layoutFrames(of: tab)
         if let id = layout.maximized { frames[id] = area }
-        if let id = layout.filled, let display = self.area(of: tab) { frames[id] = display.usableWithoutStrip(workspaces.settings.stripHeight) }
+        if let id = layout.filled, let display = self.area(of: tab) { frames[id] = display.usableWithoutStrip(StripLayout.compactHeight) }
         for id in ids {
             guard var record = records[id], record.isPresent else { continue }
             if let frame = frames[id] {

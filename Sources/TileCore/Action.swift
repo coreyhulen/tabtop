@@ -4,16 +4,15 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case tallStrip(Bool), switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), checksForUpdates(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), checksForUpdates(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case tallStrip, switchesToOpenedApps, autoCollapsesGroups, checksForUpdates, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case switchesToOpenedApps, autoCollapsesGroups, checksForUpdates, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
         switch self {
-        case .tallStrip: return .tallStrip
         case .switchesToOpenedApps: return .switchesToOpenedApps
         case .autoCollapsesGroups: return .autoCollapsesGroups
         case .checksForUpdates: return .checksForUpdates
@@ -434,7 +433,6 @@ extension Desk {
             }
             changeSettings {
                 switch change {
-                case .tallStrip(let value): $0.usesTallStrip = value
                 case .switchesToOpenedApps(let value): $0.switchesToOpenedApps = value
                 case .autoCollapsesGroups(let value): $0.autoCollapsesGroups = value
                 case .checksForUpdates(let value): $0.checksForUpdates = value

@@ -233,7 +233,7 @@ final class SocketTests: XCTestCase {
         try host.desk.perform(.newTab())
         feed.flush()
         feed.flush()
-        try host.desk.perform(.change(.tallStrip(true)))
+        try host.desk.perform(.change(.autoCollapsesGroups(false)))
         feed.changed()
         feed.changed()
         wait(for: [lines], timeout: 5)

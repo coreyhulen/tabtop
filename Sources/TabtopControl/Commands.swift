@@ -412,16 +412,22 @@ public enum Commands {
         desktopCommand("toggle", "Show the desktop, or go back to the tab.") { !$0 },
     ]
 
-    private static let settingName = Parameter.argument("name", .choice(Call.settingNames), "The setting.")
+    private static let settingName: Parameter = {
+        var name = Parameter.argument("name", .choice(Call.settingNames), "The setting.")
+        name.retiredChoices = Array(Call.retiredSettings.keys)
+        return name
+    }()
 
     private static let settings: [Command] = [
         command("settings list", "List every setting.", place: .appOrSaved, columns: ["name", "value", "choices"]) { Answer(result: $0.settings, message: "") },
         command("settings get", "Show one setting.", [settingName], place: .appOrSaved) { call in
-            let value = call.setting(call.text("name")!).value
+            let name = call.text("name")!
+            let value = Call.retiredSettings[name]?.value ?? call.setting(name).value
             return Answer(result: .string(value), message: value)
         },
         command("settings set", "Change a setting.", [settingName, .argument("value", .text, "The new value.")], actions: [.change, .openAtLogin]) { call in
             let name = call.text("name")!
+            if let retired = Call.retiredSettings[name] { return Answer(result: .string(retired.value), message: retired.note) }
             try call.act(try call.change(setting: name, to: call.text("value")!))
             let value = call.setting(name).value
             return Answer(result: .string(value), message: "\(name) is \(value).")

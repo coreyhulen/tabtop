@@ -26,7 +26,6 @@ public struct StripGroup: Equatable {
 
 public struct StripLayout: Equatable {
     public static let compactHeight: CGFloat = 26
-    public static let tallHeight: CGFloat = 32
     static let leading: CGFloat = 38
     static let plusSize: CGFloat = 20
     static let trailing: CGFloat = 50

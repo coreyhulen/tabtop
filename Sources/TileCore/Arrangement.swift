@@ -59,7 +59,6 @@ extension Desk {
     }
 
     public mutating func putBack(_ before: Desk, changedTo after: Desk) {
-        let height = workspaces.settings.stripHeight
         workspaces = workspaces.putBack(before.workspaces, changedTo: after.workspaces)
         for (id, record) in records {
             records[id]!.settledTab = workspaces.windows[id]
@@ -72,8 +71,6 @@ extension Desk {
                 records[id]!.invalidate()
             }
         }
-        let added = workspaces.settings.stripHeight - height
-        if added != 0 { displaysChanged(to: displays.map { $0.reservingStrip(added) }) }
         arrange()
     }
 }

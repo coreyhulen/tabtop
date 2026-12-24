@@ -28,12 +28,6 @@ struct GeneralSettings: View {
                 if let problem = model.loginProblem { Text(problem).foregroundStyle(.red) }
             }
             Section {
-                Picker("Strip height", selection: model.setting(\.usesTallStrip, SettingChange.tallStrip)) {
-                    Text("Compact").tag(false)
-                    Text("Regular").tag(true)
-                }.pickerStyle(.segmented)
-            }
-            Section {
                 Toggle("Switch to an app's tab when it opens", isOn: model.setting(\.switchesToOpenedApps, SettingChange.switchesToOpenedApps))
             } footer: {
                 SectionNote("For apps you assigned to a tab. When off, they open in their tab and you stay where you are.")

@@ -58,6 +58,7 @@ public struct Parameter {
     public let isRequired: Bool
     public let repeats: Bool
     public let help: String
+    var retiredChoices: [String] = []
 
     static func argument(_ name: String, _ kind: Kind, _ help: String, isRequired: Bool = true, repeats: Bool = false) -> Parameter {
         Parameter(name: name, kind: kind, style: .argument, isRequired: isRequired, repeats: repeats, help: help)
@@ -136,7 +137,7 @@ public struct Command {
                 guard !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
                     throw ControlError.usage("“\(name)” contains control characters.")
                 }
-                guard parameter.choices.isEmpty || parameter.choices.contains(value) else {
+                guard parameter.choices.isEmpty || parameter.choices.contains(value) || parameter.retiredChoices.contains(value) else {
                     throw ControlError.usage("“\(value)” is not a choice for \(name). Use \(parameter.choices.joined(separator: ", ")).")
                 }
                 if parameter.kind == .length, Length(value) == nil { throw ControlError.usage("“\(value)” is neither a number of points nor a percentage such as 25%.") }

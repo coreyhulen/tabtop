@@ -94,6 +94,9 @@ struct AIService {
             throw ControlError.refused("Tabtop is not taking changes or questions from AI apps. The person can turn this on in Tabtop under Settings > AI.")
         }
         guard let tool = AITools.all.first(where: { $0.name == call.name }) else { throw ControlError.usage("There is no tool “\(AIText.clean(call.name))”.") }
+        if tool.name == "change_settings", let retired = call.input["name"]?.string.flatMap({ Call.retiredSettings[$0] }) {
+            return answer(retired.note, tool, changed: false, host)
+        }
         do {
             try Schema.check(call.input, against: tool.input)
             return try carryOut(tool, call)
