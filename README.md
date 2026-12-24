@@ -48,7 +48,8 @@ In Terminal:
     curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash
 
 This downloads the latest [release](https://github.com/coreyhulen/tabtop/releases), checks its signature and puts Tabtop in
-your Applications folder. Run it again to update. It never asks for your password, and stops if Tabtop is running.
+your Applications folder. To update, use Settings > About, or run it again. It never asks
+for your password, and stops if Tabtop is running.
 
 ## Build it yourself
 
@@ -139,7 +140,8 @@ So far this has been tested with simulated connections only. [More about AI apps
 
 ## Privacy
 
-Tabtop itself sends nothing anywhere. It has no account, no statistics and no network connection.
+Tabtop has no account and no statistics, and sends nothing about you or your windows. It goes online only to look for and
+download updates, from GitHub, when you ask it to or turn on the daily check. That check is off until you turn it on.
 
 What it saves stays in `~/Library/Application Support/Tabtop`: your tabs, rules and settings, where windows go back to, and
 which AI apps connected. Window titles are never saved or logged. It keeps a scrambled form of some titles, to recognize a

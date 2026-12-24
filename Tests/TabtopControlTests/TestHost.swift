@@ -64,7 +64,7 @@ final class TestHost: ControlHost {
         case .openAtLogin(let value): login = value; outside.append(action)
         case .undoAI(let steps, let force): try aiChanges.undo(steps, on: self, force: force)
         case .undoImport(let force): try imports.undo(on: self, force: force)
-        case .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .quit: outside.append(action)
+        case .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .checkForUpdates, .installUpdate, .quit: outside.append(action)
         case .installCommand:
             outside.append(action)
             result.note = "Made a link."
@@ -99,6 +99,7 @@ final class TestHost: ControlHost {
     var opensAtLogin: String { login ? "on" : "off" }
     var version: String { "0.3" }
     var commit: String { "abc" }
+    var updateStatus = UpdateStatus.unknown
 }
 
 class ControlTestCase: XCTestCase {

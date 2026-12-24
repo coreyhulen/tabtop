@@ -102,7 +102,7 @@ final class CoverageTests: ControlTestCase {
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "strip-height", "regular"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
         ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "apps"], ["settings", "close"],
-        ["open-link", "accessibility"],
+        ["open-link", "accessibility"], ["update", "check"], ["update", "install"],
     ]
 
     private func prepare() {
@@ -280,12 +280,12 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("check-for-updates", "on"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
                               ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 9)
+        XCTAssertEqual(ok("settings", "list").array!.count, 10)
     }
 
     func testPlacingAFloatingWindow() {

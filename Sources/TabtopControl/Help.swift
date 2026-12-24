@@ -7,7 +7,7 @@ public enum Help {
     private static let topicSummaries = [
         "tab": "Make, change, move and close tabs.", "group": "Make and change tab groups.", "window": "Move, focus, float and tile windows.",
         "layout": "Change how a tab arranges its windows.", "app": "Choose where apps open.", "icon": "Find icons.", "desktop": "Show or hide the desktop.",
-        "settings": "Read and change settings.", "shortcuts": "Read and change keyboard shortcuts.", "config": "Save or replace the whole setup.",
+        "settings": "Read and change settings.", "shortcuts": "Read and change keyboard shortcuts.", "config": "Save or replace the whole setup.", "update": "Look for a newer Tabtop and install it.",
         "ai": "Connect AI apps, and see or undo what they changed.",
     ]
 

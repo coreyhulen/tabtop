@@ -57,6 +57,9 @@ It also copies two of them to `docs/images`. Commit those only when the look cha
 Only the owner releases. Put the new number in `VERSION`, commit, push, and run `make release`. It lists anything that is
 missing, such as the certificate, and builds nothing until all is there. The result is a draft on GitHub.
 
+Installed copies look for a tag such as `v0.4` with a file named `Tabtop.zip`, signed by the same team. Changing any of these
+stops their updates.
+
 ## Safety
 
 - The owner uses Tabtop on this Mac. Never start it, never run `tabtop bench`, `tabtop parktest` or `tabtop restore`, and
@@ -64,6 +67,7 @@ missing, such as the certificate, and builds nothing until all is there. The res
 - `scripts/build-app.sh`, which `make app`, `make run` and `make install` use, replaces `dist`. Never run any of them, or
   `make uninstall` or `make clean`, while Tabtop runs. The owner rebuilds.
 - Save window positions before anything moves, and always put every window back on quit and after a crash.
+- Go online only for updates, in `Sources/TabtopUI/Updater.swift`, and only when the person asks or turned on the daily check.
 - No keyboard event taps. No network ports. The only way in is the socket that this user alone can open.
 - Never log or save a window title. A salted hash is the most that may reach the disk.
 - Names and titles come from other programs. Clean them before an AI app or a terminal sees them.

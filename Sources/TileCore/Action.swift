@@ -4,11 +4,11 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case tallStrip(Bool), switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case tallStrip(Bool), switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), checksForUpdates(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case tallStrip, switchesToOpenedApps, autoCollapsesGroups, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case tallStrip, switchesToOpenedApps, autoCollapsesGroups, checksForUpdates, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
@@ -16,6 +16,7 @@ public enum SettingChange: Equatable {
         case .tallStrip: return .tallStrip
         case .switchesToOpenedApps: return .switchesToOpenedApps
         case .autoCollapsesGroups: return .autoCollapsesGroups
+        case .checksForUpdates: return .checksForUpdates
         case .defaultLayout: return .defaultLayout
         case .defaultGap: return .defaultGap
         case .allowsAI: return .allowsAI
@@ -47,6 +48,7 @@ public enum Action: Equatable {
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case rememberColor(TabColor), applyConfig(Config)
     case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, openLink(AppLink), installCommand
+    case checkForUpdates, installUpdate
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
     public enum Kind: String, CaseIterable {
@@ -58,7 +60,7 @@ public enum Action: Equatable {
         case assignApp, assignWindow, addWindowRule, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
-        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, openLink, installCommand, undoAI, undoImport, quit
+        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
     }
 
     public var kind: Kind {
@@ -127,6 +129,8 @@ public enum Action: Equatable {
         case .closeLayoutEditor: return .closeLayoutEditor
         case .openLink: return .openLink
         case .installCommand: return .installCommand
+        case .checkForUpdates: return .checkForUpdates
+        case .installUpdate: return .installUpdate
         case .undoAI: return .undoAI
         case .undoImport: return .undoImport
         case .quit: return .quit
@@ -420,6 +424,7 @@ extension Desk {
                 case .tallStrip(let value): $0.usesTallStrip = value
                 case .switchesToOpenedApps(let value): $0.switchesToOpenedApps = value
                 case .autoCollapsesGroups(let value): $0.autoCollapsesGroups = value
+                case .checksForUpdates(let value): $0.checksForUpdates = value
                 case .defaultLayout(let kind): $0.defaultLayout = kind
                 case .defaultGap(let gap): $0.defaultGap = gap
                 case .allowsAI(let value): $0.allowsAI = value
@@ -435,7 +440,7 @@ extension Desk {
         case .resetShortcuts: changeSettings { $0.shortcuts = Shortcuts() }
         case .rememberColor(let color): workspaces.rememberColor(color)
         case .applyConfig(let config): try apply(config)
-        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .undoAI, .undoImport, .quit: throw ActionError.needsApp
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: throw ActionError.needsApp
         }
         return ActionResult()
     }

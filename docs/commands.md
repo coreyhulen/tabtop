@@ -142,6 +142,14 @@ Connect AI apps, and see or undo what they changed.
 - `tabtop ai changes`: List the last changes AI apps made, newest first.
 - `tabtop ai undo [--steps <steps>] [--force]`: Undo the last changes AI apps made.
 
+### tabtop update
+
+Look for a newer Tabtop and install it.
+
+- `tabtop update status`: Show whether a newer Tabtop is known. It does not go online.
+- `tabtop update check`: Ask GitHub for the latest version. “tabtop update status” shows the answer.
+- `tabtop update install`: Install the version that “update check” found. Tabtop puts every window back and restarts.
+
 - `tabtop mcp`: Answer an AI app over MCP. The AI app starts this itself.
 ### Other commands
 
@@ -163,7 +171,7 @@ Connect AI apps, and see or undo what they changed.
 What AI apps can use. Several take an `operation`.
 
 - `get_state`: Look at the windows and tabs. Same as `tabtop tab list`, `tabtop group list`, `tabtop window list`, `tabtop layout get`, `tabtop app list`, `tabtop settings list`, `tabtop settings get`, `tabtop shortcuts list`, `tabtop ai changes`, `tabtop status`.
-- `look_up`: Look something up. Same as `tabtop app installed`, `tabtop icon search`, `tabtop ai connections`, `tabtop ai setup`.
+- `look_up`: Look something up. Same as `tabtop app installed`, `tabtop icon search`, `tabtop ai connections`, `tabtop ai setup`, `tabtop update status`.
 - `apply_layout`: Arrange tabs and windows. Same as `tabtop layout apply`.
 - `edit_tabs`: Make and change tabs. Operations: `new`, `select`, `next`, `previous`, `rename`, `use_app_names`, `color`, `icon`, `move`, `duplicate`, `send`, `reopen`. Same as `tabtop tab new`, `tabtop tab select`, `tabtop tab next`, `tabtop tab previous`, `tabtop tab rename`, `tabtop tab use-app-names`, `tabtop tab color`, `tabtop tab icon`, `tabtop tab move`, `tabtop tab duplicate`, `tabtop tab send`, `tabtop tab reopen`.
 - `close_tabs`: Close tabs. Operations: `tab_close`, `tab_close_others`, `tab_close_right`, `group_close`. Same as `tabtop tab close`, `tabtop tab close-others`, `tabtop tab close-right`, `tabtop group close`.
@@ -179,6 +187,8 @@ What AI apps can use. Several take an `operation`.
 - `undo_import`: Undo the last import. Same as `tabtop config undo-import`.
 - `open_things`: Open apps, Settings, the layout editor and links. Operations: `app_open`, `settings_open`, `settings_close`, `layout_edit`, `layout_close_editor`, `open_link`. Same as `tabtop app open`, `tabtop settings open`, `tabtop settings close`, `tabtop layout edit`, `tabtop layout close-editor`, `tabtop open-link`.
 - `install_command`: Install the tabtop command. Same as `tabtop install-cli`.
+- `check_for_updates`: Check for a new Tabtop. Same as `tabtop update check`.
+- `install_update`: Update Tabtop. Same as `tabtop update install`.
 - `quit_tabtop`: Quit Tabtop. Same as `tabtop quit`.
 - `undo`: Undo AI changes. Same as `tabtop ai undo`.
 <!-- end of commands -->

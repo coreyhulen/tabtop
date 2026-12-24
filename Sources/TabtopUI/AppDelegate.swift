@@ -20,6 +20,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     public let aiChanges = AIChanges()
     public let aiConnections = AIConnections(file: StateStore.folder.appendingPathComponent("ai-apps.json"))
     private let imports = Imports(backups: Backups(folder: StateStore.folder))
+    private let updater = Updater(version: AppInfo.version, app: Bundle.main.bundleURL, restart: Outside.restart)
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
@@ -43,6 +44,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         aiChanges.onChange = { [weak self] in self?.updateSettings() }
         aiConnections.onChange = { [weak self] in self?.updateSettings() }
         imports.onChange = { [weak self] in self?.updateSettings() }
+        updater.onChange = { [weak self] in self?.updateSettings() }
         startAnsweringCommands()
         watchForUnblocking()
         startWhenAllowed()
@@ -100,6 +102,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         self.manager = manager
         manager.onChange = { [weak self] in
             self?.updateStrips()
+            self?.followUpdateSetting()
             if self?.controlServer?.isWatched == true { self?.controlFeed?.changed() }
         }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
@@ -115,6 +118,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         registerShortcuts()
         placeStrips()
         manager.start()
+        followUpdateSetting()
+    }
+
+    private func followUpdateSetting() {
+        if let manager { updater.setAutomatic(manager.desk.workspaces.settings.checksForUpdates) }
     }
 
     private func stopAnsweringCommands() {
@@ -175,7 +183,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let changes = aiChanges.all.reversed().map { SettingsState.AIChange(id: $0.id, date: $0.date, client: $0.client, summary: $0.summary) }
         let connections = Dictionary(uniqueKeysWithValues: AIApp.allCases.map { ($0, aiConnections.status(of: $0, command: command)) })
         return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks, aiChanges: changes, connections: connections,
-                             command: command, canUndoImport: imports.canUndo)
+                             command: command, canUndoImport: imports.canUndo, update: updater.status)
     }
 
     private func updateSettings() {
@@ -224,6 +232,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .quit: Outside.quit()
         case .openLink(let link): Outside.open(link)
         case .installCommand: return ActionResult(note: try Outside.installCommand())
+        case .checkForUpdates: try updater.check()
+        case .installUpdate: try updater.install()
         case .openAtLogin(let value):
             try Outside.setOpensAtLogin(value)
             settingsWindow?.model.refreshStatus()
@@ -591,6 +601,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         statusItem = item
     }
 
+    private func installUpdateShowingProblems() {
+        perform(.openSettings(.about))
+        settingsWindow?.model.installUpdate()
+    }
+
     public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         func note(_ text: String) { menu.addItem(.note(text)) }
@@ -605,6 +620,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             menu.addItem(ActionItem("Settings…") { [weak self] in
                 self?.showSettings(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
             })
+            if case .available(let version) = updater.status {
+                menu.addItem(ActionItem("Install Tabtop \(version) and Restart") { [weak self] in self?.installUpdateShowingProblems() })
+            } else {
+                menu.addItem(ActionItem("Check for Updates…") { [weak self] in
+                    self?.perform(.checkForUpdates)
+                    self?.perform(.openSettings(.about))
+                })
+            }
         }
         menu.addItem(ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) })
     }
@@ -672,6 +695,7 @@ extension AppDelegate: ControlHost {
     }
 
     public var command: String { Outside.command.path }
+    public var updateStatus: UpdateStatus { updater.status }
 
     public var isWaitingFor: String? {
         guard manager == nil else { return nil }
