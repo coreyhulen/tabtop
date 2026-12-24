@@ -21,15 +21,17 @@ scripts/swift-build.sh "$config" --product tabtop
 binaries="$(scripts/swift-build.sh "$config" --show-bin-path)"
 
 staging="$(mktemp -d)/Tabtop.app"
-mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Helpers"
+mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Helpers" "$staging/Contents/Resources"
 cp "$binaries/TabtopApp" "$staging/Contents/MacOS/Tabtop"
 cp "$binaries/tabtop" "$staging/Contents/Helpers/tabtop"
+cp assets/Tabtop.icns "$staging/Contents/Resources/Tabtop.icns"
 cat > "$staging/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>Tabtop</string>
+    <key>CFBundleIconFile</key><string>Tabtop</string>
     <key>CFBundleIdentifier</key><string>com.coreyhulen.tabtop</string>
     <key>CFBundleName</key><string>Tabtop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
