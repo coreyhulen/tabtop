@@ -92,21 +92,38 @@ public struct Workspaces: Codable, Equatable {
     private var slots: [String: [WindowSlot]]?
     private var salt: String?
     private var joined: [WindowID: Joined]?
+    private var hasEvenDefault: Bool?
     public private(set) var desktops: Set<DisplayID> = []
     private var visitors: Set<WindowID> = []
 
     private enum CodingKeys: String, CodingKey {
         case strips, focusedDisplay, windows, recent, appRules, titleRules, stayPut, closed
-        case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined
+        case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined, hasEvenDefault
     }
 
     public static let finder = "com.apple.finder"
 
     static let closedLimit = 25
 
-    public init(displays: [DisplayID]) { showDisplays(displays) }
+    public init(displays: [DisplayID]) {
+        hasEvenDefault = true
+        showDisplays(displays)
+    }
 
-    public func layout(of tab: TabID) -> TabLayout { layouts?[tab] ?? TabLayout(kind: .free) }
+    mutating func switchToEvenDefaultOnce() {
+        guard hasEvenDefault != true else { return }
+        hasEvenDefault = true
+        layouts = layouts?.mapValues(Self.evenInsteadOfFree)
+        for index in closed.indices { closed[index].layout = closed[index].layout.map(Self.evenInsteadOfFree) }
+    }
+
+    private static func evenInsteadOfFree(_ layout: TabLayout) -> TabLayout {
+        var layout = layout
+        if layout.kind == .free { layout.kind = .even }
+        return layout
+    }
+
+    public func layout(of tab: TabID) -> TabLayout { layouts?[tab] ?? TabLayout(kind: .even) }
 
     mutating func setLayout(_ layout: TabLayout, of tab: TabID) {
         var all = layouts ?? [:]

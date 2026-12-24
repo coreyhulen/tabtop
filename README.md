@@ -39,8 +39,8 @@ They act on the display that holds the focused window.
 
 ## Layouts
 
-Each tab has its own layout. New tabs use even columns. Tabs made before layouts existed stay free, which
-leaves windows where you put them. Change it by right-clicking the tab.
+Each tab has its own layout, even columns unless you change it by right-clicking the tab. Free leaves windows
+where you put them.
 
 - Drag a border to resize neighbors. Drag a window onto another to swap them. Anywhere else, it snaps back.
 - Windows beyond the last slot stack behind one another in the slot you used last.

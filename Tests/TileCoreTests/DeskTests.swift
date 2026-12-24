@@ -54,6 +54,8 @@ final class FakeMac {
 }
 
 extension Desk {
+    mutating func freeEveryTab() { workspaces.allTabs.forEach { setLayout(.free, of: $0) } }
+
     mutating func addFreeTab(on display: DisplayID? = nil) -> TabID {
         let tab = workspaces.addTab(on: display)!
         setLayout(.free, of: tab)
@@ -80,6 +82,7 @@ class DeskTestCase: XCTestCase {
     func start(_ mac: FakeMac, _ displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil,
                grouped: Bool = true) -> Desk {
         var desk = Desk(displays: displays, saved: saved, journal: journal)
+        if saved == nil { desk.freeEveryTab() }
         _ = desk.observe(mac.infos(), arrival: .existing, versions: [:], now: 0)
         mac.run(&desk, focusing: false, now: 0)
         guard grouped && saved == nil else { return desk }

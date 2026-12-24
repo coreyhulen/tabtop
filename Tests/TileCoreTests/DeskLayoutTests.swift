@@ -17,14 +17,14 @@ final class DeskLayoutTests: DeskTestCase {
 
     private func widths(_ mac: FakeMac) -> [CGFloat] { mac.frames.sorted { $0.key < $1.key }.map(\.value.width) }
 
-    func testFirstTabStaysFreeAndNewTabsUseColumns() {
+    func testEveryTabUsesEvenColumnsByDefault() {
         var desk = Desk(displays: [external])
-        XCTAssertEqual(desk.workspaces.layout(of: desk.workspaces.strips[0].activeID).kind, .free)
+        for tab in desk.workspaces.allTabs { XCTAssertEqual(desk.workspaces.layout(of: tab).kind, .even) }
         let added = desk.workspaces.addTab()!
         XCTAssertEqual(desk.workspaces.layout(of: added).kind, .even)
     }
 
-    func testSavedStateFromTheVersionBeforeLayoutsLoadsAsFree() throws {
+    func testSavedStateFromTheVersionBeforeLayoutsLoadsAsEvenColumns() throws {
         let (mac, desk, tab) = tiled(2)
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(desk.saved)) as? [String: Any])
         var workspaces = try XCTUnwrap(json["workspaces"] as? [String: Any])
@@ -32,8 +32,47 @@ final class DeskLayoutTests: DeskTestCase {
         json["workspaces"] = workspaces
         let old = try JSONDecoder().decode(SavedDesk.self, from: JSONSerialization.data(withJSONObject: json))
         let again = start(mac, [external], saved: old)
-        XCTAssertEqual(again.workspaces.layout(of: tab).kind, .free)
+        XCTAssertEqual(again.workspaces.layout(of: tab).kind, .even)
+        XCTAssertEqual(widths(mac), [1280, 1280])
         XCTAssertEqual(again.workspaces.windows(in: tab), [1, 2])
+    }
+
+    func testStoredFreeLayoutsSwitchToEvenColumnsOnlyOnce() throws {
+        let (mac, first, tab) = tiled(2, .free)
+        var desk = first
+        desk.setGap(8, of: tab)
+        let closed = desk.addFreeTab()
+        desk.workspaces.close(closed, into: tab)
+        desk.workspaces.select(tab)
+        mac.run(&desk, now: 2)
+        let originals = mac.frames
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(desk.saved)) as? [String: Any])
+        var workspaces = try XCTUnwrap(json["workspaces"] as? [String: Any])
+        XCTAssertNotNil(workspaces.removeValue(forKey: "hasEvenDefault"))
+        json["workspaces"] = workspaces
+        let old = try JSONDecoder().decode(SavedDesk.self, from: JSONSerialization.data(withJSONObject: json))
+
+        var switched = start(mac, [external], saved: old)
+        for id in switched.workspaces.allTabs { XCTAssertEqual(switched.workspaces.layout(of: id).kind, .even) }
+        XCTAssertEqual(switched.workspaces.layout(of: tab).gap, 8)
+        XCTAssertEqual(widths(mac), [1276, 1276])
+        let journal = switched.journal()
+        let tiles = mac.frames
+        for order in switched.restoreOrders() { _ = mac.apply(order) }
+        XCTAssertEqual(mac.frames, originals)
+
+        mac.frames = tiles
+        let afterCrash = start(mac, [external], saved: switched.saved, journal: journal)
+        for order in afterCrash.restoreOrders() { _ = mac.apply(order) }
+        XCTAssertEqual(mac.frames, originals)
+
+        XCTAssertEqual(switched.workspaces.reopen(), closed)
+        XCTAssertEqual(switched.workspaces.layout(of: closed).kind, .even)
+        switched.setLayout(.free, of: tab)
+        let saved = try JSONDecoder().decode(SavedDesk.self, from: JSONEncoder().encode(switched.saved))
+        let again = start(mac, [external], saved: saved)
+        XCTAssertEqual(again.workspaces.layout(of: tab).kind, .free)
+        XCTAssertEqual(again.workspaces.layout(of: closed).kind, .even)
     }
 
     func testTilesFillTheAreaBelowTheStripAndQuitRestoresOriginals() {

@@ -147,6 +147,7 @@ public struct Desk {
     public init(displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil) {
         self.displays = displays
         workspaces = saved?.workspaces ?? Workspaces(displays: displays.map(\.id))
+        workspaces.switchToEvenDefaultOnce()
         workspaces.showDisplays(displays.map(\.id))
         let tabs = workspaces.detachWindows()
         for window in saved?.windows ?? [] {
@@ -294,16 +295,19 @@ public struct Desk {
         let entry = recovered.removeValue(forKey: info.id).flatMap { $0.pid == info.pid ? $0 : nil }
         let wasParked = Parking.isParked(info.frame, displays: bounds)
         var original = info.frame
+        var start = info.frame
         if let entry {
             let saved = Fit.recovered(entry.frame(currentSize: info.frame.size), displays)
             if wasParked || !Fit.isReachable(info.frame, displays) || Fit.close(Fit.belowStrip(saved, displays), info.frame) {
-                original = saved
+                start = saved
             }
+            original = saved
         } else if wasParked {
             original = Fit.recovered(CGRect(origin: CGPoint(x: 1e6, y: 1e6), size: info.frame.size), displays)
+            start = original
         }
 
-        var home = Fit.belowStrip(original, displays)
+        var home = Fit.belowStrip(start, displays)
         var record = WindowRecord(info: info, original: original, home: home,
                                   homesBySetup: memory?.saved.homes ?? [:], adoptedAt: now)
         record.placedByHand = memory?.saved.placedByHand ?? false
