@@ -105,7 +105,7 @@ public enum AISetup {
                            notes: ["Grok Build in Terminal also reads the Agents Window's file, so one of the two is enough."], link: .grokBuild)
         case .grokBot:
             return AIGuide(app: app, steps: [
-                .init("In Tabtop, open Settings > General and press Install Command."),
+                .init("In Tabtop, open Settings > General and press Install Command, unless it says Installed."),
                 .init("In Grok Bot, open Settings > Computer > Your computer."),
                 .init("Set “Execution on this computer” to “Ask every time”. Grok Bot then asks you before each command."),
                 .init("Paste this in a chat with your Bot.", copy: """
