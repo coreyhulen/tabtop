@@ -89,7 +89,7 @@ final class TestHost: ControlHost {
         AppNames.find(name, known: [("com.google.Chrome", "Google Chrome"), ("com.apple.mail", "Mail"), ("a.twin", "Twin"), ("b.twin", "Twin")]) { [("com.apple.finder", "Finder")] }
     }
     func displayName(_ id: DisplayID) -> String { id == "A" ? "Studio Display" : "Built-in" }
-    func iconExists(_ icon: String) -> Bool { ["star.fill", "envelope.fill", "🎉"].contains(icon) }
+    func iconExists(_ icon: String) -> Bool { (["star.fill", "envelope.fill", "🎉"] + GroupEmoji.all).contains(icon) }
     func titles(of windows: [WindowID]) -> [WindowID: String] { titles.filter { windows.contains($0.key) } }
     func problem(with shortcut: Shortcut) -> Shortcuts.Problem? { shortcut.isSafe ? taken.contains(shortcut) ? .usedByMacOS : nil : .tooPlain }
     func isInstalled(_ bundleID: String) -> Bool { !missing.contains(bundleID) }

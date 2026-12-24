@@ -30,7 +30,7 @@ Make, change, move and close tabs.
 Make and change tab groups.
 
 - `tabtop group list`: List the tab groups.
-- `tabtop group new [tab] [--name <name>] [--color <color>] [--icon <icon>]`: Put a tab in a new group.
+- `tabtop group new [tab] [--name <name>] [--color <color>] [--icon <icon>]`: Put a tab in a new group. It gets a random emoji unless you add --icon.
 - `tabtop group add [tab] <group>`: Add a tab to a group.
 - `tabtop group remove [tab]`: Take a tab out of its group.
 - `tabtop group new-tab [group] [--select]`: Make a tab in a group.

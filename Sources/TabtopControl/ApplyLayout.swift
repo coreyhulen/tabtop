@@ -25,7 +25,7 @@ enum ApplyLayout {
     private static let tab = Schema.object([
         "tab": Schema.value(reference, "An existing tab: its id, number or name. Leave it out to make a new tab."),
         "name": Schema.value(["string"], "Its name. Empty text names it after its apps."),
-        "color": Schema.value(["string"], "A built-in color, #RRGGBB or none."), "icon": Schema.value(["string"], "One emoji, a symbol name such as star.fill, or none."),
+        "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")), #RRGGBB or none."), "icon": Schema.value(["string"], "One emoji, a symbol name such as star.fill, or none."),
         "group": Schema.value(["string"], "The name or id of its group, which is made if needed, or none."),
         "display": Schema.value(reference, "The display it belongs on: its number, name or id."),
         "layout": Schema.choice(LayoutKind.allCases.map(\.word), LayoutKind.explained),
@@ -48,7 +48,7 @@ enum ApplyLayout {
     private static let place: JSONValue = ["type": ["integer", "array"], "items": ["type": "integer"], "minItems": 1, "maxItems": 50]
 
     private static let group = Schema.object([
-        "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "A built-in color or #RRGGBB."),
+        "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB."),
         "icon": Schema.value(["string"], "One emoji, a symbol name or none."), "collapsed": Schema.value(["boolean"], "Close its tabs up behind its label."),
     ], required: ["group"])
 

@@ -11,7 +11,7 @@ public enum Commands {
     private static let app = Parameter.argument("app", .app, "An app: its name or bundle id.")
     private static let display = Parameter.argument("display", .display, "A display: its number, name or id, or current.")
     private static let select = Parameter.flag("select", "Also switch to the tab.")
-    private static let color = Parameter.argument("color", .color, "A built-in color name or #RRGGBB.")
+    private static let color = Parameter.argument("color", .color, "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB.")
     private static let icon = Parameter.argument("icon", .icon, "One emoji, a symbol name such as star.fill, or none.")
     private static let layouts = LayoutKind.allCases.map(\.word)
     private static let tabColumns = ["number", "name", "windows", "layout", "groupName", "color", "icon", "isCurrent"]
@@ -150,7 +150,7 @@ public enum Commands {
         command("group list", "List the tab groups.", place: .appOrSaved, columns: ["name", "count", "color", "icon", "isCollapsed", "id"]) { call in
             Answer(result: .array(call.groups.map { call.json(group: $0.id) }), message: "")
         },
-        command("group new", "Put a tab in a new group.", [
+        command("group new", "Put a tab in a new group. It gets a random emoji unless you add --icon.", [
             tab, .option("name", .text, "The group's name."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."),
         ], actions: [.newGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor]) { call in
             let (tab, color, icon) = (try call.normalTab(), try call.color(), try call.icon())
@@ -158,7 +158,7 @@ public enum Commands {
             if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
             if let color { try call.act(.colorGroup(group, color)) }
             try remember(color, call)
-            if let icon { try call.act(.iconGroup(group, icon)) }
+            if call.has("icon") { try call.act(.iconGroup(group, icon)) }
             return Answer(result: call.json(group: group), message: "Made a group with tab \(call.label(tab)).")
         },
         command("group add", "Add a tab to a group.", [tab, .argument("group", .group, "A group: its name or id, or current.")], actions: [.joinGroup]) { call in

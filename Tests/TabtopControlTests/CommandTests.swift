@@ -335,6 +335,18 @@ final class CommandTests: ControlTestCase {
         XCTAssertFalse(ControlService(host: host).state.text().contains("Secret"))
     }
 
+    func testNewGroupsGetAnEmojiUnlessAnIconIsGiven() {
+        ["B", "C", "D"].forEach { ok("tab", "new", $0) }
+        ok("group", "new", "B")
+        ok("group", "new", "C", "--icon", "none", "--color", "green")
+        ok("group", "new", "D", "--icon", "star.fill")
+        let looks = (2...4).map { host.desk.workspaces.group(of: id($0)) }
+        XCTAssertTrue(GroupEmoji.all.contains(looks[0]?.icon ?? ""))
+        XCTAssertNil(looks[1]?.icon)
+        XCTAssertEqual(looks[1]?.color, .olive)
+        XCTAssertEqual(looks[2]?.icon, "star.fill")
+    }
+
     func testMovingInAndOutOfGroups() {
         ["B", "C", "D"].forEach { ok("tab", "new", $0) }
         ok("group", "new", "B", "--name", "G")
