@@ -43,27 +43,12 @@ enum StripAction {
 }
 
 extension TabColor {
-    private static let systemColors: [TabColor: NSColor] = [
-        .gray: .systemGray, .blue: .systemBlue, .red: .systemRed, .yellow: .systemYellow,
-        .green: .systemGreen, .pink: .systemPink, .purple: .systemPurple, .cyan: .systemCyan,
-    ]
+    var nsColor: NSColor { rgb.nsColor }
+    var chipTextColor: NSColor { rgb.textColor.nsColor }
 
-    var nsColor: NSColor { custom?.nsColor ?? Self.systemColors[self] ?? .systemGray }
+    func visible(on background: NSColor) -> NSColor { RGB(background).map { rgb.visible(on: $0).nsColor } ?? nsColor }
 
-    var chipTextColor: NSColor {
-        if let custom { return custom.textColor.nsColor }
-        return [.yellow, .cyan, .green].contains(self) ? NSColor(white: 0.1, alpha: 1) : .white
-    }
-
-    func visible(on background: NSColor) -> NSColor {
-        guard let custom, let background = RGB(background) else { return nsColor }
-        return custom.visible(on: background).nsColor
-    }
-
-    func needsOutline(on background: NSColor) -> Bool {
-        guard let custom, let background = RGB(background) else { return false }
-        return custom.contrast(with: background) < 1.6
-    }
+    func needsOutline(on background: NSColor) -> Bool { RGB(background).map { rgb.contrast(with: $0) < 1.6 } ?? false }
 }
 
 final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
@@ -247,7 +232,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         color.setFill()
         NSBezierPath(roundedRect: CGRect(x: x - 1.5, y: 1, width: 3, height: bounds.height - 2), xRadius: 1.5, yRadius: 1.5).fill()
         NSBezierPath(ovalIn: badge).fill()
-        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: RGB(color)?.textColor == .black && joined?.custom != nil ? .black : .white)
+        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: joined == nil ? .white : RGB(color)?.textColor.nsColor ?? .white)
     }
 
     private func drawDropTarget(_ frame: CGRect) {
@@ -293,7 +278,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             let extent = layout.extent(ofGroup: index).offsetBy(dx: shift, dy: 0)
             NSBezierPath(roundedRect: CGRect(x: extent.minX + 2, y: extent.maxY - Self.groupLine, width: extent.width - 4, height: Self.groupLine), xRadius: 1, yRadius: 1).fill()
         }
-        if group.group.name.isEmpty {
+        let showsEmoji = group.group.icon.map(IconCatalog.isEmoji) ?? false
+        if group.group.name.isEmpty, !showsEmoji {
             let place = CGRect(x: area.midX - 8, y: area.midY - 8, width: 16, height: 16)
             if !drawArt(group.group.icon, in: place, size: 12.5, color: shade) { drawDot(in: place, size: 10, color: shade) }
         } else {

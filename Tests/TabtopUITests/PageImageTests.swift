@@ -73,6 +73,7 @@ final class PageImageTests: XCTestCase {
         let group = try XCTUnwrap(desk.workspaces.addToNewGroup(tabs[1]))
         desk.workspaces.add(tabs[2], to: group)
         desk.workspaces.renameGroup(group, to: "Home")
+        desk.workspaces.setGroupIcon("🌻", for: group)
         desk.workspaces.select(tabs[1])
         let titles: [WindowID: String] = [1: "Planting calendar", 2: "Seed list", 3: "Notes"]
         for id in titles.keys.sorted() {

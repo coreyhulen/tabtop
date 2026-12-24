@@ -14,8 +14,8 @@ final class StripRenderTests: XCTestCase {
         let open = [["Mail"], ["Chrome", "iTerm2", "Obsidian", "Slack", "Claude"], [], ["Blender", "Bambu Studio"], ["Music", "Code"]]
         let items = (0..<count).map { index -> StripModel.Item in
             var tab = index % 5 == 0 ? Tab(name: "My mail") : Tab()
-            if index % 5 == 1 { tab.color = .blue }
-            if index % 5 == 3 { tab.color = .green; tab.icon = "cube.fill" }
+            if index % 5 == 1 { tab.color = .steel }
+            if index % 5 == 3 { tab.color = .olive; tab.icon = "cube.fill" }
             let image = NSWorkspace.shared.icon(forFile: "/System/Applications/\(apps[index % 5]).app")
             return StripModel.Item(tab: tab, apps: open[index % 5], image: index % 5 == 2 ? nil : image)
         }
@@ -62,9 +62,10 @@ final class StripRenderTests: XCTestCase {
         workspaces.settings.autoCollapsesGroups = false
         while workspaces.strips[0].tabs.count < count { workspaces.addTab() }
         let tabs = workspaces.strips[0].tabs.map(\.id)
-        for (range, name) in [(1..<3, "Work"), (4..<min(count, 8), "Client projects")] where range.count > 0 {
+        for (range, name, icon) in [(1..<3, "Work", "🧭"), (4..<min(count, 8), "Client projects", "🔥")] where range.count > 0 {
             let group = workspaces.addToNewGroup(tabs[range.lowerBound])!
             for tab in range.dropFirst() { workspaces.add(tabs[tab], to: group) }
+            workspaces.setGroupIcon(icon, for: group)
             if named { workspaces.renameGroup(group, to: name) }
         }
         workspaces.select(tabs[1])
@@ -195,8 +196,11 @@ final class StripRenderTests: XCTestCase {
                 view.model.activeIndex = selected
                 let bitmap = try render(view, dark: dark, to: "group-selected-\(selected)-\(dark ? "dark" : "light")")
                 let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+                let bar = try XCTUnwrap(bitmap.colorAt(x: 72, y: 2))
+                let line = try XCTUnwrap(RGB(view.model.groups[0].group.color.visible(on: bar)))
                 func isGroupColor(_ x: CGFloat, _ y: CGFloat) throws -> Bool {
-                    try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))).saturationComponent > 0.5
+                    let found = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2)))))
+                    return max(abs(found.red - line.red), abs(found.green - line.green), abs(found.blue - line.blue)) < 0.08
                 }
                 for index in 0..<4 {
                     let tab = layout.tab(index)
@@ -212,6 +216,37 @@ final class StripRenderTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testBuiltInColorsRender() throws {
+        let icons = ["🌲", "🐺", "🌊", "🔥", "🧭", "🌵", "🌙", "🚀", "🐻", "🔧"]
+        for named in [true, false] { for collapsed in [false, true] { for dark in [false, true] {
+            var workspaces = Workspaces(displays: ["A"])
+            workspaces.settings.autoCollapsesGroups = false
+            while workspaces.strips[0].tabs.count <= TabColor.allCases.count { workspaces.addTab() }
+            let tabs = workspaces.strips[0].tabs.map(\.id)
+            for (index, color) in TabColor.allCases.enumerated() {
+                let group = try XCTUnwrap(workspaces.addToNewGroup(tabs[index]))
+                workspaces.setGroupColor(color, for: group)
+                workspaces.setGroupIcon(icons[index], for: group)
+                if named { workspaces.renameGroup(group, to: color.name.capitalized) }
+                if collapsed, index > 0 { workspaces.setCollapsed(true, group) }
+            }
+            workspaces.select(tabs[0])
+            let view = StripView(frame: CGRect(x: 0, y: 0, width: 2300, height: Int(StripLayout.compactHeight)))
+            view.model = StripModel(items: workspaces.strips[0].tabs.map { .init(tab: $0, apps: ["Notes"], image: nil) },
+                                    groups: workspaces.stripGroups(on: "A"), activeIndex: 0)
+            _ = try render(view, dark: dark, to: "colors-\(named ? "named" : "unnamed")-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")")
+        } } }
+    }
+
+    func testAnUnnamedClosedGroupWithAnEmojiShowsItsColor() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+        view.model = grouped(6, named: false, collapsed: true)
+        let bitmap = try render(view, dark: true, to: "group-emoji-closed-dark")
+        let chip = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true).chip(1)
+        let found = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(chip.midX - 8) * 2, y: Int(chip.midY * 2)))))
+        XCTAssertEqual(found.hex, view.model.groups[1].group.color.rgb.hex)
     }
 
     func testCustomGroupColorsOutlineTheSelectedTab() throws {

@@ -122,7 +122,7 @@ They act on the display that holds the focused window. Change them in Settings >
 
 Press Install Command in Settings > General. Then:
 
-    tabtop tab new "Email" --color blue --icon envelope.fill
+    tabtop tab new "Email" --color steel --icon envelope.fill
     tabtop app assign Mail Email
     tabtop layout set Email wide-plus-two
 
