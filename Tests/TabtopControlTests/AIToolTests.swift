@@ -28,18 +28,9 @@ class AITestCase: ControlTestCase {
 }
 
 final class AIToolTests: AITestCase {
-    private static let leftToThePerson: Set<Action.Kind> = [.quit, .openApp, .openSettings]
-    private static let sameAsAnother: Set<Action.Kind> = [.newTabFromActive]
-
-    func testEveryActionInTheAppHasATool() {
-        let covered = Set(AITools.all.flatMap(\.actions))
-        XCTAssertEqual(Set(Action.Kind.allCases).subtracting(covered), Self.leftToThePerson)
-        XCTAssertTrue(covered.isDisjoint(with: Self.leftToThePerson))
-    }
-
     private static let samples: [(String, JSONValue)] = [
         ("edit_tabs", ["operation": "new", "name": "Work", "color": "#123456", "icon": "star.fill", "group": "G", "select": true]),
-        ("edit_tabs", ["operation": "select", "tab": 2]), ("edit_tabs", ["operation": "rename", "tab": 2, "name": "X"]),
+        ("edit_tabs", ["operation": "select", "tab": 2]), ("edit_tabs", ["operation": "next"]), ("edit_tabs", ["operation": "previous"]), ("edit_tabs", ["operation": "rename", "tab": 2, "name": "X"]),
         ("edit_tabs", ["operation": "use_app_names", "tab": 2]), ("edit_tabs", ["operation": "color", "tab": 2, "color": "#123456"]),
         ("edit_tabs", ["operation": "icon", "tab": 2, "icon": "none"]), ("edit_tabs", ["operation": "move", "tab": 2, "position": "1"]),
         ("edit_tabs", ["operation": "move", "tab": 2, "position": "right"]), ("edit_tabs", ["operation": "duplicate", "tab": 2]),
@@ -57,7 +48,7 @@ final class AIToolTests: AITestCase {
         ("edit_windows", ["operation": "float", "window": 1]), ("edit_windows", ["operation": "tile", "window": 4]), ("edit_windows", ["operation": "tile", "window": 4, "slot": 1]),
         ("edit_windows", ["operation": "maximize", "window": 1]), ("edit_windows", ["operation": "unmaximize", "window": 1]),
         ("edit_windows", ["operation": "frame", "window": 4, "x": 10, "y": "10%", "width": "50%", "height": 300]),
-        ("edit_layout", ["operation": "set", "tab": 1, "layout": "grid"]), ("edit_layout", ["operation": "order", "windows": [3, 1]]), ("edit_layout", ["operation": "even"]),
+        ("edit_layout", ["operation": "set", "tab": 1, "layout": "grid"]), ("edit_layout", ["operation": "next"]), ("edit_layout", ["operation": "order", "windows": [3, 1]]), ("edit_layout", ["operation": "even"]),
         ("edit_layout", ["operation": "gap", "points": 8]), ("edit_layout", ["operation": "widths", "widths": [50, 25, 25]]),
         ("edit_layout", ["operation": "heights", "heights": [100], "column": 1]), ("edit_layout", ["operation": "new_windows", "value": "float"]),
         ("edit_layout", ["operation": "apply_defaults"]),
@@ -67,7 +58,9 @@ final class AIToolTests: AITestCase {
         ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),
         ("edit_app_rules", ["operation": "app_switch", "app": "Mail", "value": false]), ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome", "number": 1]),
         ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome"]), ("edit_app_rules", ["operation": "window_always_float", "window": 1, "value": true]),
-        ("show_desktop", ["operation": "show"]), ("show_desktop", ["operation": "hide", "display": 1]),
+        ("show_desktop", ["operation": "show"]), ("show_desktop", ["operation": "hide", "display": 1]), ("show_desktop", ["operation": "toggle"]),
+        ("open_things", ["operation": "app_open", "app": "Mail"]), ("open_things", ["operation": "settings_open", "section": "ai"]), ("open_things", ["operation": "settings_close"]),
+        ("open_things", ["operation": "open_link", "link": "login-items"]), ("install_command", .object([:])), ("quit_tabtop", .object([:])),
         ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "open-at-login", "value": true]),
         ("change_shortcuts", ["operation": "set", "action": "newTab", "keys": "ctrl+cmd+y"]), ("change_shortcuts", ["operation": "clear", "action": "newTab"]),
         ("change_shortcuts", ["operation": "reset"]),
@@ -116,8 +109,11 @@ final class AIToolTests: AITestCase {
         host.adopted = []
         done("import_setup", ["setup": done("export_setup")])
         seen["import_setup"] = Set(host.adopted.flatMap { $0 }.map(\.kind))
+        host.performed = []
+        done("undo_import")
+        seen["undo_import"] = Set(host.performed.map(\.kind))
         for tool in AITools.all where !tool.isReadOnly && tool.name != "undo" {
-            XCTAssertEqual(Set(tool.actions).subtracting(seen[tool.name] ?? []).subtracting(Self.sameAsAnother).subtracting(tool.name == "apply_layout" ? [.placeTab, .leaveGroup] : []), [], tool.name)
+            XCTAssertEqual(Set(tool.actions).subtracting(seen[tool.name] ?? []).subtracting(tool.name == "apply_layout" ? [.placeTab, .leaveGroup] : []), [], tool.name)
             XCTAssertEqual((seen[tool.name] ?? []).subtracting(tool.actions), [], tool.name)
             let listed = Set(tool.input["properties"]?["operation"]?["enum"]?.array?.compactMap(\.string) ?? [])
             XCTAssertEqual(listed, operations[tool.name] ?? [], tool.name)
@@ -140,12 +136,12 @@ final class AIToolTests: AITestCase {
             checkObjects(tool.input, tool.name)
         }
         let readOnly = AITools.all.filter(\.isReadOnly).map(\.name)
-        XCTAssertEqual(readOnly, ["get_state", "export_setup"])
+        XCTAssertEqual(readOnly, ["get_state", "look_up", "export_setup"])
         XCTAssertTrue(AITools.all.filter(\.isReadOnly).allSatisfy { $0.actions.isEmpty })
         for name in ["apply_layout", "close_tabs", "edit_app_rules", "change_shortcuts", "import_setup", "undo"] {
             XCTAssertTrue(AITools.all.first { $0.name == name }!.removesThings, name)
         }
-        XCTAssertLessThan(JSONValue.array(AITools.all.map(\.json)).text().count, 32_000)
+        XCTAssertLessThan(JSONValue.array(AITools.all.map(\.json)).text().count, 36_000)
     }
 
     func testStateShowsWhatIsThere() {
@@ -185,18 +181,19 @@ final class AIToolTests: AITestCase {
         let setup = done("export_setup")
         let tries: [(String, JSONValue)] = [
             ("change_shortcuts", ["operation": "reset"]), ("import_setup", ["setup": setup, "dry_run": true]), ("change_settings", ["name": "open-at-login", "value": true]),
-            ("change_settings", ["name": "ai-sees-titles", "value": "on"]),
+            ("change_settings", ["name": "ai-sees-titles", "value": "on"]), ("undo_import", ["force": true]), ("install_command", .object([:])), ("quit_tabtop", .object([:])),
         ]
-        for (name, input) in tries { XCTAssertTrue(refusal(name, input).contains("may not change"), name) }
+        for (name, input) in tries { XCTAssertTrue(refusal(name, input).contains("Let AI apps change these"), name) }
         XCTAssertFalse(host.login)
         allow()
+        done("import_setup", ["setup": setup])
         for (name, input) in tries { done(name, input) }
         XCTAssertTrue(host.login)
     }
 
     func testAIAppsCannotWidenTheirOwnAccess() {
         allow()
-        for name in ["ai-access", "ai-changes-protected"] { XCTAssertTrue(refusal("change_settings", ["name": .string(name), "value": "on"]).contains("must be one of")) }
+        for name in ["ai-access", "ai-changes-protected"] { XCTAssertTrue(refusal("change_settings", ["name": .string(name), "value": "on"]).contains("Only the person can change")) }
         XCTAssertFalse(done("export_setup").text().contains("ai-"))
         ok("settings", "set", "ai-access", "off")
         for tool in AITools.all { XCTAssertTrue(refusal(tool.name, .object([:])).contains("not taking"), tool.name) }

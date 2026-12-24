@@ -7,6 +7,7 @@ public struct Request: Codable, Equatable {
     public var command: [String]
     public var arguments: [String: [String]]
     public var tool: ToolCall?
+    public var client: AIClient?
 
     public init(_ invocation: Invocation) {
         command = invocation.command
@@ -17,6 +18,12 @@ public struct Request: Codable, Equatable {
         command = ["mcp"]
         arguments = [:]
         tool = call
+    }
+
+    public init(connecting client: AIClient) {
+        command = ["mcp"]
+        arguments = [:]
+        self.client = client
     }
 
     var isWatch: Bool { command == ["watch"] }
@@ -39,12 +46,24 @@ public final class ControlService {
 
     public init(host: ControlHost) { self.host = host }
 
-    public var state: JSONValue { Call(host: host, arguments: [:]).state }
+    public var state: JSONValue { host.isWaitingFor == nil ? Call(host: host, arguments: [:]).state : .null }
+
+    private static func worksWhileWaiting(_ path: [String]) -> Bool {
+        let actions = Commands.all.first { $0.path == path }?.actions ?? []
+        return !actions.isEmpty && Set(actions).isSubset(of: [.quit, .openLink, .installCommand])
+    }
 
     public func respond(to request: Request) -> Response {
         do {
             guard request.version == Request.currentVersion else {
                 throw ControlError.failed("This command and the running Tabtop are different versions. Rebuild, then restart Tabtop.")
+            }
+            if let client = request.client {
+                host.aiConnections.note(client)
+                return Response()
+            }
+            if let reason = host.isWaitingFor, request.tool != nil || !Self.worksWhileWaiting(request.command) {
+                throw ControlError.notRunning("Tabtop is open, but it is waiting for \(reason).")
             }
             if let call = request.tool { return Response(result: try AIService(host: host).run(call)) }
             guard let command = Commands.all.first(where: { $0.path == request.command }), command.place != .here else {

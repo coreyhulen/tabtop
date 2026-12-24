@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
-import TabtopControl
-import TileCore
+@testable import TabtopControl
+@testable import TileCore
 import XCTest
 @testable import TabtopUI
 
@@ -20,10 +20,15 @@ final class SettingsTests: XCTestCase {
                                  looks: apps.mapValues { AppLook(name: $0, icon: icon) })
         }
         model = SettingsModel(state: state(),
-                              loginItem: LoginItem(status: { login.isOn ? .on : .off }, set: { login.calls.append($0); login.isOn = $0 }),
+                              loginStatus: { login.isOn ? .on : .off },
                               hasAccess: true, accepts: accepts, taken: { taken }) { action in
-            _ = try? box.desk.perform(action)
-            model?.state = state()
+            if case .openAtLogin(let value) = action {
+                login.calls.append(value)
+                login.isOn = value
+                return ActionResult()
+            }
+            defer { model?.state = state() }
+            return try box.desk.perform(action)
         }
         return model
     }
@@ -43,7 +48,7 @@ final class SettingsTests: XCTestCase {
         return box
     }
 
-    private func crowdedModel(rules: Int = 14) -> SettingsModel {
+    private func crowdedModel(rules: Int = 14, perform: @escaping (Action) throws -> ActionResult = { _ in ActionResult() }) -> SettingsModel {
         let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
         var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
         while desk.workspaces.strips[0].tabs.count < 9 { desk.workspaces.addTab() }
@@ -56,13 +61,17 @@ final class SettingsTests: XCTestCase {
             settings: desk.workspaces.settings, rules: desk.workspaces.rules,
             tabs: tabs.enumerated().map { .init(id: $1, name: "\($0 + 1). Chrome / iTerm2 / Obsidian / Visual Studio Code (Built-in Retina Display)") },
             looks: Dictionary(uniqueKeysWithValues: (0..<rules).map { ("app\($0)", AppLook(name: names[$0 % 5], icon: icon)) }))
-        let model = SettingsModel(state: state, loginItem: LoginItem(status: { .needsApproval }, set: { _ in }), hasAccess: false,
-                                  accepts: { _ in true }, taken: { [] }) { _ in }
+        let model = SettingsModel(state: state, loginStatus: { .needsApproval }, hasAccess: false,
+                                  accepts: { _ in true }, taken: { [] }, perform: perform)
         model.apps = names.map { InstalledApp(url: URL(fileURLWithPath: "/a"), name: $0 + " Application", bundleID: $0) }
         model.state.aiChanges = [
             .init(id: 2, date: Date(), client: "Claude Code", summary: "Arranged 6 tabs and 14 windows."),
             .init(id: 1, date: Date(), client: "An AI app with a very long name that goes on", summary: "Renamed tab 12 “\(String(repeating: "Very long name ", count: 12))”."),
         ]
+        model.state.command = "/Users/someone/Applications (Work)/Tabtop.app/Contents/Helpers/tabtop"
+        model.state.connections = [.codex: .connected(name: "Codex (codex-mcp-client) with a long name", date: Date(), hasMoved: true)]
+        model.state.canUndoImport = true
+        model.setupProblem = "Nothing was changed. This file is from a newer Tabtop: it has version 2, and this Tabtop reads version 1."
         model.undoProblem = "Something else changed since then, so undoing would lose that too. Nothing was undone."
         model.shortcutProblem = "⌃⌘T is already used for “New tab”. Clear that one first."
         return model
@@ -86,12 +95,13 @@ final class SettingsTests: XCTestCase {
     }
 
     func testUndoingAIChangesFromSettings() {
-        let model = crowdedModel()
         var asked: [String] = []
         var refuses = true
-        model.undoAIChanges = { steps, force in
+        let model = crowdedModel { action in
+            guard case .undoAI(let steps, let force) = action else { return ActionResult() }
             asked.append("\(steps) \(force)")
             if refuses && !force { throw ControlError.refused("Changed since.") }
+            return ActionResult()
         }
         model.undoAIChange(1)
         XCTAssertEqual(model.undoProblem, "Changed since.")
@@ -146,6 +156,94 @@ final class SettingsTests: XCTestCase {
             }
             XCTAssertFalse(settings.window.isVisible)
         }
+    }
+
+    func testEveryAIGuideAndTheImportSummaryFit() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/strip-previews").standardizedFileURL
+        func picture(_ view: NSView, _ name: String) throws {
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 912)
+        for size in [SettingsWindow.smallest, SettingsWindow.size, NSSize(width: 1400, height: 850)] {
+            for dark in [false, true] {
+                let model = crowdedModel()
+                let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { size }, save: { _ in })) {}
+                settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                settings.place(in: laptop)
+                settings.select(.ai)
+                let tabs = try XCTUnwrap(settings.window.contentViewController as? NSTabViewController)
+                XCTAssertEqual(tabs.tabViewItems[tabs.selectedTabViewItemIndex].label, "AI")
+                for app in AIApp.allCases {
+                    model.aiApp = app
+                    settle()
+                    let view = try XCTUnwrap(tabs.tabViewItems[tabs.selectedTabViewItemIndex].viewController?.view)
+                    XCTAssertEqual(problems(in: view, of: view), [], "\(app.name) \(size) dark \(dark)")
+                    let kind = "\(Int(size.width))-\(dark ? "dark" : "light")"
+                    try picture(settings.window.contentView!.superview!, "ai-\(app.rawValue)-\(kind)")
+                    if let scroll = scrollView(in: view), let document = scroll.documentView {
+                        for part in 1...3 {
+                            document.scroll(CGPoint(x: 0, y: min(CGFloat(part) * scroll.contentView.bounds.height, max(0, document.frame.height - scroll.contentView.bounds.height))))
+                            settle()
+                            if app == .chatGPT || app == .grokBot { try picture(settings.window.contentView!.superview!, "ai-\(app.rawValue)-\(kind)-\(part)") }
+                        }
+                        document.scroll(.zero)
+                    }
+                }
+            }
+        }
+        let long = (1...20).map { "A tab with quite a long name \($0)" }
+        let summary = SetupSummary(changes: [.init(what: "Tabs", added: long, changed: long, removed: long), .init(what: "Shortcuts", added: [], changed: ["New tab"], removed: [])],
+                                   warnings: ["Not installed on this Mac: \(SetupSummary.listed(long)). Their rules wait until you install them.", "The file turns on access for AI apps. That part is ignored."])
+        for dark in [false, true] {
+            let view = NSHostingView(rootView: ImportView(waiting: .init(name: String(repeating: "Tabtop Setup ", count: 12) + ".json", config: Desk(displays: []).config, summary: summary), cancel: {}, accept: {})
+                .background(Color(nsColor: .windowBackgroundColor)))
+            view.frame = CGRect(origin: .zero, size: view.fittingSize)
+            let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = view
+            settle()
+            XCTAssertLessThanOrEqual(view.fittingSize.width, SettingsWindow.smallest.width)
+            XCTAssertLessThanOrEqual(view.fittingSize.height, SettingsWindow.smallest.height)
+            XCTAssertEqual(problems(in: view, of: view), [])
+            try picture(view, "import-\(dark ? "dark" : "light")")
+        }
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        (view as? NSScrollView) ?? view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+    }
+
+    func testImportingAsksFirstAndExportingWritesTheFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var performed: [Action.Kind] = []
+        let model = crowdedModel { performed.append($0.kind); return ActionResult() }
+        let host = SavedHost(desk: Desk(displays: []))
+        model.setupText = { "{\"version\":1}" }
+        model.readSetup = { try SetupFile($0, for: host) }
+        let file = folder.appendingPathComponent("setup.json")
+        var suggested = ""
+        model.panels = SetupPanels(save: { name, done in suggested = name; done(file) }, open: { $0(file) })
+        model.exportSetup()
+        XCTAssertNotNil(suggested.range(of: "^Tabtop Setup \\d{4}-\\d\\d-\\d\\d\\.json$", options: .regularExpression))
+        XCTAssertNil(model.setupProblem)
+        model.chooseSetup()
+        XCTAssertNotNil(model.importing)
+        model.cancelImport()
+        XCTAssertEqual(performed, [])
+        model.chooseSetup()
+        model.finishImport()
+        XCTAssertEqual(performed, [.applyConfig])
+        try Data("{".utf8).write(to: file)
+        model.chooseSetup()
+        XCTAssertNil(model.importing)
+        XCTAssertTrue(model.setupProblem?.contains("damaged") == true)
+        model.undoImport()
+        XCTAssertEqual(performed, [.applyConfig, .undoImport])
     }
 
     func testTheFitCheckNoticesContentWiderThanItsWindow() {

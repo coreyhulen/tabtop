@@ -132,10 +132,99 @@ final class MCPServerTests: AITestCase {
         XCTAssertEqual(answers.map { $0["id"] }, [1, 3])
     }
 
-    func testSetupText() throws {
-        XCTAssertEqual(AISetup.claudeCode(command: "/a b/tabtop"), "claude mcp add --scope user --transport stdio tabtop -- '/a b/tabtop' mcp")
-        let config = try JSONDecoder().decode(JSONValue.self, from: Data(AISetup.claudeDesktop(command: "/a b/tabtop").utf8))
-        XCTAssertEqual(config["mcpServers"]?["tabtop"]?["command"], "/a b/tabtop")
-        XCTAssertEqual(config["mcpServers"]?["tabtop"]?["args"], ["mcp"])
+    func testSetupTextIsQuotedForEveryPlaceItGoes() throws {
+        let path = "/Users/x/My \"Apps\"/it's/Tabtop.app/Contents/Helpers/tabtop"
+        for line in [AIApp.claudeCode, .codex, .grokBuild].compactMap({ app in AISetup.guide(for: app, command: path).steps.compactMap(\.copy).first { $0.contains(" mcp add ") } }) {
+            let shell = Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            shell.arguments = ["-f", "-c", "printf '%s\\n' " + line]
+            let output = Pipe()
+            shell.standardOutput = output
+            try shell.run()
+            let words = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map(String.init)
+            XCTAssertEqual(words.suffix(3), ["--", path, "mcp"], line)
+        }
+        for app in [AIApp.claudeDesktop, .grokBuild, .other] {
+            let text = try XCTUnwrap(AISetup.guide(for: app, command: path).steps.compactMap(\.copy).first { $0.hasPrefix("{") })
+            let server = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))["mcpServers"]?["tabtop"]
+            XCTAssertEqual(server?["command"], .string(path))
+            XCTAssertEqual(server?["args"], ["mcp"])
+        }
+        XCTAssertEqual(AISetup.toml("/a \"b\"/tabtop"), "[mcp_servers.tabtop]\ncommand = \"/a \\\"b\\\"/tabtop\"\nargs = [\"mcp\"]")
+    }
+
+    func testEveryAppHasAWholeGuide() {
+        for app in AIApp.allCases {
+            let guide = AISetup.guide(for: app, command: "/a b/tabtop")
+            XCTAssertFalse(guide.steps.isEmpty || guide.check.isEmpty || guide.remove.isEmpty || guide.ask.isEmpty, app.name)
+            for step in guide.steps + guide.check + guide.remove {
+                XCTAssertTrue(AISetup.text(for: app, command: "/a b/tabtop").contains(step.text))
+            }
+            XCTAssertTrue(AISetup.text(for: app, command: "/a b/tabtop").contains(guide.link.address))
+        }
+        let bot = AISetup.text(for: .grokBot, command: "/a b/tabtop")
+        for part in ["Ask every time", "far beyond Tabtop", "not in the undo list", "Nobody has tried", "tabtop --help", "tabtop status --json"] { XCTAssertTrue(bot.contains(part), part) }
+        XCTAssertFalse(bot.contains("Always allow"))
+        XCTAssertTrue(AISetup.isTemporary("/private/var/folders/x/AppTranslocation/1/d/Tabtop.app/Contents/Helpers/tabtop"))
+    }
+
+    func testSimulatedClientsConnectAndAreNoted() {
+        let clients: [(name: String, title: String?, version: String, capabilities: JSONValue, apps: [AIApp])] = [
+            ("codex-mcp-client", "Codex", "2025-06-18", ["elicitation": [:]], [.chatGPT, .codex]), ("claude-code", nil, "2025-11-25", ["roots": [:]], [.claudeCode]),
+            ("claude-ai", nil, "2025-06-18", [:], [.claudeDesktop]), ("grok-shell", nil, "2025-03-26", [:], [.grokBuild]), ("Some App", nil, "2024-11-05", [:], [.other]),
+        ]
+        for client in clients {
+            let greeted = expectation(description: client.name)
+            server = MCPServer(version: "1", greet: { [unowned self] name in
+                DispatchQueue.main.async {
+                    _ = ControlService(host: self.host).respond(to: Request(connecting: AIClient(name: name, command: self.host.command)))
+                    greeted.fulfill()
+                }
+                return true
+            }) { [unowned self] in ControlService(host: self.host).respond(to: Request($0)) }
+            var info: [String: JSONValue] = ["name": .string(client.name), "version": "1"]
+            if let title = client.title { info["title"] = .string(title) }
+            let hello = ask("initialize", ["protocolVersion": .string(client.version), "capabilities": client.capabilities, "clientInfo": .object(info)], modern: false)["result"]
+            XCTAssertEqual(hello?["protocolVersion"], client.version == "2025-03-26" ? "2024-11-05" : .string(client.version))
+            XCTAssertNil(server.answer(["jsonrpc": "2.0", "method": "notifications/initialized"]))
+            XCTAssertEqual(ask("tools/list", modern: false)["result"]?["tools"]?.array?.count, AITools.all.count)
+            wait(for: [greeted], timeout: 5)
+            for app in client.apps {
+                guard case .connected(let name, _, false) = host.aiConnections.status(of: app, command: host.command) else { XCTFail("\(app)"); continue }
+                XCTAssertTrue(name.contains(client.name), name)
+            }
+        }
+    }
+
+    func testToolsStayInsideTheLimitsOfOpenAIAndXAI() {
+        for tool in AITools.all {
+            XCTAssertLessThan(tool.input.text().utf8.count, 5000, tool.name)
+            XCTAssertEqual(tool.input["type"], "object")
+            XCTAssertLessThanOrEqual("mcp__tabtop__\(tool.name)".count, 64)
+            for word in ["oneOf", "anyOf", "allOf", "$ref"] { XCTAssertFalse(tool.input.text().contains("\"\(word)\""), tool.name) }
+        }
+        XCTAssertLessThanOrEqual(MCPServer.instructions.count, 512)
+        for number in 4...60 { host.open(WindowID(number), "com.google.Chrome") }
+        XCTAssertLessThan(done("get_state").text().count, 40_000)
+    }
+}
+
+final class AIConnectionTests: XCTestCase {
+    func testNamesAreCleanedKeptAndLimited() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/ai-apps.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let connections = AIConnections(file: file)
+        XCTAssertEqual(connections.status(of: .codex, command: "/a"), .waiting)
+        connections.note(AIClient(name: "codex\u{1b}[31m\u{202e}\n" + String(repeating: "x", count: 500), command: "/a"))
+        XCTAssertLessThanOrEqual(connections.all[0].name.count, 60)
+        XCTAssertFalse(connections.all[0].name.unicodeScalars.contains { $0.value < 32 || $0.value == 0x202e })
+        for number in 0..<30 { connections.note(AIClient(name: "App \(number)", command: "/a")) }
+        connections.note(AIClient(name: "Claude Code", command: "/old/tabtop"))
+        let again = AIConnections(file: file)
+        XCTAssertEqual(again.all, connections.all)
+        XCTAssertEqual(again.all.count, AIConnections.limit)
+        guard case .connected("Claude Code", _, true) = again.status(of: .claudeCode, command: "/new/tabtop") else { return XCTFail() }
+        try Data("damaged".utf8).write(to: file)
+        XCTAssertEqual(AIConnections(file: file).all, [])
     }
 }

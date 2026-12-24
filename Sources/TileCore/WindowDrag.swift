@@ -99,7 +99,7 @@ extension Desk {
     }
 
     @discardableResult
-    public mutating func drop(_ window: WindowID, on target: DropTarget) -> Bool {
+    mutating func drop(_ window: WindowID, on target: DropTarget) -> Bool {
         guard records[window] != nil, let old = workspaces.windows[window] else { return false }
         switch target {
         case .dock(let tab, let slot):

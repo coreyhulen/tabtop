@@ -75,6 +75,7 @@ struct AIState {
             return trimmed(fields)
         }) }
         if parts.contains(.settings) { state["settings"] = .object(Dictionary(uniqueKeysWithValues: Call.settingNames.map { ($0, .string(call.setting($0).value)) })) }
+        if parts.contains(.settings) { state["tabtop"] = trimmed(["version": .string(call.host.version), "commit": .string(call.host.commit), "problems": .array(call.host.problems.map(JSONValue.string))]) }
         if parts.contains(.shortcuts) { state["shortcuts"] = call.shortcuts }
         if parts.contains(.changes) { state["recentAIChanges"] = call.host.aiChanges.json }
         return AIText.clean(.object(state))
@@ -84,7 +85,7 @@ struct AIState {
 struct AIService {
     let host: ControlHost
 
-    private static let onlyChangesTheView: Set<Action.Kind> = [.selectTab, .focusWindow, .focusSide, .showDesktop]
+    private static let onlyChangesTheView: Set<Action.Kind> = [.selectTab, .focusWindow, .focusSide, .showDesktop, .openApp, .openSettings, .closeSettings, .openLink, .installCommand, .undoImport, .quit]
 
     func run(_ call: ToolCall) throws -> JSONValue {
         guard host.desk.workspaces.settings.allowsAI else {
@@ -119,16 +120,20 @@ struct AIService {
             return AIText.clean(try JSONDecoder().decode(JSONValue.self, from: Data(host.desk.config.encoded().utf8)), longest: Command.longestText)
         case "undo":
             let steps = Int(call.input["steps"]?.number ?? 1)
-            try host.aiChanges.undo(steps, on: host)
+            let force = call.input["force"]?.bool == true
+            if force { try ToolRun(input: call.input, draft: DraftHost(host)).needPermission(for: "what the person did since") }
+            _ = try host.perform(.undoAI(steps: steps, force: force), asksForFocus: false)
             return answer("Undid \(steps == 1 ? "the last change" : "\(steps) changes").", tool, changed: true, host)
+        case "look_up": return ["found": AIText.clean(try AITools.look(up: call.input, on: host), longest: 8000)]
         default: break
         }
         let before = host.desk
         let login = host.opensAtLogin == "on"
         let draft = DraftHost(host)
-        let message = AIText.clean(try tool.run(ToolRun(input: call.input, draft: draft)))
-        if call.input["dry_run"]?.bool == true { return answer("This would work. Nothing was changed. New tabs get other ids when you do it.", tool, changed: false, draft) }
-        try draft.finish()
+        var message = AIText.clean(lines: try tool.run(ToolRun(input: call.input, draft: draft)))
+        if call.input["dry_run"]?.bool == true { return answer("This would work. Nothing was changed. New tabs get other ids when you do it." + (tool.name == "import_setup" ? "\n" + message : ""), tool, changed: false, draft) }
+        let notes = try draft.finish()
+        if !notes.isEmpty { message = AIText.clean(notes.joined(separator: " ")) }
         if draft.actions.contains(where: { !Self.onlyChangesTheView.contains($0.kind) }) {
             let reversals = draft.actions.compactMap { action -> Action? in
                 switch action {

@@ -74,7 +74,7 @@ extension Workspaces {
     }
 
     @discardableResult
-    public mutating func addToNewGroup(_ tab: TabID) -> GroupID? {
+    mutating func addToNewGroup(_ tab: TabID) -> GroupID? {
         guard strip(holding: tab)?.index(of: tab) != nil else { return nil }
         let used = allGroups.map(\.color)
         let choices = TabColor.allCases.filter { $0 != .gray }
@@ -86,7 +86,7 @@ extension Workspaces {
         return group.id
     }
 
-    public mutating func add(_ tab: TabID, to group: GroupID) {
+    mutating func add(_ tab: TabID, to group: GroupID) {
         guard self.group(group) != nil, let last = members(of: group).last(where: { $0 != tab }),
               let source = strip(holding: tab), let target = strip(holding: last), source.index(of: tab) != nil else { return }
         if source.display != target.display { moveTab(tab, toDisplay: target.display) }
@@ -94,20 +94,20 @@ extension Workspaces {
         place(tab, at: TabSpot(index: tabs.firstIndex { $0.id == last }! + 1, group: group))
     }
 
-    public mutating func removeFromGroup(_ tab: TabID) {
+    mutating func removeFromGroup(_ tab: TabID) {
         guard let group = group(of: tab)?.id, let strip = strip(holding: tab),
               let last = strip.tabs.lastIndex(where: { $0.group == group }) else { return }
         place(tab, at: TabSpot(index: last))
     }
 
-    public mutating func renameGroup(_ id: GroupID, to name: String) {
+    mutating func renameGroup(_ id: GroupID, to name: String) {
         editGroup(id) { $0.name = name.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    public mutating func setGroupColor(_ color: TabColor, for id: GroupID) { editGroup(id) { $0.color = color } }
-    public mutating func setGroupIcon(_ icon: String?, for id: GroupID) { editGroup(id) { $0.icon = icon } }
+    mutating func setGroupColor(_ color: TabColor, for id: GroupID) { editGroup(id) { $0.color = color } }
+    mutating func setGroupIcon(_ icon: String?, for id: GroupID) { editGroup(id) { $0.icon = icon } }
 
-    public mutating func setCollapsed(_ isCollapsed: Bool, _ id: GroupID) {
+    mutating func setCollapsed(_ isCollapsed: Bool, _ id: GroupID) {
         guard group(id) != nil else { return }
         if isCollapsed, let member = members(of: id).first, let strip = strip(holding: member),
            let active = strip.activeIndex, strip.tabs[active].group == id {
@@ -117,13 +117,13 @@ extension Workspaces {
         editGroup(id) { $0.isCollapsed = isCollapsed }
     }
 
-    public mutating func ungroup(_ id: GroupID) {
+    mutating func ungroup(_ id: GroupID) {
         members(of: id).forEach { editTab($0) { $0.group = nil } }
         forgetClosed(id)
         tidyGroups()
     }
 
-    public mutating func closeGroup(_ id: GroupID) {
+    mutating func closeGroup(_ id: GroupID) {
         let members = members(of: id)
         guard let first = members.first, let strip = strip(holding: first), let end = strip.index(of: members.last!) else { return }
         let wasActive = members.contains(strip.activeID)
@@ -135,10 +135,5 @@ extension Workspaces {
     }
 
     @discardableResult
-    public mutating func addTab(in group: GroupID) -> TabID? { members(of: group).last.flatMap { addTab(after: $0) } }
-
-    @discardableResult
-    public mutating func addTabFromActive() -> TabID? {
-        focusedStrip.flatMap { group(of: $0.activeID)?.id }.map { addTab(in: $0) } ?? addTab()
-    }
+    mutating func addTab(in group: GroupID) -> TabID? { members(of: group).last.flatMap { addTab(after: $0) } }
 }

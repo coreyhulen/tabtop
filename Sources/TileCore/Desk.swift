@@ -140,7 +140,7 @@ public struct Outcome: Equatable {
 public struct Desk {
     public enum Arrival { case existing, opened }
 
-    public var workspaces: Workspaces
+    public internal(set) var workspaces: Workspaces
     public private(set) var displays: [DisplayArea]
     public internal(set) var records: [WindowID: WindowRecord] = [:]
     public private(set) var focused: WindowID?
@@ -625,11 +625,11 @@ public struct Desk {
         for id in ids where alwaysFloats(id) != floated.contains(id) { setFloating(id, alwaysFloats(id)) }
     }
 
-    public mutating func setFloats(_ rule: AppRule, _ value: Bool) {
+    mutating func setFloats(_ rule: AppRule, _ value: Bool) {
         changingRules(of: rule.bundleID) { $0.workspaces.setFloats(rule, value) }
     }
 
-    public mutating func alwaysFloat(_ id: WindowID, _ value: Bool) {
+    mutating func alwaysFloat(_ id: WindowID, _ value: Bool) {
         guard let info = records[id]?.info, let tab = workspaces.windows[id] else { return }
         if case .all = workspaces.rule(for: info.bundleID, title: info.title, window: id) { assignWindow(id, to: tab) }
         let rule = workspaces.rule(for: info.bundleID, title: info.title, window: id)
@@ -642,7 +642,7 @@ public struct Desk {
         records[id].map { workspaces.rule(for: $0.info.bundleID, title: $0.info.title, window: id) }
     }
 
-    public mutating func setTab(_ tab: TabID?, for rule: AppRule) {
+    mutating func setTab(_ tab: TabID?, for rule: AppRule) {
         switch rule {
         case .all(let bundleID): assignApp(bundleID, to: tab)
         case .window(let bundleID, let number):
@@ -657,7 +657,7 @@ public struct Desk {
         }
     }
 
-    public mutating func addWindowRule(_ bundleID: String, to tab: TabID) {
+    mutating func addWindowRule(_ bundleID: String, to tab: TabID) {
         let free = records.values.filter { record in
             record.info.bundleID == bundleID && rule(of: record.info.id) == .all(bundleID)
         }.map(\.info.id)
@@ -668,7 +668,7 @@ public struct Desk {
         }
     }
 
-    public mutating func removeRule(_ rule: AppRule) {
+    mutating func removeRule(_ rule: AppRule) {
         changingRules(of: rule.bundleID) {
             switch rule {
             case .all(let bundleID):
@@ -694,7 +694,7 @@ public struct Desk {
         return !record.isFinder && record.info.isResizable && workspaces.layout(of: tab).kind != .free
     }
 
-    public mutating func setFloating(_ id: WindowID, _ value: Bool) {
+    mutating func setFloating(_ id: WindowID, _ value: Bool) {
         guard let tab = workspaces.windows[id], records[id]?.isFinder == false, !workspaces.isOther(tab) else { return }
         if value, let place = rememberedFloatPlace(of: id) { records[id]!.floatFrame = place }
         editLayout(of: tab) {
@@ -729,7 +729,7 @@ public struct Desk {
         records[id]!.invalidate()
     }
 
-    public mutating func changeSettings(_ change: (inout Preferences) -> Void) {
+    mutating func changeSettings(_ change: (inout Preferences) -> Void) {
         let old = workspaces.settings.stripHeight
         change(&workspaces.settings)
         let added = workspaces.settings.stripHeight - old
@@ -737,14 +737,14 @@ public struct Desk {
         displaysChanged(to: displays.map { $0.reservingStrip(added) })
     }
 
-    public mutating func applyDefaultsToEveryTab() {
+    mutating func applyDefaultsToEveryTab() {
         for tab in workspaces.allTabs where !workspaces.isOther(tab) {
             if workspaces.layout(of: tab).kind != workspaces.settings.defaultLayout { setLayout(workspaces.settings.defaultLayout, of: tab) }
             setGap(workspaces.settings.defaultGap, of: tab)
         }
     }
 
-    public mutating func assignApp(_ bundleID: String, to tab: TabID?) {
+    mutating func assignApp(_ bundleID: String, to tab: TabID?) {
         workspaces.setAppRule(bundleID, tab: tab)
         guard let tab, workspaces.appRules[bundleID] == tab else { return }
         for record in records.values.sorted(by: { $0.info.id < $1.info.id }) where record.info.bundleID == bundleID {
@@ -754,7 +754,7 @@ public struct Desk {
         }
     }
 
-    public mutating func assignWindow(_ id: WindowID, to tab: TabID) {
+    mutating func assignWindow(_ id: WindowID, to tab: TabID) {
         guard let record = records[id], !record.isFinder, workspaces.tab(tab) != nil, !workspaces.isOther(tab) else { return }
         changingRules(of: record.info.bundleID) { $0.workspaces.setSlot(id, of: record.info.bundleID, to: tab) }
         assignNow(id, to: tab)
@@ -798,7 +798,7 @@ public struct Desk {
         return workspaces.recent.first(where: candidates.contains) ?? candidates.min()
     }
 
-    public mutating func toggleDesktop(on display: DisplayID) {
+    mutating func toggleDesktop(on display: DisplayID) {
         workspaces.setDesktop(!workspaces.desktops.contains(display), on: display)
     }
 
@@ -825,7 +825,7 @@ public struct Desk {
         return apps == [Workspaces.finder] ? apps : apps.filter { $0 != Workspaces.finder }
     }
 
-    public mutating func setLayout(_ kind: LayoutKind, of tab: TabID) {
+    mutating func setLayout(_ kind: LayoutKind, of tab: TabID) {
         guard !workspaces.isOther(tab) else { return }
         if kind == .free {
             for id in workspaces.windows(in: tab) {
@@ -837,11 +837,11 @@ public struct Desk {
         editLayout(of: tab) { $0.setKind(kind, focused: front) }
     }
 
-    public mutating func setGap(_ gap: CGFloat, of tab: TabID) { editLayout(of: tab) { $0.gap = max(gap, 0) } }
+    mutating func setGap(_ gap: CGFloat, of tab: TabID) { editLayout(of: tab) { $0.gap = max(gap, 0) } }
 
-    public mutating func setTilesNewWindows(_ value: Bool, of tab: TabID) { editLayout(of: tab) { $0.tilesNewWindows = value } }
+    mutating func setTilesNewWindows(_ value: Bool, of tab: TabID) { editLayout(of: tab) { $0.tilesNewWindows = value } }
 
-    public mutating func evenOut(_ tab: TabID) {
+    mutating func evenOut(_ tab: TabID) {
         for id in workspaces.windows(in: tab) { records[id]?.minimum = .zero }
         let setup = setup
         editLayout(of: tab) { $0.evenOut(setup: setup) }
@@ -932,13 +932,13 @@ public struct Desk {
         return TabLayout.neighbor(of: frame, on: side, among: elsewhere)
     }
 
-    public mutating func focusNeighbor(on side: Side) {
+    mutating func focusNeighbor(on side: Side) {
         guard let target = neighbor(on: side), let tab = workspaces.windows[target] else { return }
         if workspaces.layout(of: tab).maximized != nil { editLayout(of: tab) { $0.maximized = nil } }
         workspaces.touch(target)
     }
 
-    public mutating func swapNeighbor(on side: Side) {
+    mutating func swapNeighbor(on side: Side) {
         guard let (id, tab) = focusedInView, let tile = records[id]?.tile else { return }
         let layout = workspaces.layout(of: tab)
         guard layout.maximized == nil, layout.slot(of: id) != nil else { return }
@@ -1099,7 +1099,7 @@ public struct Desk {
         focusLostAt = nil
     }
 
-    public mutating func moveByHand(_ id: WindowID, to tab: TabID) {
+    mutating func moveByHand(_ id: WindowID, to tab: TabID) {
         guard records[id] != nil, workspaces.tab(tab) != nil else { return }
         workspaces.moveByHand(id, to: tab)
         records[id]!.placedByHand = true
@@ -1204,7 +1204,7 @@ public struct Desk {
         }
     }
 
-    public mutating func bringToFront(_ id: WindowID) {
+    mutating func bringToFront(_ id: WindowID) {
         guard records[id] != nil, let tab = workspaces.windows[id] else { return }
         workspaces.select(tab)
         workspaces.touch(id)

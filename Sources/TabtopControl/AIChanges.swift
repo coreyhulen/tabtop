@@ -54,7 +54,7 @@ public final class AIChanges {
         }
         var desk = host.desk
         for change in chosen.reversed() { desk.putBack(change.before, changedTo: change.after) }
-        host.adopt(desk, after: [], asksForFocus: false)
+        try host.adopt(desk, after: [], asksForFocus: false)
         for action in chosen.reversed().flatMap(\.reversals) { _ = try? host.perform(action, asksForFocus: false) }
         all.removeLast(steps)
         onChange()
@@ -84,8 +84,7 @@ final class DraftHost: ControlHost {
     func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult {
         var result = ActionResult()
         switch action {
-        case .openAtLogin: outside.append(action)
-        case .openApp, .openSettings, .quit: throw ActionError.refused("AI apps cannot do this.")
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLink, .installCommand, .undoAI, .undoImport, .quit: outside.append(action)
         default:
             result = try desk.perform(action)
             desk.arrange()
@@ -97,12 +96,19 @@ final class DraftHost: ControlHost {
 
     func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) { self.desk = desk }
 
-    func finish() throws {
-        for action in outside { _ = try base.perform(action, asksForFocus: false) }
-        if actions.count > outside.count { base.adopt(desk, after: actions, asksForFocus: asksForFocus) }
+    func finish() throws -> [String] {
+        let notes = try outside.compactMap { try base.perform($0, asksForFocus: asksForFocus).note }
+        if actions.count > outside.count { try base.adopt(desk, after: actions, asksForFocus: asksForFocus) }
+        return notes
     }
 
     var aiChanges: AIChanges { base.aiChanges }
+    var aiConnections: AIConnections { base.aiConnections }
+    var command: String { base.command }
+    var problems: [String] { base.problems }
+    func isInstalled(_ bundleID: String) -> Bool { base.isInstalled(bundleID) }
+    func installedApps() -> [AppNames.App] { base.installedApps() }
+    func icons(matching text: String) -> [String] { base.icons(matching: text) }
     func appName(_ bundleID: String) -> String { base.appName(bundleID) }
     func findApps(named name: String) -> [String] { base.findApps(named: name) }
     func displayName(_ id: DisplayID) -> String { base.displayName(id) }

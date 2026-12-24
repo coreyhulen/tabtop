@@ -308,7 +308,10 @@ func serveAIApp() {
     signal(SIGPIPE, SIG_IGN)
     if isatty(STDIN_FILENO) != 0 { FileHandle.standardError.write(Data("An AI app starts this itself. “tabtop ai setup” shows how to connect one. Press Ctrl-D to leave.\n".utf8)) }
     let folder = Journal.defaultURL.deletingLastPathComponent()
-    let server = MCPServer(version: AISetup.version(of: CommandLink.runningCommand)) { call in
+    let command = CommandLink.runningCommand
+    let server = MCPServer(version: AISetup.version(of: command), greet: { name in
+        (try? ControlClient.ask(Request(connecting: AIClient(name: name, command: command.path)), folder: folder))?.error == nil
+    }) { call in
         try runner.explainingSilence { try ControlClient.ask(Request(call), folder: folder) }
     }
     server.serve(input: STDIN_FILENO, output: STDOUT_FILENO)
@@ -325,7 +328,7 @@ func runHere(_ invocation: Invocation) throws {
         guard let rounds = Int(value("rounds") ?? "20"), (1...1000).contains(rounds) else { throw ControlError.usage("rounds must be a whole number from 1 to 1000.") }
         bench(rounds: rounds)
     case "mcp": serveAIApp()
-    case "ai": print(AISetup.guide(command: CommandLink.runningCommand.path))
+    case "ai": print(AISetup.text(for: value("app").flatMap(AIApp.init), command: CommandLink.runningCommand.path))
     case "install-cli": try installLink(in: value("folder"))
     case "completions": print(Help.zsh, terminator: "")
     default: print(Help.markdown, terminator: "")

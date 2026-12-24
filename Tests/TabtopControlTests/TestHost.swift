@@ -10,6 +10,13 @@ final class TestHost: ControlHost {
     var titles: [WindowID: String] = [:]
     var login = false
     let aiChanges = AIChanges()
+    let aiConnections = AIConnections(file: nil)
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tabtop-test-\(UUID().uuidString)")
+    lazy var imports = Imports(backups: Backups(folder: folder))
+    var command = "/Applications/Tabtop.app/Contents/Helpers/tabtop"
+    var problems: [String] = []
+    var isWaitingFor: String?
+    var missing: Set<String> = []
     var adopted: [[Action]] = []
     var taken: Set<Shortcut> = []
     private var now: TimeInterval = 100
@@ -53,7 +60,13 @@ final class TestHost: ControlHost {
         var result = ActionResult()
         switch action {
         case .openAtLogin(let value): login = value; outside.append(action)
-        case .openApp, .openSettings, .quit: outside.append(action)
+        case .undoAI(let steps, let force): try aiChanges.undo(steps, on: self, force: force)
+        case .undoImport(let force): try imports.undo(on: self, force: force)
+        case .openApp, .openSettings, .closeSettings, .openLink, .quit: outside.append(action)
+        case .installCommand:
+            outside.append(action)
+            result.note = "Made a link."
+        case .applyConfig: result = try imports.watching([action], on: self) { try desk.perform(action) }
         default: result = try desk.perform(action)
         }
         performed.append(action)
@@ -62,8 +75,8 @@ final class TestHost: ControlHost {
         return result
     }
 
-    func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) {
-        self.desk = desk
+    func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) throws {
+        try imports.watching(actions, on: self) { self.desk = desk }
         adopted.append(actions)
         if asksForFocus { focusAsked += 1 }
         settle()
@@ -77,6 +90,10 @@ final class TestHost: ControlHost {
     func iconExists(_ icon: String) -> Bool { ["star.fill", "envelope.fill", "🎉"].contains(icon) }
     func titles(of windows: [WindowID]) -> [WindowID: String] { titles.filter { windows.contains($0.key) } }
     func problem(with shortcut: Shortcut) -> Shortcuts.Problem? { shortcut.isSafe ? taken.contains(shortcut) ? .usedByMacOS : nil : .tooPlain }
+    func isInstalled(_ bundleID: String) -> Bool { !missing.contains(bundleID) }
+    func installedApps() -> [AppNames.App] { [("com.apple.mail", "Mail"), ("com.apple.Music", "Music")] }
+    func icons(matching text: String) -> [String] { ["star.fill", "envelope.fill", "🎉"].filter { $0.contains(text) } }
+    deinit { try? FileManager.default.removeItem(at: folder) }
     var opensAtLogin: String { login ? "on" : "off" }
     var version: String { "0.3" }
     var commit: String { "abc" }

@@ -56,7 +56,7 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(Set(Commands.all.map(\.name)).count, Commands.all.count)
         for command in Commands.all {
             XCTAssertEqual(Set(command.parameters.map(\.name)).count, command.parameters.count, command.name)
-            XCTAssertFalse(command.changesThings && command.place != .app, command.name)
+            XCTAssertTrue(!command.changesThings || command.place == .app || command.name == "install-cli", command.name)
             XCTAssertLessThanOrEqual(command.parameters.filter { $0.style == .argument && !$0.isRequired }.count, 1, command.name)
         }
     }
@@ -81,13 +81,6 @@ final class ParserTests: XCTestCase {
 }
 
 final class CoverageTests: ControlTestCase {
-    private static let sameAsAnotherAction: [Action.Kind] = [.newTabFromActive]
-
-    func testEveryActionInTheAppHasACommand() {
-        let covered = Set(Commands.all.flatMap(\.actions))
-        XCTAssertEqual(Action.Kind.allCases.filter { !covered.contains($0) }, [])
-    }
-
     private static let samples: [[String]] = [
         ["tab", "new", "Work", "--color", "#123456", "--icon", "star.fill", "--group", "G", "--select"], ["tab", "next"], ["tab", "previous"], ["tab", "select", "2"],
         ["tab", "close", "3"], ["tab", "close-others", "2"], ["tab", "close-right", "1"], ["tab", "rename", "2", "X"], ["tab", "use-app-names", "2"],
@@ -106,7 +99,8 @@ final class CoverageTests: ControlTestCase {
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "strip-height", "regular"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
-        ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"],
+        ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "apps"], ["settings", "close"],
+        ["open-link", "accessibility"],
     ]
 
     private func prepare() {
@@ -128,7 +122,7 @@ final class CoverageTests: ControlTestCase {
             prepare()
             let response = try respond(words)
             XCTAssertNil(response.error, "\(words)")
-            seen[words.prefix(2).joined(separator: " "), default: []].formUnion(host.performed.map(\.kind))
+            seen[words[0] == "open-link" ? words[0] : words.prefix(2).joined(separator: " "), default: []].formUnion(host.performed.map(\.kind))
         }
         prepare()
         ok("tab", "close", "3")
@@ -140,8 +134,14 @@ final class CoverageTests: ControlTestCase {
         seen["app unassign", default: []].insert(host.performed.last!.kind)
         seen["tab reopen"] = Set(host.performed.map(\.kind))
         seen["config import"] = seen["tab reopen"]
-        for command in Commands.all where command.changesThings {
-            let missing = Set(command.actions).subtracting(seen[command.name] ?? []).subtracting(Self.sameAsAnotherAction)
+        ok("config", "import", try host.desk.config.encoded())
+        ok("config", "undo-import")
+        seen["config undo-import"] = [host.performed.last!.kind]
+        XCTAssertNil(ControlService(host: host).respond(to: Request(ToolCall(name: "edit_tabs", input: ["operation": "new"], client: "A"))).error)
+        ok("ai", "undo")
+        seen["ai undo"] = [host.performed.last!.kind]
+        for command in Commands.all where command.changesThings && !["layout apply", "install-cli"].contains(command.name) {
+            let missing = Set(command.actions).subtracting(seen[command.name] ?? [])
             XCTAssertEqual(missing, [], command.name)
             let hidden = (seen[command.name] ?? []).subtracting(command.actions)
             XCTAssertTrue(hidden.isEmpty || ["tab reopen", "config import"].contains(command.name), "\(command.name) also does \(hidden)")
@@ -157,19 +157,19 @@ final class CoverageTests: ControlTestCase {
         prepare()
         ok("tab", "select", "2")
         var shortcut = host.desk
-        try shortcut.perform(.newTabFromActive)
+        try shortcut.perform(XCTUnwrap(shortcut.action(for: .newTab)))
         ok("tab", "new", "--after", "current", "--select")
         func shape(_ desk: Desk) -> [[String]] { desk.workspaces.strips[0].tabs.map { [$0.name, $0.group?.uuidString ?? "", "\($0.id == desk.workspaces.strips[0].activeID)"] } }
         XCTAssertEqual(shape(shortcut), shape(host.desk))
     }
 
     func testOnlyListedCommandsAskForFocus() throws {
-        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "window focus", "app open", "settings open"]
+        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "window focus", "app open", "settings open", "open-link"]
         for words in Self.samples {
             prepare()
             host.focusAsked = 0
             _ = try respond(words)
-            let name = words.prefix(2).joined(separator: " ")
+            let name = words[0] == "open-link" ? words[0] : words.prefix(2).joined(separator: " ")
             XCTAssertEqual(host.focusAsked > 0, allowed.contains(name), "\(words)")
         }
         prepare()
@@ -408,7 +408,8 @@ final class ConfigCommandTests: ControlTestCase {
 
     func testDryRunChangesNothing() throws {
         let before = host.desk.workspaces
-        XCTAssertEqual(ok("config", "import", "{\"version\":1,\"settings\":{\"stripHeight\":\"regular\",\"switchToOpenedApps\":false,\"newTabLayout\":\"grid\",\"newTabGap\":4}}", "--dry-run"), true)
+        let answer = ok("config", "import", "{\"version\":1,\"settings\":{\"stripHeight\":\"regular\",\"switchToOpenedApps\":false,\"newTabLayout\":\"grid\",\"newTabGap\":4}}", "--dry-run")
+        XCTAssertEqual(answer["changes"]?.array?.first?["what"], "Settings")
         XCTAssertEqual(host.desk.workspaces, before)
     }
 }

@@ -111,12 +111,9 @@ final class TabGroupTests: XCTestCase {
 
     func testNewTabsMadeInsideAGroupJoinIt() {
         var (w, group) = grouped(["2", "3"], of: 4)
-        w.select(id(w, "2"))
-        let shortcut = w.addTabFromActive()!
+        let shortcut = w.addTab(in: group)!
         let beside = w.addTab(after: id(w, "2"))!
         XCTAssertEqual(w.members(of: group), [id(w, "2"), beside, id(w, "3"), shortcut])
-        w.select(id(w, "1"))
-        XCTAssertNil(w.group(of: w.addTabFromActive()!))
         XCTAssertNil(w.group(of: w.addTab(on: "A")!))
     }
 

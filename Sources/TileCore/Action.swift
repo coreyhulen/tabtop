@@ -4,11 +4,26 @@ import Foundation
 public enum SettingChange: Equatable {
     case tallStrip(Bool), switchesToOpenedApps(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
+
+    public enum Kind: String, CaseIterable {
+        case tallStrip, switchesToOpenedApps, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+    }
+
+    public var kind: Kind {
+        switch self {
+        case .tallStrip: return .tallStrip
+        case .switchesToOpenedApps: return .switchesToOpenedApps
+        case .defaultLayout: return .defaultLayout
+        case .defaultGap: return .defaultGap
+        case .allowsAI: return .allowsAI
+        case .sharesTitlesWithAI: return .sharesTitlesWithAI
+        case .letsAIChangeProtected: return .letsAIChangeProtected
+        }
+    }
 }
 
 public enum Action: Equatable {
     case newTab(on: DisplayID? = nil, after: TabID? = nil, copying: TabID? = nil, selects: Bool = true)
-    case newTabFromActive
     case newTabInGroup(GroupID, selects: Bool = true)
     case closeTab(TabID), closeOtherTabs(TabID), closeTabsToRight(TabID), reopenTab
     case selectTab(TabID)
@@ -28,10 +43,11 @@ public enum Action: Equatable {
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case rememberColor(TabColor), applyConfig(Config)
-    case openAtLogin(Bool), openApp(String), openSettings, quit
+    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLink(AppLink), installCommand
+    case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
     public enum Kind: String, CaseIterable {
-        case newTab, newTabFromActive, newTabInGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
+        case newTab, newTabInGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
         case renameTab, colorTab, iconTab, placeTab, nudgeTab, sendTab, newGroup, joinGroup, leaveGroup
         case renameGroup, colorGroup, iconGroup, collapseGroup, moveGroup, sendGroup, ungroup, closeGroup
         case focusWindow, dropWindow, floatWindow, maximizeWindow, placeWindow, orderWindows, focusSide, swapSide
@@ -39,13 +55,12 @@ public enum Action: Equatable {
         case assignApp, assignWindow, addWindowRule, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
-        case openAtLogin, openApp, openSettings, quit
+        case openAtLogin, openApp, openSettings, closeSettings, openLink, installCommand, undoAI, undoImport, quit
     }
 
     public var kind: Kind {
         switch self {
         case .newTab: return .newTab
-        case .newTabFromActive: return .newTabFromActive
         case .newTabInGroup: return .newTabInGroup
         case .closeTab: return .closeTab
         case .closeOtherTabs: return .closeOtherTabs
@@ -104,6 +119,11 @@ public enum Action: Equatable {
         case .openAtLogin: return .openAtLogin
         case .openApp: return .openApp
         case .openSettings: return .openSettings
+        case .closeSettings: return .closeSettings
+        case .openLink: return .openLink
+        case .installCommand: return .installCommand
+        case .undoAI: return .undoAI
+        case .undoImport: return .undoImport
         case .quit: return .quit
         }
     }
@@ -131,13 +151,41 @@ public enum ActionError: Error, Equatable {
 public struct ActionResult: Equatable {
     public var tab: TabID?
     public var group: GroupID?
-    public init(tab: TabID? = nil, group: GroupID? = nil) {
+    public var note: String?
+    public init(tab: TabID? = nil, group: GroupID? = nil, note: String? = nil) {
         self.tab = tab
         self.group = group
+        self.note = note
     }
 }
 
 extension Desk {
+    public func action(for shortcut: ShortcutAction) -> Action? {
+        guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return nil }
+        let window = focusedWindow
+        switch shortcut {
+        case .goTo(let position): return workspaces.tabAt(position: position).map { .selectTab($0) }
+        case .last: return workspaces.lastTab.map { .selectTab($0) }
+        case .next: return workspaces.tab(offsetFromActive: 1).map { .selectTab($0) }
+        case .previous: return workspaces.tab(offsetFromActive: -1).map { .selectTab($0) }
+        case .newTab: return workspaces.group(of: active).map { .newTabInGroup($0.id) } ?? .newTab()
+        case .closeTab: return .closeTab(active)
+        case .reopen: return .reopenTab
+        case .moveRight: return .nudgeTab(active, by: 1)
+        case .moveLeft: return .nudgeTab(active, by: -1)
+        case .desktop: return .showDesktop(strip.display, !workspaces.desktops.contains(strip.display))
+        case .maximize: return window.map { .maximizeWindow($0, !isMaximized($0)) }
+        case .float: return window.map { .floatWindow($0, !isFloating($0)) }
+        case .nextLayout: return .setLayout(active, workspaces.layout(of: active).kind.next)
+        case .evenOut: return .evenOut(active)
+        case .focus(let side): return .focusSide(side)
+        case .swap(let side): return .swapSide(side)
+        case .send(let position):
+            guard let focused, let target = workspaces.tabAt(position: position) else { return nil }
+            return .dropWindow(focused, .tab(target))
+        }
+    }
+
     @discardableResult
     public mutating func perform(_ action: Action) throws -> ActionResult {
         var copy = self
@@ -175,7 +223,6 @@ extension Desk {
             if let after { try needTab(after) }
             if let source { try needTab(source) }
             return ActionResult(tab: workspaces.addTab(on: display, after: after, copying: source, selecting: selects))
-        case .newTabFromActive: return ActionResult(tab: workspaces.addTabFromActive())
         case .newTabInGroup(let group, let selects):
             try needGroup(group)
             return ActionResult(tab: workspaces.members(of: group).last.flatMap { workspaces.addTab(after: $0, selecting: selects) })
@@ -379,7 +426,7 @@ extension Desk {
         case .resetShortcuts: changeSettings { $0.shortcuts = Shortcuts() }
         case .rememberColor(let color): workspaces.rememberColor(color)
         case .applyConfig(let config): try apply(config)
-        case .openAtLogin, .openApp, .openSettings, .quit: throw ActionError.needsApp
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLink, .installCommand, .undoAI, .undoImport, .quit: throw ActionError.needsApp
         }
         return ActionResult()
     }

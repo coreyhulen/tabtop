@@ -1,4 +1,5 @@
 import SwiftUI
+import TabtopControl
 import TileCore
 
 struct SectionNote: View {
@@ -19,7 +20,7 @@ struct GeneralSettings: View {
                 Toggle("Open Tabtop at login", isOn: Binding(get: { model.login != .off }, set: model.setLogin))
                 if model.login == .needsApproval {
                     LabeledContent("macOS is waiting for you to allow this.") {
-                        Button("Open Login Items") { SettingsLinks.open(SettingsLinks.loginItems) }
+                        Button("Open Login Items") { model.act(.openLink(.loginItems)) }
                     }
                 }
                 if let problem = model.loginProblem { Text(problem).foregroundStyle(.red) }
@@ -42,7 +43,65 @@ struct GeneralSettings: View {
             } footer: {
                 SectionNote(model.commandNote ?? "Makes a link in a folder where Terminal looks for commands. It replaces nothing.")
             }
+            Section {
+                LabeledContent("Save this setup to a file") { Button("Export…", action: model.exportSetup) }
+                LabeledContent("Replace this setup with one from a file") { Button("Import…", action: model.chooseSetup) }
+                if let problem = model.setupProblem { Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                if model.state.canUndoImport {
+                    LabeledContent("The last import replaced your setup.") {
+                        Button(model.undoLosesChanges ? "Undo Anyway" : "Undo Import", action: model.undoImport)
+                    }
+                }
+            } header: { Text("Backup") } footer: {
+                SectionNote("The file holds tabs, groups, icons, colors, layouts, app rules, shortcuts and settings, including text you typed in title rules. It never holds window titles, window places or the switches for AI apps. Tabtop keeps the last five setups an import replaced.")
+            }
         }.formStyle(.grouped)
+            .sheet(item: $model.importing) { ImportView(waiting: $0, cancel: model.cancelImport, accept: model.finishImport) }
+    }
+}
+
+struct ImportView: View {
+    let waiting: SettingsModel.WaitingImport
+    let cancel: () -> Void
+    let accept: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Import this setup?").font(.headline)
+                Text(waiting.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }.padding([.horizontal, .top], 16).padding(.bottom, 10)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if waiting.summary.changes.isEmpty { Text("This is the setup you already have.") }
+                    ForEach(waiting.summary.changes) { change in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(change.what).fontWeight(.medium)
+                            line("Added", change.added)
+                            line("Changed", change.changed)
+                            line("Removed", change.removed)
+                        }
+                    }
+                    ForEach(waiting.summary.warnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.triangle.fill").fixedSize(horizontal: false, vertical: true)
+                    }
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            HStack {
+                Text("No window is closed. Your setup is backed up first.").foregroundStyle(.secondary).font(.callout)
+                Spacer()
+                Button("Cancel", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+                Button("Import", action: accept).keyboardShortcut(.defaultAction)
+            }.padding(12)
+        }.frame(width: 560, height: 300)
+    }
+
+    @ViewBuilder private func line(_ word: String, _ names: [String]) -> some View {
+        if !names.isEmpty {
+            Text("\(word) \(names.count): \(SetupSummary.listed(names))").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -61,7 +120,7 @@ struct LayoutSettings: View {
             }
             Section {
                 LabeledContent("Use these for the tabs you already have") {
-                    Button("Apply to All Tabs") { model.perform(.applyDefaults) }
+                    Button("Apply to All Tabs") { model.act(.applyDefaults) }
                 }
             } footer: {
                 SectionNote("Other is never arranged.")
@@ -99,7 +158,7 @@ struct AppSettings: View {
                     }.width(min: 110, ideal: 140)
                     TableColumn("Arrange") { row in
                         Picker("Arrange", selection: Binding(get: { row.floats }, set: { value in
-                            model.perform(.floatRule(row.rule, value))
+                            model.act(.floatRule(row.rule, value))
                         })) {
                             Text("Tile").tag(false)
                             Text("Float").tag(true)
@@ -107,12 +166,12 @@ struct AppSettings: View {
                     }.width(76)
                     TableColumn("Switch") { row in
                         Toggle("Switch", isOn: Binding(get: { row.switches && model.state.settings.switchesToOpenedApps }, set: { value in
-                            model.perform(.switchToApp(row.rule.bundleID, value))
+                            model.act(.switchToApp(row.rule.bundleID, value))
                         })).labelsHidden().disabled(!model.state.settings.switchesToOpenedApps)
                             .help("Switch to this app's tab when it opens")
                     }.width(46)
                     TableColumn("") { row in
-                        Button { model.perform(.removeRule(row.rule)) } label: { Image(systemName: "minus.circle") }
+                        Button { model.act(.removeRule(row.rule)) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help("Remove this rule")
                     }.width(24)
                 }
@@ -208,31 +267,27 @@ struct AboutSettings: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Version", value: SettingsLinks.version)
-                LabeledContent("Commit", value: SettingsLinks.commit)
+                LabeledContent("Version", value: AppInfo.version)
+                LabeledContent("Commit", value: AppInfo.commit)
             }
             Section {
                 LabeledContent("Accessibility") {
                     Label(model.hasAccess ? "Allowed" : "Not allowed",
                           systemImage: model.hasAccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(model.hasAccess ? .green : .orange)
-                    Button("Open") { SettingsLinks.open(SettingsLinks.accessibility) }
+                    Button("Open") { model.act(.openLink(.accessibility)) }
                 }
             }
             Section {
                 LabeledContent("Quitting puts every window back where it was.") {
-                    Button("Quit Tabtop") { NSApp.terminate(nil) }
+                    Button("Quit Tabtop") { model.act(.quit) }
                 }
             }
         }.formStyle(.grouped)
     }
 }
 
-enum SettingsLinks {
-    static let accessibility = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-    static let loginItems = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
-    static func open(_ address: String) { NSWorkspace.shared.open(URL(string: address)!) }
-
+enum AppInfo {
     private static func info(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
     static var version: String { info("CFBundleShortVersionString") ?? "Development build" }
     static var commit: String { info("TabtopCommit") ?? "Unknown" }

@@ -4,7 +4,7 @@ import TileCore
 public enum Help {
     private static let topicSummaries = [
         "tab": "Make, change, move and close tabs.", "group": "Make and change tab groups.", "window": "Move, focus, float and tile windows.",
-        "layout": "Change how a tab arranges its windows.", "app": "Choose where apps open.", "desktop": "Show or hide the desktop.",
+        "layout": "Change how a tab arranges its windows.", "app": "Choose where apps open.", "icon": "Find icons.", "desktop": "Show or hide the desktop.",
         "settings": "Read and change settings.", "shortcuts": "Read and change keyboard shortcuts.", "config": "Save or replace the whole setup.",
         "ai": "Connect AI apps, and see or undo what they changed.",
     ]
@@ -43,6 +43,11 @@ public enum Help {
                 lines.append("- `\(command.usage)`: \(command.summary)")
             }
             if commands[0].path.count > 1 { lines.append("") }
+        }
+        lines += ["", "### MCP tools", "", "What AI apps can use. Several take an `operation`.", ""]
+        for tool in AITools.all {
+            let operations = tool.input["properties"]?["operation"]?["enum"]?.array?.compactMap(\.string) ?? []
+            lines.append("- `\(tool.name)`: \(tool.title)." + (operations.isEmpty ? "" : " Operations: \(operations.map { "`\($0)`" }.joined(separator: ", ")).") + " Same as \(tool.commands.map { "`tabtop \($0)`" }.joined(separator: ", ")).")
         }
         return lines.joined(separator: "\n") + "\n"
     }

@@ -54,9 +54,14 @@ public struct Config: Codable, Equatable {
     static let longestName = 200
     static let mostTabs = 200
 
+    private struct Version: Decodable { let version: Int }
+
     public static func decode(_ text: String) throws -> Config {
+        if let found = try? JSONDecoder().decode(Version.self, from: Data(text.utf8)), found.version > 1 {
+            throw ActionError.refused("Nothing was changed. This file is from a newer Tabtop: it has version \(found.version), and this Tabtop reads version 1.")
+        }
         do { return try JSONDecoder().decode(Config.self, from: Data(text.utf8)) } catch let error as DecodingError {
-            throw ActionError.refused("This is not a Tabtop config. \(explain(error))")
+            throw ActionError.refused("Nothing was changed. This is not a Tabtop setup file, or it is damaged. \(explain(error))")
         }
     }
 

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TileCore
 
 struct SizeMemory {
     let load: () -> NSSize?
@@ -20,12 +21,20 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     static let smallest = NSSize(width: 700, height: 360)
 
     static func sections(_ model: SettingsModel) -> [(name: String, symbol: String, view: AnyView)] {
-        [("General", "gearshape", AnyView(GeneralSettings(model: model))),
-         ("Layout", "rectangle.split.3x1", AnyView(LayoutSettings(model: model))),
-         ("Apps", "square.grid.2x2", AnyView(AppSettings(model: model))),
-         ("Shortcuts", "command", AnyView(ShortcutSettings(model: model))),
-         ("AI", "sparkles", AnyView(AISettings(model: model))),
-         ("About", "info.circle", AnyView(AboutSettings(model: model)))]
+        SettingsSection.allCases.map { section in
+            switch section {
+            case .general: return (section.title, "gearshape", AnyView(GeneralSettings(model: model)))
+            case .layout: return (section.title, "rectangle.split.3x1", AnyView(LayoutSettings(model: model)))
+            case .apps: return (section.title, "square.grid.2x2", AnyView(AppSettings(model: model)))
+            case .shortcuts: return (section.title, "command", AnyView(ShortcutSettings(model: model)))
+            case .ai: return (section.title, "sparkles", AnyView(AISettings(model: model)))
+            case .about: return (section.title, "info.circle", AnyView(AboutSettings(model: model)))
+            }
+        }
+    }
+
+    func select(_ section: SettingsSection) {
+        (window.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = SettingsSection.allCases.firstIndex(of: section)!
     }
 
     init(model: SettingsModel, sizes: SizeMemory = .real, onClose: @escaping () -> Void) {
@@ -53,9 +62,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.contentMinSize = Self.smallest
         window.setContentSize(Self.size)
         window.delegate = self
+        model.panels = .attached { [weak self] in self?.window }
     }
 
-    var isKey: Bool { window.isKeyWindow }
+    var isKey: Bool {
+        var shown: NSWindow? = window
+        while let current = shown {
+            if current.isKeyWindow { return true }
+            shown = current.attachedSheet
+        }
+        return false
+    }
 
     static func fitted(_ wanted: CGSize, in area: CGRect) -> CGRect {
         let size = CGSize(width: min(wanted.width, area.width - 24), height: min(wanted.height, area.height - 24))

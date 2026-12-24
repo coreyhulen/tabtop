@@ -4,21 +4,18 @@ import SwiftUI
 import TabtopControl
 import TileCore
 import TileEngine
+import UniformTypeIdentifiers
 
-struct LoginItem {
-    enum Status { case off, on, needsApproval }
-    var status: () -> Status
-    var set: (Bool) throws -> Void
+enum LoginStatus {
+    case off, on, needsApproval
 
-    static let real = LoginItem(
-        status: {
-            switch SMAppService.mainApp.status {
-            case .enabled: return .on
-            case .requiresApproval: return .needsApproval
-            default: return .off
-            }
-        },
-        set: { if $0 { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } })
+    static func current() -> LoginStatus {
+        switch SMAppService.mainApp.status {
+        case .enabled: return .on
+        case .requiresApproval: return .needsApproval
+        default: return .off
+        }
+    }
 }
 
 struct AppLook: Equatable {
@@ -42,6 +39,9 @@ struct SettingsState: Equatable {
     var tabs: [TabChoice] = []
     var looks: [String: AppLook] = [:]
     var aiChanges: [AIChange] = []
+    var connections: [AIApp: AIConnections.Status] = [:]
+    var command = ""
+    var canUndoImport = false
 }
 
 enum NewRuleKind: String, CaseIterable, Identifiable {
@@ -51,51 +51,99 @@ enum NewRuleKind: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+struct SetupPanels {
+    let save: (_ name: String, _ done: @escaping (URL) -> Void) -> Void
+    let open: (_ done: @escaping (URL) -> Void) -> Void
+
+    static let none = SetupPanels(save: { _, _ in }, open: { _ in })
+
+    static func attached(to window: @escaping () -> NSWindow?) -> SetupPanels {
+        func show(_ panel: NSSavePanel, _ done: @escaping (URL) -> Void) {
+            guard let window = window() else { return }
+            panel.allowedContentTypes = [.json]
+            panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            panel.beginSheetModal(for: window) { answer in
+                panel.orderOut(nil)
+                if answer == .OK, let url = panel.url { DispatchQueue.main.async { done(url) } }
+            }
+        }
+        return SetupPanels(save: { name, done in
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            show(panel, done)
+        }, open: { done in
+            let panel = NSOpenPanel()
+            panel.prompt = "Check"
+            panel.message = "Choose a Tabtop setup file. You see what would change before anything does."
+            show(panel, done)
+        })
+    }
+}
+
 final class SettingsModel: ObservableObject {
     @Published var state: SettingsState
     @Published var apps: [InstalledApp]
-    @Published var login: LoginItem.Status
+    @Published var login: LoginStatus
     @Published var loginProblem: String?
     @Published var commandNote: String?
     @Published var undoProblem: String?
+    @Published var aiApp = AIApp.claudeCode
+    @Published var importing: WaitingImport?
+    @Published var setupProblem: String?
+    @Published private(set) var undoLosesChanges = false
     private(set) var stepsToForce = 0
     @Published var recording: ShortcutAction?
     @Published var shortcutProblem: String?
     @Published var hasAccess: Bool
 
-    let perform: (Action) -> Void
-    var undoAIChanges: (_ steps: Int, _ force: Bool) throws -> Void = { _, _ in }
+    struct WaitingImport: Identifiable {
+        let id = UUID()
+        let name: String
+        let config: Config
+        let summary: SetupSummary
+    }
+
+    private let perform: (Action) throws -> ActionResult
+    var readSetup: (String) throws -> SetupFile = { _ in throw ControlError.failed("Tabtop is not ready.") }
+    var setupText: () throws -> String = { "" }
+    var panels = SetupPanels.none
     var pauseShortcuts: (Bool) -> Void = { _ in }
-    private let loginItem: LoginItem
+    private let loginStatus: () -> LoginStatus
     private let accepts: (Shortcut) -> Bool
     private let taken: () -> Set<Shortcut>
     private var keyMonitor: Any?
 
-    init(state: SettingsState, apps: [InstalledApp] = [], loginItem: LoginItem = .real, hasAccess: Bool = Engine.isTrusted,
+    init(state: SettingsState, apps: [InstalledApp] = [], loginStatus: @escaping () -> LoginStatus = LoginStatus.current, hasAccess: Bool = Engine.isTrusted,
          accepts: @escaping (Shortcut) -> Bool = HotKeys.accepts, taken: @escaping () -> Set<Shortcut> = HotKeys.usedByMacOS,
-         perform: @escaping (Action) -> Void) {
+         perform: @escaping (Action) throws -> ActionResult) {
         self.state = state
         self.apps = apps
-        self.loginItem = loginItem
+        self.loginStatus = loginStatus
         self.hasAccess = hasAccess
         self.accepts = accepts
         self.taken = taken
         self.perform = perform
-        login = loginItem.status()
+        login = loginStatus()
     }
 
+    func act(_ action: Action) { _ = try? perform(action) }
+
+    private func problem(with action: Action) -> String? {
+        do { _ = try perform(action) } catch { return Self.explain(error) }
+        return nil
+    }
+
+    private static func explain(_ error: Error) -> String { (error as? ControlError)?.message ?? (error as? ActionError)?.message ?? error.localizedDescription }
+
     func refreshStatus() {
-        login = loginItem.status()
+        login = loginStatus()
         hasAccess = Engine.isTrusted
     }
 
     func setLogin(_ value: Bool) {
-        loginProblem = nil
-        do { try loginItem.set(value) } catch { loginProblem = "macOS did not change this: \(error.localizedDescription)" }
-        login = loginItem.status()
+        loginProblem = problem(with: .openAtLogin(value))
+        login = loginStatus()
     }
-
-    static var command: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(CommandLink.name)") }
 
     func undoAIChange(_ id: Int) {
         guard let index = state.aiChanges.firstIndex(where: { $0.id == id }) else { return }
@@ -105,11 +153,8 @@ final class SettingsModel: ObservableObject {
     func undoAnyway() { undo(steps: stepsToForce, force: true) }
 
     private func undo(steps: Int, force: Bool) {
-        undoProblem = nil
-        do { try undoAIChanges(steps, force) } catch {
-            stepsToForce = steps
-            undoProblem = (error as? ControlError)?.message ?? error.localizedDescription
-        }
+        stepsToForce = steps
+        undoProblem = problem(with: .undoAI(steps: steps, force: force))
     }
 
     static func copy(_ text: String) {
@@ -117,28 +162,64 @@ final class SettingsModel: ObservableObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    func installCommand() {
-        let command = Self.command
-        do { commandNote = try CommandLink.install(command: command, path: CommandLink.pathsMacOSUses()) } catch let error as ControlError {
-            commandNote = error.message
-        } catch { commandNote = error.localizedDescription }
+    func installCommand() { do { commandNote = try perform(.installCommand).note } catch { commandNote = Self.explain(error) } }
+
+    func exportSetup() {
+        setupProblem = nil
+        panels.save(Self.exportName(Date())) { [weak self] url in
+            guard let self else { return }
+            do { try Data(self.setupText().utf8).write(to: url, options: .atomic) } catch { self.setupProblem = "Could not save the file: \(Self.explain(error))" }
+        }
+    }
+
+    static func exportName(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        return "Tabtop Setup \(format.string(from: date)).json"
+    }
+
+    func chooseSetup() {
+        setupProblem = nil
+        panels.open { [weak self] url in self?.check(url) }
+    }
+
+    func check(_ url: URL) {
+        do {
+            let file = try readSetup(try Runner.read(url.path))
+            importing = WaitingImport(name: url.lastPathComponent, config: file.config, summary: file.summary)
+        } catch { setupProblem = Self.explain(error) }
+    }
+
+    func cancelImport() { importing = nil }
+
+    func finishImport() {
+        guard let waiting = importing else { return }
+        importing = nil
+        undoLosesChanges = false
+        setupProblem = problem(with: .applyConfig(waiting.config))
+    }
+
+    func undoImport() {
+        setupProblem = problem(with: .undoImport(force: undoLosesChanges))
+        undoLosesChanges = setupProblem != nil
     }
 
     func setting<Value>(_ path: KeyPath<Preferences, Value>, _ change: @escaping (Value) -> SettingChange) -> Binding<Value> {
-        Binding(get: { self.state.settings[keyPath: path] }, set: { self.perform(.change(change($0))) })
+        Binding(get: { self.state.settings[keyPath: path] }, set: { self.act(.change(change($0))) })
     }
 
     func look(_ bundleID: String) -> AppLook { state.looks[bundleID] ?? AppLook(name: bundleID, icon: nil) }
 
     func setTab(_ tab: TabID?, for rule: AppRule) {
-        if let tab { perform(.moveRule(rule, to: tab)) } else if case .all(let bundleID) = rule { perform(.unassignApp(bundleID)) }
+        if let tab { act(.moveRule(rule, to: tab)) } else if case .all(let bundleID) = rule { act(.unassignApp(bundleID)) }
     }
 
     func add(_ kind: NewRuleKind, _ bundleID: String, title: String, tab: TabID) {
         switch kind {
-        case .all: perform(.assignApp(bundleID, to: tab))
-        case .window: perform(.addWindowRule(bundleID, to: tab))
-        case .title: perform(.addTitleRule(bundleID, contains: title, to: tab))
+        case .all: act(.assignApp(bundleID, to: tab))
+        case .window: act(.addWindowRule(bundleID, to: tab))
+        case .title: act(.addTitleRule(bundleID, contains: title, to: tab))
         }
     }
 
@@ -181,7 +262,7 @@ final class SettingsModel: ObservableObject {
             try shortcuts.set(shortcut, for: action)
             if taken().contains(shortcut) { throw Shortcuts.Problem.usedByMacOS }
             if !accepts(shortcut) { throw Shortcuts.Problem.refused }
-            perform(.setShortcut(action, shortcut))
+            act(.setShortcut(action, shortcut))
         } catch {
             shortcutProblem = (error as? Shortcuts.Problem ?? .refused).explained(shortcut)
         }
@@ -189,11 +270,11 @@ final class SettingsModel: ObservableObject {
 
     func clear(_ action: ShortcutAction) {
         shortcutProblem = nil
-        perform(.clearShortcut(action))
+        act(.clearShortcut(action))
     }
 
     func restoreShortcuts() {
         shortcutProblem = nil
-        perform(.resetShortcuts)
+        act(.resetShortcuts)
     }
 }

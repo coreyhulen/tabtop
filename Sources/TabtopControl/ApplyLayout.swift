@@ -18,7 +18,7 @@ enum ApplyLayout {
         ], required: ["tabs"]),
         actions: [.newTab, .renameTab, .colorTab, .iconTab, .sendTab, .placeTab, .newGroup, .joinGroup, .leaveGroup, .renameGroup, .colorGroup, .iconGroup, .collapseGroup,
                   .closeTab, .setLayout, .setGap, .tileNewWindows, .setColumns, .setRows, .assignApp, .orderWindows, .dropWindow, .floatWindow, .placeWindow, .selectTab, .rememberColor],
-        shows: [.rules], run: run)
+        commands: ["layout apply"], shows: [.rules], run: run)
 
     private static let tab = Schema.object([
         "tab": Schema.value(reference, "An existing tab: its id, number or name. Leave it out to make a new tab."),

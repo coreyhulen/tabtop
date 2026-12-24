@@ -112,6 +112,20 @@ tabs. Without a name it shows a dot, or its icon if you picked one.
 The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts, AI and About.
 Settings are saved in `tabs.json` with everything else.
 
+### Backup
+
+Settings > General has Export and Import. `tabtop config export` and `config import` do the same, and so do the MCP tools
+`export_setup` and `import_setup`.
+
+- The file holds tabs, groups, icons, colors, layouts, app rules, shortcuts and settings, including the text you typed in
+  title rules. It never holds window titles, window places or the switches for AI apps.
+- Import checks the whole file first and shows what would be added, changed and removed, and what does not fit this Mac. A
+  file that is damaged, from a newer version or not a Tabtop setup changes nothing.
+- The setup it replaces is saved in `Backups` in Tabtop's folder, which keeps the last five. Undo Import goes back to it
+  until Tabtop restarts. If something changed since, it asks before that is lost.
+- No window is lost. Windows of a tab that disappears go to another tab or to Other.
+- A file never turns on anything for AI apps.
+
 ## Tab names
 
 A tab is named after its apps until you rename it. Clear the name to go back to app names.
@@ -142,7 +156,10 @@ Examples:
   anything with `--select`. macOS moves the focus when a command hides the window that had it.
 - `--json` prints the result as JSON. Names of fields stay the same, and new ones may be added. Errors print
   `{"error": {"code", "message"}}` to standard error.
+- `layout apply` takes what the MCP tool `apply_layout` takes:
+  `{"tabs": [{"name": "Mail", "apps": ["Mail"]}, {"tab": 1, "layout": "grid", "windows": [12, 34]}]}`.
 - Exit codes: 0 done, 1 something failed, 2 bad command or no such thing, 3 Tabtop is not running, 4 refused.
+- While Tabtop waits for permission or for AeroSpace to quit, only `quit`, `open-link` and `install-cli` work.
 - While Tabtop is not running, `list`, `get` and `config export` show what it saved last. Nothing can be changed.
 - `watch` prints `{"changed": [...], "state": {...}}` after each change. It never contains window titles.
 - Only `window list --titles` shows window titles.
@@ -157,15 +174,32 @@ The command reaches the app through a socket in Tabtop's folder that only your u
 ## AI apps
 
 AI apps can read and arrange your tabs over MCP. The app starts `tabtop mcp` itself, which talks to Tabtop through the
-same socket as the command. `tabtop ai setup`, or Settings > AI, shows how to connect Claude Code and Claude Desktop.
+same socket as the command. Settings > AI shows the steps for each app, with something to copy, how to check it and how to
+remove it. It also shows when each app last connected. `tabtop ai setup <app>` prints the same steps:
 
+| App | Command for its steps |
+| --- | --- |
+| Claude Code | `tabtop ai setup claude-code` |
+| Claude Desktop | `tabtop ai setup claude-desktop` |
+| ChatGPT for Mac | `tabtop ai setup chatgpt` |
+| Codex | `tabtop ai setup codex` |
+| Grok Build | `tabtop ai setup grok-build` |
+| Grok Bot | `tabtop ai setup grok-bot` |
+| Any other app that runs local MCP servers | `tabtop ai setup other` |
+
+- Tabtop never edits another app's settings. The steps hold the place Tabtop is in, so do them again if you move it.
+- ChatGPT on the web and Grok Bot run in the cloud, so they cannot connect. Grok Bot can run the `tabtop` command on your Mac
+  instead, if you let it. That has none of the limits below, no undo list, and reaches far beyond Tabtop.
+- ChatGPT and Codex share one setup and use the same name, so Tabtop cannot tell which of them connected.
 - `get_state` reads the setup. `apply_layout` arranges tabs and windows in one step: all of it happens or none, and
   `dry_run` shows the result first. The other tools change one thing each. `undo` goes back up to 20 changes.
 - An AI app sees app names, tab names, rules and window places. Window titles are left out until you turn on “Share window
   titles with AI apps”. It never sees what is in a window.
-- It cannot open or quit apps, close windows, type, run commands, change macOS settings or quit Tabtop.
-- Shortcuts, open at login, sharing titles and replacing the whole setup are refused until you turn on “Let AI apps change
-  these”. An AI app can never change that switch, or the one that turns AI access on.
+- It can open apps, Settings and the pages Tabtop links to. It cannot quit other apps, close windows, type, run commands or
+  change macOS settings.
+- Shortcuts, open at login, sharing titles, replacing the whole setup, installing the command, quitting Tabtop and undoing
+  past your own changes are refused until you turn on “Let AI apps change these”. An AI app can never change that switch, or
+  the one that turns AI access on.
 - Settings > AI lists recent changes, each with Undo. `tabtop ai changes` and `tabtop ai undo` do the same. Undo stops if
   you changed something since, so that it does not lose that.
 - Names and titles are data from other programs. They are shortened, and invisible characters are removed.
@@ -242,6 +276,7 @@ Change how a tab arranges its windows.
 - `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25.
 - `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40.
 - `tabtop layout order <windows>... [--tab <tab>]`: Tile windows in this order, and bring them to the tab if needed.
+- `tabtop layout apply <arrangement> [--dry-run]`: Arrange several tabs and windows in one step from JSON, or change nothing. The README shows an example.
 - `tabtop layout new-windows [tab] <value>`: Choose what happens to new windows in a tab.
 - `tabtop layout apply-defaults`: Use the new-tab layout and gap for every tab.
 
@@ -257,6 +292,13 @@ Choose where apps open.
 - `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
 - `tabtop app switch <app> <value>`: Switch to an app's tab when it opens. Off makes it stay put.
 - `tabtop app open <app>`: Open an app in the current tab, as the picker in an empty tab does.
+- `tabtop app installed [search]`: List the apps on this Mac that can be opened or assigned.
+
+### tabtop icon
+
+Find icons.
+
+- `tabtop icon search <text>`: Find an icon for a tab or a group. Shows at most 50.
 
 ### tabtop desktop
 
@@ -273,7 +315,8 @@ Read and change settings.
 - `tabtop settings list`: List every setting.
 - `tabtop settings get <name>`: Show one setting.
 - `tabtop settings set <name> <value>`: Change a setting.
-- `tabtop settings open`: Open the Settings window.
+- `tabtop settings open [section]`: Open the Settings window.
+- `tabtop settings close`: Close the Settings window.
 
 ### tabtop shortcuts
 
@@ -290,12 +333,14 @@ Save or replace the whole setup.
 
 - `tabtop config export`: Print tabs, groups, rules and settings as JSON. Add “> file” to save it.
 - `tabtop config import <config> [--dry-run]`: Replace tabs, groups, rules and settings with a config. It is checked first, and a bad one changes nothing.
+- `tabtop config undo-import [--force]`: Go back to the setup from before the last import. Works until Tabtop restarts.
 
 ### tabtop ai
 
 Connect AI apps, and see or undo what they changed.
 
-- `tabtop ai setup`: Print how to connect Claude Code and Claude Desktop. It changes nothing.
+- `tabtop ai setup [app]`: Print how to connect an AI app. It changes nothing.
+- `tabtop ai connections`: List when each AI app last connected.
 - `tabtop ai changes`: List the last changes AI apps made, newest first.
 - `tabtop ai undo [--steps <steps>] [--force]`: Undo the last changes AI apps made.
 
@@ -303,6 +348,7 @@ Connect AI apps, and see or undo what they changed.
 ### Other commands
 
 - `tabtop status`: Show whether Tabtop runs, and what it manages.
+- `tabtop open-link <link>`: Open a macOS settings pane or a help page that Tabtop links to.
 - `tabtop quit`: Quit Tabtop and put every window back.
 - `tabtop watch`: Print one line of JSON after every change, until you press Ctrl-C.
 - `tabtop doctor`: Check permission, displays and conflicts. Moves nothing.
@@ -313,6 +359,30 @@ Connect AI apps, and see or undo what they changed.
 - `tabtop install-cli [--folder <folder>]`: Make a link to this command in a folder on your PATH. It never replaces a file.
 - `tabtop completions <shell>`: Print a completion script.
 - `tabtop reference`: Print this command reference as Markdown.
+
+### MCP tools
+
+What AI apps can use. Several take an `operation`.
+
+- `get_state`: Look at the windows and tabs. Same as `tabtop tab list`, `tabtop group list`, `tabtop window list`, `tabtop layout get`, `tabtop app list`, `tabtop settings list`, `tabtop settings get`, `tabtop shortcuts list`, `tabtop ai changes`, `tabtop status`.
+- `look_up`: Look something up. Same as `tabtop app installed`, `tabtop icon search`, `tabtop ai connections`, `tabtop ai setup`.
+- `apply_layout`: Arrange tabs and windows. Same as `tabtop layout apply`.
+- `edit_tabs`: Make and change tabs. Operations: `new`, `select`, `next`, `previous`, `rename`, `use_app_names`, `color`, `icon`, `move`, `duplicate`, `send`, `reopen`. Same as `tabtop tab new`, `tabtop tab select`, `tabtop tab next`, `tabtop tab previous`, `tabtop tab rename`, `tabtop tab use-app-names`, `tabtop tab color`, `tabtop tab icon`, `tabtop tab move`, `tabtop tab duplicate`, `tabtop tab send`, `tabtop tab reopen`.
+- `close_tabs`: Close tabs. Operations: `tab_close`, `tab_close_others`, `tab_close_right`, `group_close`. Same as `tabtop tab close`, `tabtop tab close-others`, `tabtop tab close-right`, `tabtop group close`.
+- `edit_groups`: Make and change tab groups. Operations: `new`, `add`, `remove`, `new_tab`, `rename`, `color`, `icon`, `collapse`, `expand`, `move`, `send`, `ungroup`. Same as `tabtop group new`, `tabtop group add`, `tabtop group remove`, `tabtop group new-tab`, `tabtop group rename`, `tabtop group color`, `tabtop group icon`, `tabtop group collapse`, `tabtop group expand`, `tabtop group move`, `tabtop group send`, `tabtop group ungroup`.
+- `edit_windows`: Move and arrange windows. Operations: `focus`, `swap`, `send`, `new_tab`, `float`, `tile`, `maximize`, `unmaximize`, `frame`. Same as `tabtop window focus`, `tabtop window swap`, `tabtop window send`, `tabtop window new-tab`, `tabtop window float`, `tabtop window tile`, `tabtop window maximize`, `tabtop window unmaximize`, `tabtop window frame`.
+- `edit_layout`: Change a tab's layout. Operations: `set`, `next`, `order`, `even`, `gap`, `widths`, `heights`, `new_windows`, `apply_defaults`. Same as `tabtop layout set`, `tabtop layout next`, `tabtop layout order`, `tabtop layout even`, `tabtop layout gap`, `tabtop layout widths`, `tabtop layout heights`, `tabtop layout new-windows`, `tabtop layout apply-defaults`.
+- `edit_app_rules`: Choose where apps open. Operations: `app_assign`, `app_assign_window`, `app_title_rule`, `app_always_float`, `app_switch`, `app_unassign`, `window_always_float`. Same as `tabtop app assign`, `tabtop app assign-window`, `tabtop app title-rule`, `tabtop app always-float`, `tabtop app switch`, `tabtop app unassign`, `tabtop window always-float`.
+- `show_desktop`: Show or hide the desktop. Operations: `show`, `hide`, `toggle`. Same as `tabtop desktop show`, `tabtop desktop hide`, `tabtop desktop toggle`.
+- `change_settings`: Change a setting. Same as `tabtop settings set`.
+- `change_shortcuts`: Change keyboard shortcuts. Operations: `set`, `clear`, `reset`. Same as `tabtop shortcuts set`, `tabtop shortcuts clear`, `tabtop shortcuts reset`.
+- `export_setup`: Read the whole setup. Same as `tabtop config export`.
+- `import_setup`: Replace the whole setup. Same as `tabtop config import`.
+- `undo_import`: Undo the last import. Same as `tabtop config undo-import`.
+- `open_things`: Open apps, Settings and links. Operations: `app_open`, `settings_open`, `settings_close`, `open_link`. Same as `tabtop app open`, `tabtop settings open`, `tabtop settings close`, `tabtop open-link`.
+- `install_command`: Install the tabtop command. Same as `tabtop install-cli`.
+- `quit_tabtop`: Quit Tabtop. Same as `tabtop quit`.
+- `undo`: Undo AI changes. Same as `tabtop ai undo`.
 <!-- end of commands -->
 
 ## Layout
@@ -320,7 +390,7 @@ Connect AI apps, and see or undo what they changed.
 - `TileCore`: tabs, rules, focus, dragging, settings, display changes, parking and recovery. Plain types, no window calls.
   `Desk` decides what should happen and returns a `Plan`. Every change goes through one list, `Action`.
 - `TabtopControl`: the commands, their help, and the socket. A test fails if an `Action` has no command,
-  or no MCP tool. It also holds the MCP server.
+  no MCP tool, no help or no entry here. It also holds the MCP server, import and export.
 - `TileEngine`: Accessibility calls, one thread per app, so a hung app only delays itself.
 - `TabtopUI`: strip, menus, shortcuts, app picker, and `WindowManager`, which carries out plans.
 - `TabtopApp`: starts the app.
@@ -340,7 +410,8 @@ Connect AI apps, and see or undo what they changed.
 ## Files
 
 `~/Library/Application Support/Tabtop/` holds `tabs.json` (tabs, rules, window places) and
-`journal.json` (where windows go back to). While Tabtop runs, `control.sock` is there too. Window titles are never saved or logged. For window rules, a
+`journal.json` (where windows go back to). `ai-apps.json` holds which AI apps connected and when, and
+`Backups` holds the last five setups an import replaced. While Tabtop runs, `control.sock` is there too. Window titles are never saved or logged. For window rules, a
 salted hash of the title is saved.
 
 Switch timings: `log stream --info --predicate 'subsystem == "com.coreyhulen.tabtop"'`

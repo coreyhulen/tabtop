@@ -11,8 +11,15 @@ public protocol ControlHost: AnyObject {
     func iconExists(_ icon: String) -> Bool
     func titles(of windows: [WindowID]) -> [WindowID: String]
     func problem(with shortcut: Shortcut) -> Shortcuts.Problem?
-    func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool)
+    func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) throws
+    func isInstalled(_ bundleID: String) -> Bool
+    func installedApps() -> [AppNames.App]
+    func icons(matching text: String) -> [String]
     var aiChanges: AIChanges { get }
+    var aiConnections: AIConnections { get }
+    var command: String { get }
+    var problems: [String] { get }
+    var isWaitingFor: String? { get }
     var opensAtLogin: String { get }
     var knowsWindows: Bool { get }
     var version: String { get }
@@ -21,6 +28,8 @@ public protocol ControlHost: AnyObject {
 
 extension ControlHost {
     public var knowsWindows: Bool { true }
+    public var isWaitingFor: String? { nil }
+    public var problems: [String] { [] }
 }
 
 public struct Call {
@@ -289,8 +298,7 @@ public struct Call {
         })
     }
 
-    static let settingNames = ["strip-height", "switch-to-opened-apps", "new-tab-layout", "new-tab-gap", "open-at-login"] + aiSettingNames
-    static let aiSettingNames = ["ai-access", "ai-sees-titles", "ai-changes-protected"]
+    static let settingNames = SettingChange.Kind.allCases.filter { !SettingChange.Kind.aiOnly.contains($0) }.map(\.word) + ["open-at-login"] + SettingChange.Kind.aiOnly.map(\.word)
 
     func setting(_ name: String) -> (value: String, choices: String) {
         let settings = workspaces.settings
@@ -369,5 +377,33 @@ public struct Call {
             let shortcut = workspaces.settings.shortcuts[action]
             return .object(["action": .string(action.id), "title": .string(action.title), "keys": JSONValue(shortcut?.text ?? "none")])
         })
+    }
+}
+
+extension SettingChange.Kind {
+    static let aiOnly: [Self] = [.allowsAI, .sharesTitlesWithAI, .letsAIChangeProtected]
+
+    var word: String {
+        switch self {
+        case .tallStrip: return "strip-height"
+        case .switchesToOpenedApps: return "switch-to-opened-apps"
+        case .defaultLayout: return "new-tab-layout"
+        case .defaultGap: return "new-tab-gap"
+        case .allowsAI: return "ai-access"
+        case .sharesTitlesWithAI: return "ai-sees-titles"
+        case .letsAIChangeProtected: return "ai-changes-protected"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .tallStrip: return "Strip height"
+        case .switchesToOpenedApps: return "Switch to an app's tab when it opens"
+        case .defaultLayout: return "Layout of new tabs"
+        case .defaultGap: return "Gaps of new tabs"
+        case .allowsAI: return "Access for AI apps"
+        case .sharesTitlesWithAI: return "Window titles for AI apps"
+        case .letsAIChangeProtected: return "Protected changes by AI apps"
+        }
     }
 }

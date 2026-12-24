@@ -22,8 +22,8 @@ public enum Commands {
                 columns: columns, printsJSON: printsJSON, run: run)
     }
 
-    private static func here(_ path: String, _ summary: String, _ parameters: [Parameter] = [], printsJSON: Bool = false) -> Command {
-        command(path, summary, parameters, place: .here, printsJSON: printsJSON) { _ in throw ControlError.failed("This command does not run in the app.") }
+    private static func here(_ path: String, _ summary: String, _ parameters: [Parameter] = [], actions: [Action.Kind] = [], printsJSON: Bool = false) -> Command {
+        command(path, summary, parameters, actions: actions, place: .here, printsJSON: printsJSON) { _ in throw ControlError.failed("This command does not run in the app.") }
     }
 
     private static func changedTab(_ call: Call, _ tab: TabID, _ message: String) -> Answer { Answer(result: call.json(tab), message: "\(message) tab \(call.label(tab)).") }
@@ -67,7 +67,7 @@ public enum Commands {
         return changedTab(call, tab, "Switched to")
     }
 
-    public static let all: [Command] = tabs + groups + windows + layoutCommands + apps + desktop + settings + shortcuts + config + ai + general
+    public static let all: [Command] = tabs + groups + windows + layoutCommands + apps + icons + desktop + settings + shortcuts + config + ai + general
 
     private static let tabs: [Command] = [
         command("tab list", "List the tabs on every display.", place: .appOrSaved, columns: tabColumns) { Answer(result: $0.tabs, message: "") },
@@ -75,7 +75,7 @@ public enum Commands {
             .argument("name", .text, "Its name. Without one, it is named after its apps.", isRequired: false),
             .option("display", .display, "Where to put it."), .option("after", .tab, "The tab to put it after."),
             .option("group", .group, "The group to add it to."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."), select,
-        ], actions: [.newTab, .newTabFromActive, .renameTab, .colorTab, .iconTab, .rememberColor, .joinGroup, .selectTab]) { call in
+        ], actions: [.newTab, .renameTab, .colorTab, .iconTab, .rememberColor, .joinGroup, .selectTab]) { call in
             let display = call.has("display") ? try call.display() : nil
             let after = call.has("after") ? try call.normalTab("after") : nil
             let group = call.has("group") ? try call.group() : nil
@@ -289,6 +289,17 @@ public enum Commands {
             let windows = try call.arguments["windows"]!.map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
             return try onLayout(call) { .orderWindows($0, windows) }
         },
+        command("layout apply", "Arrange several tabs and windows in one step from JSON, or change nothing. The README shows an example.", [
+            .argument("arrangement", .document, "A file, or - for standard input."), .flag("dry-run", "Only check it."),
+        ], actions: ApplyLayout.tool.actions) { call in
+            guard let input = try? JSONDecoder().decode(JSONValue.self, from: Data(call.text("arrangement")!.utf8)), input.fields != nil else { throw ControlError.usage("The arrangement is not a JSON object.") }
+            try Schema.check(input, against: ApplyLayout.tool.input)
+            let draft = DraftHost(call.host)
+            let message = try ApplyLayout.tool.run(ToolRun(input: input, draft: draft))
+            if call.has("dry-run") || input["dry_run"]?.bool == true { return Answer(result: Call(host: draft, arguments: [:]).tabs, message: "This would work. Nothing was changed. \(message)") }
+            do { _ = try draft.finish() } catch let error as ActionError { throw ControlError.refused(error.message) }
+            return Answer(result: call.tabs, message: message)
+        },
         command("layout new-windows", "Choose what happens to new windows in a tab.", [tab, .argument("value", .choice(["tile", "float"]), "tile or float.")],
                 actions: [.tileNewWindows]) { call in
             try onLayout(call) { .tileNewWindows($0, call.text("value") == "tile") }
@@ -346,6 +357,21 @@ public enum Commands {
             try call.act(.openApp(app), asksForFocus: true)
             return Answer(result: .null, message: "Opening \(call.host.appName(app)).")
         },
+        command("app installed", "List the apps on this Mac that can be opened or assigned.", [.argument("search", .text, "Only apps whose name contains this.", isRequired: false)],
+                columns: ["name", "app"]) { call in
+            let wanted = call.text("search") ?? ""
+            let found = call.host.installedApps().filter { wanted.isEmpty || $0.name.localizedCaseInsensitiveContains(wanted) }
+            return Answer(result: .array(found.map { ["name": .string($0.name), "app": .string($0.bundleID)] }), message: "")
+        },
+    ]
+
+    static let mostIcons = 50
+
+    private static let icons: [Command] = [
+        command("icon search", "Find an icon for a tab or a group. Shows at most \(mostIcons).", [.argument("text", .text, "What it shows, such as music.")]) { call in
+            let found = call.host.icons(matching: call.text("text")!).prefix(mostIcons)
+            return Answer(result: .array(found.map(JSONValue.string)), message: found.isEmpty ? "None." : found.joined(separator: "\n"))
+        },
     ]
 
     private static func desktopCommand(_ name: String, _ summary: String, _ value: @escaping (Bool) -> Bool) -> Command {
@@ -377,9 +403,16 @@ public enum Commands {
             let value = call.setting(name).value
             return Answer(result: .string(value), message: "\(name) is \(value).")
         },
-        command("settings open", "Open the Settings window.", actions: [.openSettings]) { call in
-            try call.act(.openSettings, asksForFocus: true)
-            return Answer(result: .null, message: "Opened Settings.")
+        command("settings open", "Open the Settings window.", [
+            .argument("section", .choice(SettingsSection.allCases.map(\.rawValue)), "Which section: \(SettingsSection.allCases.map(\.rawValue).joined(separator: ", ")).", isRequired: false),
+        ], actions: [.openSettings]) { call in
+            let section = call.text("section").flatMap(SettingsSection.init)
+            try call.act(.openSettings(section), asksForFocus: true)
+            return Answer(result: .null, message: "Opened Settings\(section.map { " > \($0.title)" } ?? "").")
+        },
+        command("settings close", "Close the Settings window.", actions: [.closeSettings]) { call in
+            try call.act(.closeSettings)
+            return Answer(result: .null, message: "Closed Settings.")
         },
     ]
 
@@ -418,46 +451,56 @@ public enum Commands {
             return Answer(result: try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)), message: text)
         },
         command("config import", "Replace tabs, groups, rules and settings with a config. It is checked first, and a bad one changes nothing.", [
-            .argument("config", .document, "A file that “config export” made, or - for standard input."), .flag("dry-run", "Only check it."),
+            .argument("config", .document, "A file that “config export” made, or - for standard input."), .flag("dry-run", "Only check it and show what would change."),
         ], actions: [.applyConfig]) { call in
-            let config: Config
-            do {
-                config = try Config.decode(call.text("config")!)
-                for icon in config.icons where !call.host.iconExists(icon) { throw ActionError.refused("Nothing was changed. “\(icon)” is not an icon.") }
-                var copy = call.desk
-                try copy.perform(.applyConfig(config))
-                let (old, new) = (call.workspaces.settings.shortcuts, copy.workspaces.settings.shortcuts)
-                for shortcut in ShortcutAction.allCases.compactMap({ new[$0] }) where !old.all.contains(where: { $0.shortcut == shortcut }) {
-                    if let problem = call.host.problem(with: shortcut) { throw ActionError.refused("Nothing was changed. " + problem.explained(shortcut)) }
-                }
-            } catch let error as ActionError { throw ControlError.refused(error.message) }
-            if call.has("dry-run") { return Answer(result: .bool(true), message: "This config is fine. Nothing was changed.") }
-            try call.act(.applyConfig(config))
-            return Answer(result: call.tabs, message: "Applied the config.")
+            let file = try SetupFile(call.text("config")!, for: call.host)
+            if call.has("dry-run") { return Answer(result: file.summary.json, message: file.summary.text + "\nNothing was changed.") }
+            try call.act(.applyConfig(file.config))
+            return Answer(result: call.tabs, message: "Imported the setup. The one you had is in Backups in Tabtop's folder. “tabtop config undo-import” goes back to it.\n" + file.summary.text)
+        },
+        command("config undo-import", "Go back to the setup from before the last import. Works until Tabtop restarts.", [
+            .flag("force", "Undo even if that also loses changes made since."),
+        ], actions: [.undoImport]) { call in
+            try call.act(.undoImport(force: call.has("force")))
+            return Answer(result: call.tabs, message: "Undid the import.")
         },
     ]
 
     private static let ai: [Command] = [
-        here("ai setup", "Print how to connect Claude Code and Claude Desktop. It changes nothing."),
+        here("ai setup", "Print how to connect an AI app. It changes nothing.", [
+            .argument("app", .choice(AIApp.allCases.map(\.rawValue)), AIApp.allCases.map(\.rawValue).joined(separator: ", ") + ".", isRequired: false),
+        ]),
+        command("ai connections", "List when each AI app last connected.", columns: ["app", "lastConnected", "calledItself", "problem"]) { call in
+            Answer(result: call.host.aiConnections.json(command: call.host.command), message: "")
+        },
         command("ai changes", "List the last changes AI apps made, newest first.", columns: ["steps", "app", "change", "minutesAgo"]) { call in
             Answer(result: call.host.aiChanges.json, message: "")
         },
         command("ai undo", "Undo the last changes AI apps made.", [
             .option("steps", .number, "How many changes. 1 if left out."), .flag("force", "Undo even if that also loses changes you made since."),
-        ]) { call in
-            let undone = try call.host.aiChanges.undo(try call.whole("steps") ?? 1, on: call.host, force: call.has("force"))
+        ], actions: [.undoAI]) { call in
+            let undone = try call.whole("steps") ?? 1
+            try call.act(.undoAI(steps: undone, force: call.has("force")))
             return Answer(result: call.host.aiChanges.json, message: undone == 1 ? "Undid the last change." : "Undid the last \(undone) changes.")
         },
     ]
 
     private static let general: [Command] = [
         here("mcp", "Answer an AI app over MCP. The AI app starts this itself."),
-        command("status", "Show whether Tabtop runs, and what it manages.", columns: ["version", "commit", "currentTab", "tabs", "windows", "opensAtLogin"]) { call in
+        command("status", "Show whether Tabtop runs, and what it manages.", columns: ["version", "commit", "currentTab", "tabs", "windows", "opensAtLogin", "problems"]) { call in
             Answer(result: .object([
                 "isRunning": true, "version": .string(call.host.version), "commit": .string(call.host.commit), "displays": call.displays,
                 "tabs": JSONValue(call.workspaces.strips.map(\.tabs.count).reduce(0, +)), "windows": JSONValue(call.desk.records.count),
                 "currentTab": .string(call.name(of: call.workspaces.focusedStrip?.activeID ?? UUID())), "opensAtLogin": .string(call.host.opensAtLogin),
+                "problems": .array(call.host.problems.map(JSONValue.string)),
             ]), message: "")
+        },
+        command("open-link", "Open a macOS settings pane or a help page that Tabtop links to.", [
+            .argument("link", .choice(AppLink.allCases.map(\.rawValue)), AppLink.allCases.map(\.rawValue).joined(separator: ", ") + "."),
+        ], actions: [.openLink], columns: []) { call in
+            let link = AppLink(rawValue: call.text("link")!)!
+            try call.act(.openLink(link), asksForFocus: true)
+            return Answer(result: .string(link.address), message: "Opened \(link.title).")
         },
         command("quit", "Quit Tabtop and put every window back.", actions: [.quit]) { call in
             try call.act(.quit)
@@ -469,7 +512,7 @@ public enum Commands {
         here("restore", "Bring windows back after a crash."),
         here("bench", "Time tab switches with your open windows, then put every window back. Quit Tabtop first.", [.option("rounds", .number, "1 to 1000. 20 if left out.")]),
         here("parktest", "Park every window in three places, report what still shows, then put every window back. Quit Tabtop first."),
-        here("install-cli", "Make a link to this command in a folder on your PATH. It never replaces a file.", [.option("folder", .file, "Which folder to use.")]),
+        here("install-cli", "Make a link to this command in a folder on your PATH. It never replaces a file.", [.option("folder", .file, "Which folder to use.")], actions: [.installCommand]),
         here("completions", "Print a completion script.", [.argument("shell", .choice(["zsh"]), "zsh.")]),
         here("reference", "Print this command reference as Markdown."),
     ]

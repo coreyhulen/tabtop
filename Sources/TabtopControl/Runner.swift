@@ -6,6 +6,8 @@ public final class SavedHost: ControlHost {
     private let name: (String) -> String
 
     public let aiChanges = AIChanges()
+    public let aiConnections = AIConnections(file: nil)
+    public let command = ""
 
     public init(desk: Desk, appName: @escaping (String) -> String = { $0 }) {
         self.desk = desk
@@ -21,7 +23,10 @@ public final class SavedHost: ControlHost {
     }
 
     public func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult { throw ActionError.needsApp }
-    public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) {}
+    public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) throws { throw ActionError.needsApp }
+    public func isInstalled(_ bundleID: String) -> Bool { false }
+    public func installedApps() -> [AppNames.App] { [] }
+    public func icons(matching text: String) -> [String] { [] }
     public func appName(_ bundleID: String) -> String { name(bundleID) }
     public func findApps(named name: String) -> [String] { [] }
     public func displayName(_ id: DisplayID) -> String { "Display" }
@@ -90,7 +95,11 @@ public struct Runner {
     }
 
     private func answer(_ request: Request, for command: Command, isJSON: Bool) throws -> Response {
-        do { return try explainingSilence { try ControlClient.ask(request, folder: folder) } } catch ControlError.notRunning(let message) {
+        do {
+            let response = try explainingSilence { try ControlClient.ask(request, folder: folder) }
+            if let problem = response.error, problem.code == "not_running" { throw ControlError.notRunning(problem.message) }
+            return response
+        } catch ControlError.notRunning(let message) {
             guard command.place == .appOrSaved else { throw ControlError.notRunning(message + (command.changesThings ? " Nothing was changed." : "")) }
             let response = ControlService(host: try SavedHost.load(folder, appName: appName)).respond(to: request)
             if !isJSON { err(message + " This is the setup it saved last.") }

@@ -15,6 +15,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var controlServer: ControlServer?
     private var controlFeed: ChangeFeed?
     public let aiChanges = AIChanges()
+    public let aiConnections = AIConnections(file: StateStore.folder.appendingPathComponent("ai-apps.json"))
+    private let imports = Imports(backups: Backups(folder: StateStore.folder))
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
@@ -35,11 +37,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         addStatusItem()
         NSApp.mainMenu = Self.editingMenu()
         catchSignals()
+        aiChanges.onChange = { [weak self] in self?.updateSettings() }
+        aiConnections.onChange = { [weak self] in self?.updateSettings() }
+        imports.onChange = { [weak self] in self?.updateSettings() }
+        startAnsweringCommands()
         watchForUnblocking()
         startWhenAllowed()
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        stopAnsweringCommands()
         stopManaging()
         return .terminateNow
     }
@@ -49,6 +56,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
             source.setEventHandler { [weak self] in
+                self?.stopAnsweringCommands()
                 self?.stopManaging()
                 exit(0)
             }
@@ -103,9 +111,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         self.hotKeys = hotKeys
         registerShortcuts()
         placeStrips()
-        aiChanges.onChange = { [weak self] in self?.updateSettings() }
         manager.start()
-        startAnsweringCommands()
+    }
+
+    private func stopAnsweringCommands() {
+        controlServer?.stop()
+        controlServer = nil
+        controlFeed = nil
     }
 
     private func startAnsweringCommands() {
@@ -158,7 +170,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             looks[row.rule.bundleID] = AppLook(name: found.name, icon: found.icon)
         }
         let changes = aiChanges.all.reversed().map { SettingsState.AIChange(id: $0.id, date: $0.date, client: $0.client, summary: $0.summary) }
-        return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks, aiChanges: changes)
+        let connections = Dictionary(uniqueKeysWithValues: AIApp.allCases.map { ($0, aiConnections.status(of: $0, command: command)) })
+        return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks, aiChanges: changes, connections: connections,
+                             command: command, canUndoImport: imports.canUndo)
     }
 
     private func updateSettings() {
@@ -167,14 +181,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if model.state != state { model.state = state }
     }
 
-    private func showSettings(on screen: NSScreen?) {
+    private func showSettings(_ section: SettingsSection? = nil, on screen: NSScreen?) {
         guard let manager else { return }
         if settingsWindow == nil {
-            let model = SettingsModel(state: settingsState()) { [weak self] in self?.perform($0, focusing: .never) }
+            let model = SettingsModel(state: settingsState()) { [weak self] action in
+                guard let self else { return ActionResult() }
+                return try self.carryOut(action, focusing: .never)
+            }
             model.pauseShortcuts = { [weak self] in if $0 { self?.hotKeys?.unregister() } else { self?.registerShortcuts() } }
-            model.undoAIChanges = { [weak self] steps, force in
-                guard let self else { return }
-                try self.aiChanges.undo(steps, on: self, force: force)
+            model.setupText = { [weak self] in try self?.desk.config.encoded() ?? "" }
+            model.readSetup = { [weak self] text in
+                guard let self else { throw ControlError.failed("Tabtop is quitting.") }
+                return try SetupFile(text, for: self)
             }
             settingsWindow = SettingsWindow(model: model) { [weak self] in
                 self?.settingsWindow = nil
@@ -186,6 +204,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             }
         }
         picker?.orderOut(nil)
+        if let section { settingsWindow?.select(section) }
         settingsWindow?.show(on: screen, below: manager.desk.workspaces.settings.stripHeight)
     }
 
@@ -198,8 +217,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func carryOut(_ action: Action, focusing: WindowManager.Focusing?) throws -> ActionResult {
-        guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
-        return try registeringNewShortcuts(manager) { try manager.perform(action, focusing: focusing) }
+        switch action {
+        case .quit: Outside.quit()
+        case .openLink(let link): Outside.open(link)
+        case .installCommand: return ActionResult(note: try Outside.installCommand())
+        case .openAtLogin(let value):
+            try Outside.setOpensAtLogin(value)
+            settingsWindow?.model.refreshStatus()
+        default:
+            guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
+            return try carryOut(action, focusing: focusing, with: manager)
+        }
+        return ActionResult()
+    }
+
+    private func carryOut(_ action: Action, focusing: WindowManager.Focusing?, with manager: WindowManager) throws -> ActionResult {
+        switch action {
+        case .openSettings(let section): showSettings(section, on: manager.desk.workspaces.focusedStrip.flatMap { screen(for: $0.display) })
+        case .closeSettings: settingsWindow?.close()
+        case .openApp(let bundleID):
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw ActionError.refused("That app is not installed.") }
+            manager.pick(bundleID: bundleID) { Outside.launch(url) }
+        case .undoAI(let steps, let force): try aiChanges.undo(steps, on: self, force: force)
+        case .undoImport(let force): try imports.undo(on: self, force: force)
+        default:
+            return try imports.watching([action], on: self) { try registeringNewShortcuts(manager) { try manager.perform(action, focusing: focusing) } }
+        }
+        return ActionResult()
     }
 
     private func registeringNewShortcuts<Result>(_ manager: WindowManager, _ change: () throws -> Result) rethrows -> Result {
@@ -260,9 +304,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func stopManaging() {
         guard let manager else { return }
         self.manager = nil
-        controlServer?.stop()
-        controlServer = nil
-        controlFeed = nil
+        if controlServer?.isWatched == true { controlFeed?.changed() }
         settingsWindow?.close()
         iconPicker?.close()
         colorPicker.close()
@@ -284,10 +326,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                     + "Turn on Tabtop in the list and it carries on by itself."
                 : "AeroSpace and Tabtop would fight over your windows. Tabtop starts as soon as AeroSpace quits.",
             button: reason == .permission ? "Open Accessibility Settings" : nil
-        ) {
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(options)
-            SettingsLinks.open(SettingsLinks.accessibility)
+        ) { [weak self] in
+            self?.perform(.openLink(.accessibility))
+        } quit: { [weak self] in
+            self?.perform(.quit)
         }
         blocker = window
         window.center()
@@ -382,33 +424,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
     }
 
-    private func press(_ action: ShortcutAction) {
-        guard let manager else { return }
-        let workspaces = manager.desk.workspaces
-        guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return }
-        func select(_ id: TabID?) { if let id { perform(.selectTab(id)) } }
-        let window = manager.desk.focusedWindow
-        switch action {
-        case .goTo(let position): select(workspaces.tabAt(position: position))
-        case .last: select(workspaces.lastTab)
-        case .next: select(workspaces.tab(offsetFromActive: 1))
-        case .previous: select(workspaces.tab(offsetFromActive: -1))
-        case .newTab: perform(.newTabFromActive)
-        case .closeTab: perform(.closeTab(active))
-        case .reopen: perform(.reopenTab)
-        case .moveRight: perform(.nudgeTab(active, by: 1))
-        case .moveLeft: perform(.nudgeTab(active, by: -1))
-        case .desktop: perform(.showDesktop(strip.display, !workspaces.desktops.contains(strip.display)))
-        case .maximize: if let window { perform(.maximizeWindow(window, !manager.desk.isMaximized(window))) }
-        case .float: if let window { perform(.floatWindow(window, !manager.desk.isFloating(window))) }
-        case .nextLayout: perform(.setLayout(active, workspaces.layout(of: active).kind.next))
-        case .evenOut: perform(.evenOut(active))
-        case .focus(let side): perform(.focusSide(side))
-        case .swap(let side): perform(.swapSide(side))
-        case .send(let position):
-            guard let window = manager.desk.focused, let target = workspaces.tabAt(position: position) else { return }
-            perform(.dropWindow(window, .tab(target)))
-        }
+    private func press(_ shortcut: ShortcutAction) {
+        if let action = manager?.desk.action(for: shortcut) { perform(action) }
     }
 
     private func menuApps(including workspaces: Workspaces) -> [MenuApp] {
@@ -483,7 +500,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) },
             .separator(),
             ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
-            ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) },
+            ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) },
         ]), with: event, for: strip)
     }
 
@@ -510,19 +527,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         let picker = picker ?? AppPicker()
         self.picker = picker
-        picker.onPick = { [weak self] in self?.open($0) }
+        picker.onPick = { [weak self] in self?.perform(.openApp($0.bundleID)) }
         if !picker.isVisible { picker.present(on: screen) }
-    }
-
-    private func open(_ app: InstalledApp) {
-        guard let manager else { return }
-        manager.pick(bundleID: app.bundleID) { Self.launch(app.url) }
-    }
-
-    private static func launch(_ url: URL) {
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
-        }
     }
 
     private func addStatusItem() {
@@ -540,8 +546,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         func note(_ text: String) { menu.addItem(.note(text)) }
         if blockedBy == .permission { note("Waiting for Accessibility permission") }
         if blockedBy == .aeroSpace { note("Waiting for AeroSpace to quit") }
-        if saveFailed { note("Could not save window positions, so windows were not moved") }
-        if let failed = hotKeys?.failed, !failed.isEmpty { note("Shortcuts not available: \(failed.map(\.label).joined(separator: " "))") }
+        problems.forEach(note)
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
         if let manager {
             menu.addItem(ActionItem("New Tab") { [weak self] in self?.perform(.newTab()) })
@@ -551,12 +556,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 self?.showSettings(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
             })
         }
-        menu.addItem(ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) })
+        menu.addItem(ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) })
     }
 }
 
 enum BlockerWindow {
-    static func make(title: String, text: String, button: String?, action: @escaping () -> Void) -> NSWindow {
+    static func make(title: String, text: String, button: String?, action: @escaping () -> Void, quit: @escaping () -> Void) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 180), styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
         window.title = "Tabtop"
@@ -566,7 +571,7 @@ enum BlockerWindow {
         let body = NSTextField(wrappingLabelWithString: text)
         body.preferredMaxLayoutWidth = 372
         var views: [NSView] = [heading, body]
-        let quit = ClosureButton("Quit Tabtop") { NSApp.terminate(nil) }
+        let quit = ClosureButton("Quit Tabtop", quit)
         let buttons = button.map { [quit, ClosureButton($0, isDefault: true, action)] } ?? [quit]
         views.append(NSStackView(views: buttons))
         let stack = NSStackView(views: views)
@@ -603,24 +608,39 @@ extension AppDelegate: ControlHost {
     public var desk: Desk { manager?.desk ?? Desk(displays: [DisplayArea(bounds: .zero, usable: .zero)]) }
 
     public func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult {
-        guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
-        switch action {
-        case .openAtLogin(let value):
-            do { try LoginItem.real.set(value) } catch { throw ActionError.refused("macOS did not change this: \(error.localizedDescription)") }
-            settingsWindow?.model.refreshStatus()
-        case .openSettings: showSettings(on: manager.desk.workspaces.focusedStrip.flatMap { screen(for: $0.display) })
-        case .openApp(let bundleID):
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw ActionError.refused("That app is not installed.") }
-            manager.pick(bundleID: bundleID) { Self.launch(url) }
-        case .quit: DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }
-        default: return try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
-        }
-        return ActionResult()
+        try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
     }
 
-    public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) {
-        guard let manager else { return }
-        registeringNewShortcuts(manager) { manager.adopt(desk, after: actions, trigger: "ai", focusing: asksForFocus ? .always : .onlyIfLost) }
+    public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) throws {
+        guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
+        try imports.watching(actions, on: self) {
+            registeringNewShortcuts(manager) { manager.adopt(desk, after: actions, trigger: "ai", focusing: asksForFocus ? .always : .onlyIfLost) }
+        }
+    }
+
+    public var command: String { Outside.command.path }
+
+    public var isWaitingFor: String? {
+        guard manager == nil else { return nil }
+        switch blockedBy {
+        case .permission: return "Accessibility permission. The person can allow it in System Settings"
+        case .aeroSpace: return "AeroSpace to quit"
+        case nil: return "a display"
+        }
+    }
+
+    public var problems: [String] {
+        let failed = hotKeys?.failed ?? []
+        return (saveFailed ? ["Could not save window positions, so windows were not moved"] : [])
+            + (failed.isEmpty ? [] : ["Shortcuts not available: \(failed.map(\.label).joined(separator: " "))"])
+    }
+
+    public func isInstalled(_ bundleID: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil }
+    public func installedApps() -> [AppNames.App] { InstalledApp.findAll().filter { $0.bundleID != Engine.appBundleID }.map { ($0.bundleID, $0.name) } }
+
+    public func icons(matching text: String) -> [String] {
+        let catalog = IconCatalog.load()
+        return IconCatalog.matching(text, in: catalog.symbols + catalog.emoji).map(\.icon)
     }
 
     public func appName(_ bundleID: String) -> String { look(of: bundleID).name }
@@ -643,13 +663,13 @@ extension AppDelegate: ControlHost {
     }
 
     public var opensAtLogin: String {
-        switch LoginItem.real.status() {
+        switch LoginStatus.current() {
         case .on: return "on"
         case .off: return "off"
         case .needsApproval: return "waiting for you to allow it in System Settings"
         }
     }
 
-    public var version: String { SettingsLinks.version }
-    public var commit: String { SettingsLinks.commit }
+    public var version: String { AppInfo.version }
+    public var commit: String { AppInfo.commit }
 }

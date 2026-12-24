@@ -1,5 +1,5 @@
 import AppKit
-import TileCore
+@testable import TileCore
 import XCTest
 @testable import TabtopUI
 
