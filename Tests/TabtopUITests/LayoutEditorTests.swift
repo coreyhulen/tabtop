@@ -282,6 +282,71 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.preview.kind, .even)
     }
 
+    func testLeavingWithChangesAsksFirst() throws {
+        func open(changed: Bool) -> (editor: LayoutEditor, log: () -> [String], answer: (LayoutEditor.Answer) -> Void) {
+            var log: [String] = []
+            var pending: ((LayoutEditor.Answer) -> Void)?
+            let model = model(desk(3))
+            let editor = LayoutEditor(model: model) { log.append("closed") }
+            model.onDone = { [weak editor] _ in
+                log.append("saved")
+                editor?.close()
+            }
+            editor.ask = {
+                log.append("asked")
+                pending = $0
+            }
+            if changed { model.name = "Garden" }
+            return (editor, { log }, { pending?($0) })
+        }
+
+        let unchanged = open(changed: false)
+        unchanged.editor.leave()
+        XCTAssertEqual(unchanged.log(), ["closed"])
+
+        let kept = open(changed: true)
+        XCTAssertFalse(kept.editor.windowShouldClose(kept.editor))
+        key(53, "\u{1b}", in: kept.editor)
+        XCTAssertEqual(kept.log(), ["asked"])
+        kept.answer(.keepEditing)
+        XCTAssertEqual(kept.log(), ["asked"])
+        XCTAssertEqual(kept.editor.model.name, "Garden")
+        key(53, "\u{1b}", in: kept.editor)
+        XCTAssertEqual(kept.log(), ["asked", "asked"])
+
+        for (answer, expected) in [(LayoutEditor.Answer.save, ["asked", "saved", "closed"]), (.discard, ["asked", "closed"]), (.keepEditing, ["asked"])] {
+            let switching = open(changed: true)
+            var opened = 0
+            switching.editor.leave(then: { opened += 1 })
+            XCTAssertEqual(opened, 0)
+            switching.answer(answer)
+            XCTAssertEqual(switching.log(), expected)
+            XCTAssertEqual(opened, answer == .keepEditing ? 0 : 1)
+        }
+
+        let gone = open(changed: true)
+        var opened = 0
+        gone.editor.leave(then: { opened += 1 })
+        gone.editor.close()
+        gone.answer(.save)
+        XCTAssertEqual(gone.log(), ["asked", "closed"])
+        XCTAssertEqual(opened, 0)
+
+        let canceled = open(changed: true)
+        canceled.editor.model.onDiscard()
+        XCTAssertEqual(canceled.log(), ["closed"])
+    }
+
+    func testTheUnsavedQuestionIsDrawn() throws {
+        for dark in [false, true] {
+            let alert = LayoutEditor.unsavedAlert("Garden plan")
+            XCTAssertEqual(alert.buttons.map(\.title), ["Save", "Keep Editing", "Don't Save"])
+            alert.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            alert.layout()
+            try picture(alert.window, "editor-unsaved-\(dark ? "dark" : "light")")
+        }
+    }
+
     func testAWindowsMenuChoicesWaitForDoneAndKeepOtherEdits() {
         let desk = desk(3)
         let model = model(desk)

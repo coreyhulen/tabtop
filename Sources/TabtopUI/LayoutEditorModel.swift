@@ -63,6 +63,7 @@ final class LayoutEditorModel: ObservableObject {
     var announce: (String) -> Void = { _ in }
     var onDone: (LayoutDraft) -> Void = { _ in }
     var onCancel: () -> Void = {}
+    var onDiscard: () -> Void = {}
     private var ignoresDrag = false
     private var tints: [String: NSColor] = [:]
     private var askedFor: Set<WindowID> = []

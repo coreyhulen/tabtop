@@ -113,7 +113,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
-            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
+            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKey == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0) }
@@ -290,12 +290,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             return TabName.full(names.map { TabName.short(self.look(of: $0).name) })
         }
         guard let model else { throw ActionError.refused("That tab has no layout to edit.") }
+        if let layoutEditor, layoutEditor.model.hasChanges {
+            layoutEditor.show()
+            return layoutEditor.leave(closing: { [weak self] in self?.replacePicker($0) }, then: { [weak self] in self?.perform(.openLayoutEditor(tab)) })
+        }
         replacePicker { layoutEditor?.close() }
         model.displayName = { [weak self] in self?.screen(for: $0)?.localizedName ?? "Display" }
         model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
         model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
         model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { _ in } }
-        model.onCancel = { [weak self] in self?.layoutEditor?.close() }
         model.onDone = { [weak self] in self?.finishEditing($0) }
         let editor = LayoutEditor(model: model) { [weak self] in
             guard let self else { return }

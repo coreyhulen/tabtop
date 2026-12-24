@@ -26,7 +26,8 @@ It has Edit Layout, "Bring to Front" with the tab's windows, and the items for t
 ## The layout editor
 
 Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. No window moves until you press
-Done. Cancel or Esc changes nothing.
+Done. Cancel closes the editor without saving. If you have changes and press Esc, close the window or choose Edit Layout on
+another tab, Tabtop first asks whether to save them, drop them or keep editing.
 
 - The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,

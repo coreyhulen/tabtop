@@ -536,7 +536,8 @@ struct LayoutEditorView: View {
                 Text("Arrows pick, ⇧ moves, ⌥ stacks, F floats, P pins.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button("Done and Duplicate", action: model.saveAndDuplicate).help("Keep these changes, then make another tab with the same name, color and icon")
-                Button("Cancel", role: .cancel, action: model.cancel).keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { model.onDiscard() }.help("Close without saving your changes")
+                    .background { Button("", action: model.cancel).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
                 Button("Done", action: model.done).keyboardShortcut(.defaultAction)
             }.padding(12)
         }
