@@ -26,12 +26,18 @@ public struct WindowSlot: Codable, Equatable {
     public let number: Int
     public internal(set) var tab: TabID
     public internal(set) var window: WindowID?
+    public internal(set) var area: Int?
     var last: Fingerprint?
     var floats: Bool?
 
+    mutating func move(to new: TabID) {
+        if new != tab { area = nil }
+        tab = new
+    }
+
     static func match(_ slots: [WindowSlot], to windows: [(id: WindowID, titleHash: String?, frame: CGRect)],
                       byEvidence: Bool) -> [Int: WindowID] {
-        var free = slots.filter { $0.window == nil }.sorted { $0.number < $1.number }
+        var free = Array(slots.filter { $0.window == nil }.sorted { $0.number < $1.number }.prefix(windows.count))
         var waiting = windows.sorted { $0.id < $1.id }
         var matches: [Int: WindowID] = [:]
         while !free.isEmpty && !waiting.isEmpty {

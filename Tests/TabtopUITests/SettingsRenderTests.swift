@@ -45,6 +45,7 @@ final class SettingsTests: XCTestCase {
         box.desk.assignApp("com.google.Chrome", to: work)
         box.desk.addWindowRule("iterm", to: work)
         box.desk.addWindowRule("iterm", to: vm)
+        try! box.desk.perform(.setRuleArea(.window("iterm", number: 2), 4))
         box.desk.workspaces.addTitleRule(bundleID: "vm", contains: "Control Center", tab: vm)
         box.desk.setFloats(.title("vm", contains: "Control Center"), true)
         return box
@@ -95,6 +96,24 @@ final class SettingsTests: XCTestCase {
             if isBelow, view.enclosingScrollView == nil { found.append("cannot be reached: \(type(of: view)) \(frame)") }
         }
         return found + view.subviews.flatMap { problems(in: $0, of: root) }
+    }
+
+    func testARuleForOneWindowTilesFloatsOrTakesAnArea() throws {
+        let box = box()
+        let model = model(box)
+        func row(_ rule: AppRule) throws -> RuleRow { try XCTUnwrap(model.state.rules.first { $0.rule == rule }) }
+        let first = AppRule.window("iterm", number: 1)
+        XCTAssertEqual(RuleArrangement(try row(first), in: .even), .tile)
+        for choice in [RuleArrangement.area(4), .float, .area(1), .tile] {
+            model.arrange(try row(first), choice)
+            XCTAssertEqual(RuleArrangement(try row(first), in: .even), choice)
+        }
+        model.arrange(try row(.all("com.google.Chrome")), .float)
+        XCTAssertEqual(RuleArrangement(try row(.all("com.google.Chrome")), in: .even), .float)
+        XCTAssertEqual(LayoutKind.even.areaChoices(keeping: nil).map(\.title), ["Left", "Second", "Third", "Right"])
+        XCTAssertEqual(LayoutKind.halves.areaChoices(keeping: 4).map(\.area), [1, 2])
+        XCTAssertEqual(LayoutKind.halves.shownArea(4), 2)
+        XCTAssertEqual(LayoutKind.free.areaChoices(keeping: 4).map(\.title), ["Area 4"])
     }
 
     func testUndoingAIChangesFromSettings() {

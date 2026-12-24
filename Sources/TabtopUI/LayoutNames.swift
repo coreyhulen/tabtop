@@ -37,5 +37,14 @@ extension LayoutKind {
         }
     }
 
+    func areaTitle(_ area: Int) -> String { areaName(area)?.split(separator: "-").map(\.capitalized).joined(separator: " ") ?? "Area \(area)" }
+
+    func shownArea(_ area: Int?) -> Int? { area.map { areaNames.isEmpty ? $0 : min($0, areaNames.count) } }
+
+    func areaChoices(keeping area: Int?) -> [(area: Int, title: String)] {
+        let all = areaNames.isEmpty ? [area].compactMap { $0 } : areaNames.indices.map { $0 + 1 }
+        return all.map { ($0, areaTitle($0)) }
+    }
+
     static func gapName(_ gap: CGFloat) -> String { gap == 0 ? "None" : "\(Int(gap)) points" }
 }

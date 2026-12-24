@@ -155,22 +155,24 @@ struct AppSettings: View {
                             if let icon = model.look(row.rule.bundleID).icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
                             Text(model.look(row.rule.bundleID).name).lineLimit(1).truncationMode(.middle)
                         }.help(model.look(row.rule.bundleID).name)
-                    }.width(min: 100, ideal: 120)
-                    TableColumn("Windows") { Text($0.rule.summary).lineLimit(1).truncationMode(.middle).help($0.rule.summary) }.width(min: 80, ideal: 110)
+                    }.width(min: 92, ideal: 116)
+                    TableColumn("Windows") { Text($0.rule.summary).lineLimit(1).truncationMode(.middle).help($0.rule.summary) }.width(min: 74, ideal: 100)
                     TableColumn("Tab") { row in
                         Picker("Tab", selection: Binding(get: { row.tab }, set: { model.setTab($0, for: row.rule) })) {
                             if case .all = row.rule { Text("Any").tag(TabID?.none) }
                             ForEach(model.state.tabs) { Text($0.name.shortened(to: 60)).tag(TabID?.some($0.id)) }
                         }.labelsHidden().help(model.state.tabs.first { $0.id == row.tab }?.name ?? "Any tab")
-                    }.width(min: 110, ideal: 140)
+                    }.width(min: 104, ideal: 132)
                     TableColumn("Arrange") { row in
-                        Picker("Arrange", selection: Binding(get: { row.floats }, set: { value in
-                            model.act(.floatRule(row.rule, value))
-                        })) {
-                            Text("Tile").tag(false)
-                            Text("Float").tag(true)
-                        }.labelsHidden()
-                    }.width(76)
+                        let layout = model.layout(of: row.tab)
+                        Picker("Arrange", selection: Binding(get: { RuleArrangement(row, in: layout) }, set: { model.arrange(row, $0) })) {
+                            Text("Tile").tag(RuleArrangement.tile)
+                            if case .window = row.rule {
+                                ForEach(layout.areaChoices(keeping: row.area), id: \.area) { Text($0.title).tag(RuleArrangement.area($0.area)) }
+                            }
+                            Text("Float").tag(RuleArrangement.float)
+                        }.labelsHidden().help(RuleArrangement(row, in: layout).explanation(in: layout))
+                    }.width(min: 92, ideal: 116)
                     TableColumn("Switch") { row in
                         Toggle("Switch", isOn: Binding(get: { row.switches && model.state.settings.switchesToOpenedApps }, set: { value in
                             model.act(.switchToApp(row.rule.bundleID, value))

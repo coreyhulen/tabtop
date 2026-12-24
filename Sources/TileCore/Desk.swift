@@ -394,7 +394,7 @@ public struct Desk {
         journalChanged = true
         fitToTab(info.id)
 
-        if arrival == .opened && !workspaces.layout(of: tab).tilesNewWindows {
+        if arrival == .opened && !workspaces.layout(of: tab).tilesNewWindows && workspaces.areas(in: tab)[info.id] == nil {
             editLayout(of: tab) { $0.floating.insert(info.id) }
         }
         if !wasParked && Fit.close(records[info.id]!.home, info.frame) { records[info.id]!.placement = .shown }
@@ -540,7 +540,7 @@ public struct Desk {
                 index != own && slot.contains { records[$0]?.isPresent == true && records[$0]?.tile?.contains(center) == true }
             }?.element
             if let under, let front = workspaces.recent.first(where: under.contains) ?? under.last, layout.maximized == nil {
-                editLayout(of: tab) { $0.swap(info.id, front) }
+                editByHand(tab) { $0.swap(info.id, front) }
             }
         }
         snapBack(info.id, from: info.frame)
@@ -611,6 +611,14 @@ public struct Desk {
         workspaces.setLayout(layout, of: tab)
     }
 
+    mutating func editByHand(_ tab: TabID, _ change: (inout TabLayout) -> Void) {
+        let areas = workspaces.areas(in: tab)
+        editLayout(of: tab) {
+            change(&$0)
+            $0.rememberMovesByHand(areas)
+        }
+    }
+
     private mutating func sortByTitle(_ info: WindowInfo) -> Outcome {
         guard let tab = workspaces.titleRule(for: info.bundleID, title: info.title)?.tab,
               workspaces.windows[info.id] != tab else { return Outcome() }
@@ -667,6 +675,23 @@ public struct Desk {
         case .title(let bundleID, let text):
             if let tab { workspaces.moveTitleRule(bundleID, contains: text, to: tab) }
         }
+    }
+
+    mutating func setArea(_ area: Int?, ofWindow number: Int, of bundleID: String) {
+        workspaces.setArea(area, ofSlot: number, of: bundleID)
+        guard area != nil, let slot = workspaces.slots(for: bundleID).first(where: { $0.number == number }), let window = slot.window,
+              let record = records[window], record.info.isResizable, workspaces.windows[window] == slot.tab, !alwaysFloats(window),
+              workspaces.layout(of: slot.tab).kind != .free else { return }
+        let areas = workspaces.areas(in: slot.tab)
+        editLayout(of: slot.tab) { $0.reseat(window, isPresent: record.isPresent, areas: areas) }
+    }
+
+    mutating func addWindowRule(_ bundleID: String, to tab: TabID, number: Int) {
+        guard let new = workspaces.addSlot(of: bundleID, to: tab, number: number) else { return }
+        let free = records.values.filter { $0.info.bundleID == bundleID && rule(of: $0.info.id) == .all(bundleID) }.map(\.info.id)
+        guard let window = free.min() else { return }
+        workspaces.fillSlots(of: bundleID, [new: window])
+        assignWindow(window, to: tab)
     }
 
     mutating func addWindowRule(_ bundleID: String, to tab: TabID) {
@@ -842,7 +867,8 @@ public struct Desk {
             }
         }
         let front = workspaces.mostRecent(in: tab)
-        editLayout(of: tab) { $0.setKind(kind, focused: front) }
+        let areas = workspaces.areas(in: tab)
+        editLayout(of: tab) { $0.setKind(kind, focused: front, areas: areas) }
     }
 
     mutating func setGap(_ gap: CGFloat, of tab: TabID) { editLayout(of: tab) { $0.gap = max(gap, 0) } }
@@ -975,7 +1001,7 @@ public struct Desk {
         let layout = workspaces.layout(of: tab)
         guard layout.maximized == nil, layout.slot(of: id) != nil else { return }
         let tiles = frontFrames(in: tab, except: id).filter { layout.slot(of: $0.key) != nil }
-        if let other = TabLayout.neighbor(of: tile, on: side, among: tiles) { editLayout(of: tab) { $0.swap(id, other) } }
+        if let other = TabLayout.neighbor(of: tile, on: side, among: tiles) { editByHand(tab) { $0.swap(id, other) } }
     }
 
     mutating func resend(_ id: WindowID) {
@@ -988,7 +1014,7 @@ public struct Desk {
         if records[id]!.tile == nil { records[id]!.floatFrame = records[id]!.home }
         if workspaces.windows[id] != tab { moveByHand(id, to: tab) }
         records[id]!.settledTab = tab
-        editLayout(of: tab) { $0.dock(id, at: slot) }
+        editByHand(tab) { $0.dock(id, at: slot) }
         resend(id)
     }
 
@@ -1013,7 +1039,7 @@ public struct Desk {
             .sorted { (records[$0]!.home.minX, $0) < (records[$1]!.home.minX, $1) }
         if layout.kind != .free && tiled.contains(where: { !known.contains($0) && layout.seats[$0] == nil }) { layout.maximized = nil }
         layout.sync(present: tiled, pending: Set(remembered.keys), belongs: belonging.contains,
-                    focused: workspaces.recent.first { tiled.contains($0) && known.contains($0) })
+                    focused: workspaces.recent.first { tiled.contains($0) && known.contains($0) }, areas: workspaces.areas(in: tab))
         layout.floating.formIntersection(belonging)
         if let id = layout.maximized, !belonging.contains(id) || records[id]?.isPresent == false { layout.maximized = nil }
         if layout != workspaces.layout(of: tab) { workspaces.setLayout(layout, of: tab) }

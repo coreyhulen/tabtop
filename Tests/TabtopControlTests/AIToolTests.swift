@@ -56,6 +56,8 @@ final class AIToolTests: AITestCase {
         ("edit_layout", ["operation": "heights", "heights": [100], "column": 1]), ("edit_layout", ["operation": "new_windows", "value": "float"]),
         ("edit_layout", ["operation": "apply_defaults"]),
         ("edit_app_rules", ["operation": "app_assign", "app": "Mail", "tab": 2]), ("edit_app_rules", ["operation": "app_assign", "app": "Google Chrome", "tab": 2, "number": 1]),
+        ("edit_app_rules", ["operation": "app_assign", "app": "Google Chrome", "tab": 2, "number": 2, "area": "right"]),
+        ("edit_app_rules", ["operation": "app_area", "app": "Google Chrome", "number": 1, "area": 2]),
         ("edit_app_rules", ["operation": "app_assign_window", "app": "Google Chrome", "tab": 1]),
         ("edit_app_rules", ["operation": "app_assign_window", "app": "Mail", "tab": 2, "window": 3]),
         ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),

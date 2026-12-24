@@ -11,6 +11,7 @@ Examples:
     tabtop window frame 1234 --at top-right --width 40% --height 50%
     tabtop tab new "Email" --color blue --icon envelope.fill
     tabtop app assign Mail Email
+    tabtop app assign "Google Chrome" Work --number 2 --area right
     tabtop layout set Email 33-67
     tabtop layout order 12 34+56 --tab Email
     tabtop layout edit Email
