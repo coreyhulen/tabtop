@@ -80,8 +80,9 @@ Shortcuts work in both.
 
 - Onto a tab: moves the window there. You stay where you are. It changes no rule.
 - Between two tabs: makes a tab for it there. A line shows the place, in the group's color if it will join a group.
-- Onto +: makes a tab for it at the end. Onto Other: Tabtop stops arranging it.
-- A floating window held near the top of the tab, or over the strip, for a third of a second shows where it will
+- Onto +, or the empty part of the strip to the right of it: makes a tab for it at the end.
+- Onto Other: Tabtop stops arranging it.
+- A floating window held near the top of the tab, or over the tab you are on, for a third of a second shows where it will
   go in the layout. Release to put it there.
 
 Esc does not cancel a drag, because Tabtop does not watch the keyboard. Drag away from the target instead.

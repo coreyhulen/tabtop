@@ -355,6 +355,33 @@ final class WindowDragTests: DeskTestCase {
         XCTAssertEqual(desk.workspaces.windows[1], desk.workspaces.strip(on: "ext")!.tabs[2].id)
     }
 
+    func testTheEmptyStripRightOfPlusMakesATabAtTheEndAndStaysHere() {
+        for (window, floats) in [(WindowID(1), false), (3, true)] {
+            for wait in [0, 0.5] {
+                XCTAssertEqual(target(window, strip { $0.plus.maxX + 6 }, after: wait).target, .newTab("ext"))
+                XCTAssertEqual(target(window, strip { $0.settingsArea.minX - 1 }, after: wait).target, .newTab("ext"))
+            }
+            let drag = target(window, strip { ($0.plus.maxX + $0.settingsArea.minX) / 2 })
+            XCTAssertTrue(desk.drop(window, on: drag.target!))
+            mac.run(&desk, now: 6)
+            XCTAssertEqual(desk.active(), tab)
+            XCTAssertEqual(desk.workspaces.windows[window], desk.workspaces.strip(on: "ext")!.tabs.last!.id)
+            XCTAssertEqual(desk.workspaces.windows(in: desk.workspaces.windows[window]!), [window])
+            XCTAssertEqual(desk.isFloating(window), floats)
+            check(desk, mac)
+        }
+        XCTAssertEqual(desk.workspaces.strip(on: "ext")!.tabs.count, 4)
+    }
+
+    func testTheEmptyStripOfAnotherDisplayMakesATabThere() {
+        let drag = target(1, strip(laptopRight) { $0.settingsArea.minX - 1 })
+        XCTAssertEqual(drag.target, .newTab("lap"))
+        desk.drop(1, on: drag.target!)
+        mac.run(&desk, now: 6)
+        XCTAssertEqual(desk.workspaces.windows[1], desk.workspaces.strip(on: "lap")!.tabs.last!.id)
+        check(desk, mac)
+    }
+
     func testDroppingBetweenTabsMakesATabThere() {
         for x in [strip { $0.tab(0).maxX - 4 }, strip { $0.tab(1).minX + 4 }] {
             let drag = target(3, x)
@@ -453,11 +480,10 @@ final class WindowDragTests: DeskTestCase {
         XCTAssertEqual(mac.frames[3], preview)
     }
 
-    func testTheCurrentTabAndEmptyStripAlsoDock() {
-        for point in [strip { $0.tab(0).midX }, CGPoint(x: 1500, y: external.usable.minY - 5)] {
-            if case .dock = target(3, point, after: 0.5).target {} else { XCTFail("\(point)") }
-            XCTAssertNil(target(1, point, after: 0.5).target)
-        }
+    func testTheCurrentTabAlsoDocks() {
+        let point = strip { $0.tab(0).midX }
+        if case .dock = target(3, point, after: 0.5).target {} else { XCTFail("\(point)") }
+        XCTAssertNil(target(1, point, after: 0.5).target)
     }
 
     func testAFullLayoutStacksOnTheSlotUnderThePointer() {

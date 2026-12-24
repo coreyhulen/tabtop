@@ -70,7 +70,7 @@ extension Desk {
             return group.isCollapsed ? workspaces.lastUsedTab(in: group.id).flatMap { landing(window, on: $0, strip) } : nil
         case .other: return other.flatMap { landing(window, on: $0.id, strip) }
         case .plus: return .newTab(display.id, at: nil)
-        case .empty: return docking(window, on: strip)
+        case .empty: return x > layout.plus.maxX ? .newTab(display.id, at: nil) : docking(window, on: strip)
         case .desktop, .settings: return nil
         }
     }
