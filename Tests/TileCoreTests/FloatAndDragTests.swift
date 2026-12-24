@@ -647,9 +647,19 @@ final class ShortcutRuleTests: XCTestCase {
         XCTAssertTrue(shortcuts.areStandard)
         shortcuts.clear(.newTab)
         XCTAssertNoThrow(try shortcuts.set(Shortcuts()[.newTab]!, for: .closeTab))
-        XCTAssertEqual(shortcuts.all.count, 37)
+        XCTAssertEqual(shortcuts.all.count, 38)
         XCTAssertNoThrow(try shortcuts.set(Shortcut(122, []), for: .newTab))
         XCTAssertEqual(shortcuts[.newTab]?.label, "F1")
+    }
+
+    func testOnlyNumbersMayUseOptionAlone() throws {
+        XCTAssertEqual(ShortcutAction.numbers.map { Shortcuts()[.goTo($0)]?.text }, (1...9).map { "opt+\($0)" })
+        XCTAssertEqual(Shortcuts()[.last]?.text, "ctrl+cmd+9")
+        for text in ["opt+0", "opt+t", "opt+shift+1", "1", "shift+1"] { XCTAssertFalse(try XCTUnwrap(Shortcut(text: text)).isSafe, text) }
+        var shortcuts = Shortcuts()
+        try shortcuts.set(XCTUnwrap(Shortcut(text: "ctrl+cmd+1")), for: .goTo(1))
+        try shortcuts.set(XCTUnwrap(Shortcut(text: "opt+1")), for: .goTo(1))
+        XCTAssertTrue(shortcuts.areStandard)
     }
 
     func testNamesAreUniqueAndReadable() {

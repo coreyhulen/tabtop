@@ -173,11 +173,11 @@ public struct ActionResult: Equatable {
 }
 
 extension Desk {
-    public func action(for shortcut: ShortcutAction) -> Action? {
+    public func action(for shortcut: ShortcutAction, inside group: GroupID? = nil) -> Action? {
         guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return nil }
         let window = focusedWindow
         switch shortcut {
-        case .goTo(let position): return workspaces.tabAt(position: position).map { .selectTab($0) }
+        case .goTo(let number): return (group.map { workspaces.tab(number, in: $0) } ?? workspaces.tab(numbered: number)).map { .selectTab($0) }
         case .last: return workspaces.lastTab.map { .selectTab($0) }
         case .next: return workspaces.tab(offsetFromActive: 1).map { .selectTab($0) }
         case .previous: return workspaces.tab(offsetFromActive: -1).map { .selectTab($0) }

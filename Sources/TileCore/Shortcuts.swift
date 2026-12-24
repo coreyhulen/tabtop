@@ -6,9 +6,10 @@ public enum ShortcutAction: Hashable, CaseIterable {
     case goTo(Int), last, next, previous, newTab, closeTab, reopen, moveRight, moveLeft, send(Int)
     case maximize, fillScreen, float, nextLayout, evenOut, editLayout, focus(Side), swap(Side), desktop
 
+    public static let numbers = 1...9
     public static let positions = 1...8
 
-    public static let allCases: [ShortcutAction] = positions.map { .goTo($0) }
+    public static let allCases: [ShortcutAction] = numbers.map { .goTo($0) }
         + [.last, .next, .previous, .newTab, .closeTab, .reopen, .moveRight, .moveLeft, .desktop]
         + positions.map { .send($0) }
         + [.maximize, .fillScreen, .float, .nextLayout, .evenOut, .editLayout] + Side.allCases.map { .focus($0) } + Side.allCases.map { .swap($0) }
@@ -25,7 +26,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .goTo(let position): return "Go to tab \(position)"
+        case .goTo(let number): return "Go to group \(number), or to tab \(number) after a group"
         case .last: return "Go to Other, or the last tab"
         case .next: return "Next tab"
         case .previous: return "Previous tab"
@@ -55,7 +56,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
     var standard: Shortcut? {
         func digit(_ position: Int) -> Int { Shortcut.digits[position - 1] }
         switch self {
-        case .goTo(let position): return Shortcut(digit(position), .controlCommand)
+        case .goTo(let number): return Shortcut(digit(number), .option)
         case .send(let position): return Shortcut(digit(position), [.controlCommand, .option])
         case .last: return Shortcut(kVK_ANSI_9, .controlCommand)
         case .next: return Shortcut(kVK_RightArrow, [.controlCommand, .option])
@@ -117,7 +118,7 @@ public struct Shortcut: Codable, Hashable {
         self.modifiers = modifiers
     }
 
-    static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8]
+    static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
 
     private static let functionKeys = [
         kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
@@ -129,7 +130,7 @@ public struct Shortcut: Codable, Hashable {
             kVK_Return: "Return", kVK_Tab: "Tab", kVK_Space: "Space", kVK_Delete: "Delete", kVK_ForwardDelete: "Forward Delete",
             kVK_Escape: "Esc", kVK_Home: "Home", kVK_End: "End", kVK_PageUp: "Page Up", kVK_PageDown: "Page Down",
             kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓", kVK_ANSI_KeypadEnter: "Enter",
-            kVK_ANSI_0: "0", kVK_ANSI_9: "9", kVK_ANSI_Minus: "-", kVK_ANSI_Equal: "=", kVK_ANSI_LeftBracket: "[",
+            kVK_ANSI_0: "0", kVK_ANSI_Minus: "-", kVK_ANSI_Equal: "=", kVK_ANSI_LeftBracket: "[",
             kVK_ANSI_RightBracket: "]", kVK_ANSI_Backslash: "\\", kVK_ANSI_Semicolon: ";", kVK_ANSI_Quote: "'",
             kVK_ANSI_Comma: ",", kVK_ANSI_Period: ".", kVK_ANSI_Slash: "/", kVK_ANSI_Grave: "`",
             kVK_ANSI_A: "A", kVK_ANSI_B: "B", kVK_ANSI_C: "C", kVK_ANSI_D: "D", kVK_ANSI_E: "E", kVK_ANSI_F: "F", kVK_ANSI_G: "G",
@@ -176,7 +177,7 @@ public struct Shortcut: Codable, Hashable {
     }
 
     public var isSafe: Bool {
-        if Self.functionKeys.contains(keyCode) { return true }
+        if Self.functionKeys.contains(keyCode) || modifiers == .option && Self.digits.contains(keyCode) { return true }
         let held = [Modifiers.command, .control, .option, .shift].filter(modifiers.contains).count
         return held >= 2 && (modifiers.contains(.command) || modifiers.contains(.control))
     }
@@ -188,7 +189,7 @@ public struct Shortcuts: Codable, Equatable {
 
         public func explained(_ shortcut: Shortcut) -> String {
             switch self {
-            case .tooPlain: return "\(shortcut.label) would block normal typing. Use at least two of ⌃ ⌥ ⇧ ⌘, including ⌃ or ⌘."
+            case .tooPlain: return "\(shortcut.label) would block normal typing. Use at least two of ⌃ ⌥ ⇧ ⌘, including ⌃ or ⌘, or use ⌥ with a number from 1 to 9."
             case .used(let action): return "\(shortcut.label) is already used for “\(action.title)”. Clear that one first."
             case .usedByMacOS: return "macOS already uses \(shortcut.label). Nothing was changed."
             case .refused: return "macOS did not accept \(shortcut.label). Nothing was changed."

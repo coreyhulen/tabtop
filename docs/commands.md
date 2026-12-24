@@ -38,7 +38,7 @@ Make and change tab groups.
 - `tabtop group rename [group] <name>`: Rename a group. An empty name removes it.
 - `tabtop group color [group] <color>`: Set a group's color.
 - `tabtop group icon [group] <icon>`: Set a group's icon.
-- `tabtop group select [group]`: Switch to the first tab in a group.
+- `tabtop group select [group] [--number <number>]`: Switch to the first tab in a group, or to the one you number.
 - `tabtop group collapse [group]`: Close a group's tabs up behind its label.
 - `tabtop group expand [group]`: Show a group's tabs.
 - `tabtop group move [group] <position>`: Move a group along the strip.

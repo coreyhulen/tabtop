@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import AppKit
+import Carbon.HIToolbox
 @testable import TileCore
 import XCTest
 @testable import TabtopUI
@@ -389,12 +390,18 @@ final class StripRenderTests: XCTestCase {
 
 final class ShortcutTests: XCTestCase {
     func testEveryStandardShortcutIsUniqueAndRegisters() {
-        let keys = HotKeys { _ in }
+        let keys = HotKeys { _, _ in }
         keys.register(Shortcuts())
-        XCTAssertEqual(Set(Shortcuts().all.map(\.shortcut)).count, 38)
+        XCTAssertEqual(Set(Shortcuts().all.map(\.shortcut)).count, 39)
         XCTAssertEqual(keys.failed, [])
         let shared = Set(Shortcuts().all.map(\.shortcut)).intersection(HotKeys.usedByMacOS())
         print("Shortcuts macOS also uses: \(shared.map(\.label)) of \(HotKeys.usedByMacOS().count) known")
+    }
+
+    func testModifierChangesCanBeReadWithoutWatchingTheKeyboard() {
+        let (first, second) = (HotKeys.modifierTimeline(), HotKeys.modifierTimeline())
+        XCTAssertLessThanOrEqual(first.lastChange, GetCurrentEventTime())
+        XCTAssertGreaterThanOrEqual(second.changes, first.changes)
     }
 }
 
