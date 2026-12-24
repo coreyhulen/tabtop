@@ -45,10 +45,11 @@ final class WorkspacesTests: XCTestCase {
         XCTAssertNotEqual(w.appRules["app"], copy)
     }
 
-    func testBlankRenameIsIgnored() {
+    func testBlankRenameReturnsToTheAutomaticName() {
         var w = make(["1"])
+        XCTAssertEqual(w.tab(id(w, "1"))?.hasOwnName, true)
         w.rename(id(w, "1"), to: "  ")
-        XCTAssertEqual(names(w), ["1"])
+        XCTAssertEqual(w.strips[0].tabs[0].hasOwnName, false)
     }
 
     func testNumbersAndWraparound() {

@@ -38,6 +38,22 @@ enum AX {
         }
     }
 
+    static func child(_ element: AXUIElement, _ name: String) -> AXUIElement? {
+        guard let raw = value(element, name), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        return (raw as! AXUIElement)
+    }
+
+    static func children(_ element: AXUIElement) -> [AXUIElement] { value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+
+    static func menuItems(_ menu: AXUIElement) -> [NewWindowMenu.Item<AXUIElement>] {
+        children(menu).map { item in
+            NewWindowMenu.Item(element: item, title: value(item, kAXTitleAttribute) as? String ?? "",
+                               key: value(item, kAXMenuItemCmdCharAttribute) as? String,
+                               modifiers: value(item, kAXMenuItemCmdModifiersAttribute) as? Int ?? 0,
+                               isEnabled: bool(item, kAXEnabledAttribute)) { children(item).flatMap(menuItems) }
+        }
+    }
+
     static func windowID(_ window: AXUIElement) -> CGWindowID? {
         var id: CGWindowID = 0
         return _AXUIElementGetWindow(window, &id) == .success && id != 0 ? id : nil

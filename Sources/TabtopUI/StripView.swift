@@ -2,13 +2,24 @@ import AppKit
 import TileCore
 
 struct StripModel {
-    struct Item {
+    struct Item: Equatable {
         let tab: Tab
+        let apps: [String]
         let image: NSImage?
+
+        var tip: String {
+            let names = TabName.full(apps)
+            return tab.hasOwnName && !apps.isEmpty ? "\(tab.name): \(names)" : tab.hasOwnName ? tab.name : names
+        }
     }
     var items: [Item] = []
-    var activeIndex = 0
+    var activeIndex: Int?
+    var other: Item?
+    var isOtherActive = false
+    var showsDesktop = false
 }
+
+extension StripModel: Equatable {}
 
 enum StripAction {
     case select(TabID)
@@ -19,6 +30,7 @@ enum StripAction {
     case reorder(TabID, Int)
     case tabMenu(TabID, NSEvent)
     case emptyMenu(NSEvent)
+    case toggleDesktop
 }
 
 extension TabColor {
@@ -36,9 +48,11 @@ extension TabColor {
     }
 }
 
-final class StripView: NSView, NSTextFieldDelegate {
+final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     var model = StripModel() {
         didSet {
+            guard model != oldValue else { return }
+            updateToolTips()
             if let drag, !model.items.contains(where: { $0.tab.id == drag.tab }) { self.drag = nil }
             needsDisplay = true
         }
@@ -62,7 +76,31 @@ final class StripView: NSView, NSTextFieldDelegate {
     override var isOpaque: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private var layout: StripLayout { StripLayout(width: bounds.width, count: model.items.count) }
+    private var layout: StripLayout { StripLayout(width: bounds.width, count: model.items.count, hasOther: model.other != nil) }
+
+    private func hit(_ point: CGPoint) -> StripLayout.Hit { layout.hit(point, activeIndex: model.activeIndex) }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        updateToolTips()
+    }
+
+    private func updateToolTips() {
+        removeAllToolTips()
+        let layout = layout
+        for rect in model.items.indices.map(layout.tab) + [layout.other, layout.desktop].compactMap({ $0 }) {
+            addToolTip(rect, owner: self, userData: nil)
+        }
+    }
+
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
+        switch hit(point) {
+        case .tab(let index), .close(let index): return model.items[index].tip
+        case .other: return model.other?.tip ?? ""
+        case .desktop: return model.showsDesktop ? "Bring Windows Back" : "Show Desktop"
+        case .plus, .empty: return ""
+        }
+    }
 
     private var isDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     private var barColor: NSColor { isDark ? NSColor(white: 0.12, alpha: 1) : NSColor(red: 0.87, green: 0.88, blue: 0.9, alpha: 1) }
@@ -88,15 +126,35 @@ final class StripView: NSView, NSTextFieldDelegate {
                 CGRect(x: layout.tab(slot).maxX - 0.5, y: 8, width: 1, height: 12).fill()
             }
         }
-        if let slot = order.firstIndex(of: model.activeIndex), !isDragged(model.activeIndex) {
-            drawTab(model.activeIndex, in: layout.tab(slot), layout: layout, hit: hit)
+        if let active = model.activeIndex, let slot = order.firstIndex(of: active), !isDragged(active) {
+            drawTab(active, in: layout.tab(slot), layout: layout, hit: hit)
         }
         if let drag, drag.isMoving, let index = model.items.firstIndex(where: { $0.tab.id == drag.tab }) {
             var frame = layout.tab(index)
             frame.origin.x = min(max(drag.x - drag.grabOffset, 0), bounds.width - frame.width)
             drawTab(index, in: frame, layout: layout, hit: nil)
         }
-        drawPlus(layout.plus, isHovered: hit == .plus)
+        drawButton("plus", in: layout.plus, size: 10.5, isHovered: hit == .plus)
+        if let other = model.other, let frame = layout.other {
+            quietTextColor.withAlphaComponent(0.35).setFill()
+            CGRect(x: frame.minX - StripLayout.otherGap / 2 - 1, y: 6, width: 1, height: 15).fill()
+            drawBackground(in: frame, isActive: model.isOtherActive, isHovered: hit == .other)
+            let size: CGFloat = 14
+            drawIcon(other, in: CGRect(x: frame.minX + 10, y: frame.midY - size / 2, width: size, height: size), isActive: model.isOtherActive)
+            drawName(other.tab.name, in: CGRect(x: frame.minX + 29, y: frame.midY - 7.5, width: frame.width - 35, height: 15),
+                     isActive: model.isOtherActive)
+        }
+        drawButton("menubar.dock.rectangle", in: layout.desktop, size: 11.5, isHovered: hit == .desktop, isOn: model.showsDesktop)
+    }
+
+    private func drawBackground(in frame: CGRect, isActive: Bool, isHovered: Bool) {
+        if isActive {
+            activeColor.setFill()
+            tabShape(frame).fill()
+        } else if isHovered {
+            hoverColor.setFill()
+            NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 2), xRadius: 6, yRadius: 6).fill()
+        }
     }
 
     private func isDragged(_ index: Int) -> Bool { drag?.isMoving == true && model.items[index].tab.id == drag?.tab }
@@ -116,21 +174,19 @@ final class StripView: NSView, NSTextFieldDelegate {
         let item = model.items[index]
         let isActive = index == model.activeIndex
         let hovered = isHovered(index, hit)
-        if isActive {
-            activeColor.setFill()
-            tabShape(frame).fill()
-        } else if hovered {
-            hoverColor.setFill()
-            NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 2), xRadius: 6, yRadius: 6).fill()
-        }
-
+        drawBackground(in: frame, isActive: isActive, isHovered: hovered)
         let showsClose = layout.showsClose(isActive: isActive, isHovered: hovered)
         let showsName = layout.showsName
         let iconSize: CGFloat = 14
         let iconX = showsName ? frame.minX + layout.iconInset : frame.midX - iconSize / 2
         drawIcon(item, in: CGRect(x: iconX, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize), isActive: isActive)
         if showsName && editedTab != item.tab.id {
-            drawName(item.tab.name, in: nameFrame(in: frame, showsClose: showsClose), isActive: isActive)
+            let place = nameFrame(in: frame, showsClose: showsClose)
+            let font = nameFont(isActive: isActive)
+            let name = item.tab.hasOwnName ? item.tab.name : TabName.fitting(item.apps) {
+                ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) <= place.width
+            }
+            drawName(name, in: place, isActive: isActive)
         }
         if showsClose {
             let button = layout.closeButton(index).offsetBy(dx: frame.minX - layout.tab(index).minX, dy: 0)
@@ -168,12 +224,14 @@ final class StripView: NSView, NSTextFieldDelegate {
         return CGRect(x: left, y: frame.midY - 7.5, width: max(right - left, 0), height: 15)
     }
 
+    private func nameFont(isActive: Bool) -> NSFont { .systemFont(ofSize: 11.5, weight: isActive ? .medium : .regular) }
+
     private func drawName(_ name: String, in frame: CGRect, isActive: Bool) {
         guard frame.width > 6 else { return }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         NSAttributedString(string: name, attributes: [
-            .font: NSFont.systemFont(ofSize: 11.5, weight: isActive ? .medium : .regular),
+            .font: nameFont(isActive: isActive),
             .foregroundColor: isActive ? textColor : quietTextColor,
             .paragraphStyle: style,
         ]).draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -207,12 +265,12 @@ final class StripView: NSView, NSTextFieldDelegate {
         drawSymbol("xmark", in: frame, size: 7.5, weight: .bold, color: isActive ? textColor : quietTextColor)
     }
 
-    private func drawPlus(_ frame: CGRect, isHovered: Bool) {
-        if isHovered {
-            quietTextColor.withAlphaComponent(0.2).setFill()
-            NSBezierPath(ovalIn: frame).fill()
+    private func drawButton(_ symbol: String, in frame: CGRect, size: CGFloat, isHovered: Bool, isOn: Bool = false) {
+        if isHovered || isOn {
+            quietTextColor.withAlphaComponent(isOn ? 0.35 : 0.2).setFill()
+            NSBezierPath(roundedRect: frame, xRadius: isOn ? 5 : frame.width / 2, yRadius: isOn ? 5 : frame.height / 2).fill()
         }
-        drawSymbol("plus", in: frame, size: 10.5, weight: .semibold, color: quietTextColor)
+        drawSymbol(symbol, in: frame, size: size, weight: .semibold, color: isOn ? textColor : quietTextColor)
     }
 
     override func updateTrackingAreas() {
@@ -233,6 +291,8 @@ final class StripView: NSView, NSTextFieldDelegate {
         let point = point(event)
         switch layout.hit(point, activeIndex: model.activeIndex) {
         case .plus: onAction(.newTab)
+        case .other: if let other = model.other { onAction(.select(other.tab.id)) }
+        case .desktop: onAction(.toggleDesktop)
         case .empty: break
         case .close(let index): pressedClose = model.items[index].tab.id
         case .tab(let index):
@@ -269,7 +329,7 @@ final class StripView: NSView, NSTextFieldDelegate {
         guard event.buttonNumber == 2 else { return }
         switch layout.hit(point(event), activeIndex: model.activeIndex) {
         case .tab(let index), .close(let index): onAction(.close(model.items[index].tab.id))
-        case .plus, .empty: break
+        case .plus, .other, .desktop, .empty: break
         }
     }
 
@@ -277,7 +337,8 @@ final class StripView: NSView, NSTextFieldDelegate {
         endRenaming(saving: true)
         switch layout.hit(point(event), activeIndex: model.activeIndex) {
         case .tab(let index), .close(let index): onAction(.tabMenu(model.items[index].tab.id, event))
-        case .plus, .empty: onAction(.emptyMenu(event))
+        case .other: if let other = model.other { onAction(.tabMenu(other.tab.id, event)) }
+        case .plus, .desktop, .empty: onAction(.emptyMenu(event))
         }
     }
 
@@ -288,7 +349,9 @@ final class StripView: NSView, NSTextFieldDelegate {
         var frame = layout.showsName ? nameFrame(in: layout.tab(index), showsClose: false) : layout.tab(index)
         frame.size.width = max(frame.width, 110)
         frame.origin.x = min(frame.minX, bounds.width - frame.width - 4)
-        let field = NSTextField(string: model.items[index].tab.name)
+        let tab = model.items[index].tab
+        let field = NSTextField(string: tab.hasOwnName ? tab.name : "")
+        field.placeholderString = TabName.full(model.items[index].apps)
         field.frame = frame.insetBy(dx: -3, dy: -1)
         field.font = .systemFont(ofSize: 11.5)
         field.isBezeled = false

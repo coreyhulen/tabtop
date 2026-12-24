@@ -10,6 +10,7 @@ final class FakeMac {
     var smallest: [WindowID: CGSize] = [:]
     var fixedSize: Set<WindowID> = []
     var moves = 0
+    var titles: [WindowID: String] = [:]
 
     init(_ displays: [DisplayArea]) { self.displays = displays.map(\.bounds) }
 
@@ -21,7 +22,7 @@ final class FakeMac {
     func infos() -> [WindowInfo] {
         frames.keys.sorted().map {
             WindowInfo(id: $0, pid: owners[$0]!.pid, bundleID: owners[$0]!.bundle, frame: frames[$0]!,
-                       isMinimized: minimized.contains($0), isResizable: !fixedSize.contains($0))
+                       isMinimized: minimized.contains($0), isResizable: !fixedSize.contains($0), title: titles[$0])
         }
     }
 
@@ -60,6 +61,11 @@ extension Desk {
     }
 }
 
+extension Desk {
+    func other(on display: DisplayID = "ext") -> TabID { workspaces.other(on: display)!.id }
+    func active(on display: DisplayID = "ext") -> TabID { workspaces.strip(on: display)!.activeID }
+}
+
 class DeskTestCase: XCTestCase {
     let external = DisplayArea(id: "ext", bounds: CGRect(x: 0, y: 0, width: 2560, height: 1440),
                                usable: CGRect(x: 0, y: 25, width: 2560, height: 1415)).reservingStrip()
@@ -71,9 +77,15 @@ class DeskTestCase: XCTestCase {
     let big = CGRect(x: 0, y: 25, width: 2560, height: 1415)
     let small = CGRect(x: 300, y: 200, width: 800, height: 600)
 
-    func start(_ mac: FakeMac, _ displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil) -> Desk {
+    func start(_ mac: FakeMac, _ displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil,
+               grouped: Bool = true) -> Desk {
         var desk = Desk(displays: displays, saved: saved, journal: journal)
         _ = desk.observe(mac.infos(), arrival: .existing, versions: [:], now: 0)
+        mac.run(&desk, focusing: false, now: 0)
+        guard grouped && saved == nil else { return desk }
+        for strip in desk.workspaces.strips {
+            for id in desk.workspaces.windows(in: desk.workspaces.other(on: strip.display)!.id) { desk.moveByHand(id, to: strip.tabs[0].id) }
+        }
         mac.run(&desk, focusing: false, now: 0)
         return desk
     }
@@ -279,19 +291,11 @@ final class DeskTests: DeskTestCase {
         }
     }
 
-    func testUnassignedWindowOpensInTheCurrentTab() {
-        let (mac, start, first, _) = twoTabs()
-        var desk = start
-        mac.add(9, "new", small)
-        _ = observe(&desk, mac, .opened, now: 10)
-        XCTAssertEqual(desk.workspaces.windows[9], first)
-    }
-
     func testPickedAppOpensInThePickingTabDespiteItsRule() {
         let (mac, start, first, second) = twoTabs()
         var desk = start
         desk.workspaces.setAppRule("mail", tab: second)
-        desk.expect("mail", in: first, now: 9)
+        XCTAssertEqual(desk.pick("mail", now: 9), .launch)
         mac.add(9, "mail", small)
         _ = observe(&desk, mac, .opened, now: 10)
         XCTAssertEqual(desk.workspaces.windows[9], first)
@@ -304,11 +308,12 @@ final class DeskTests: DeskTestCase {
         let mail = desk.addFreeTab()
         desk.workspaces.select(first)
         desk.workspaces.setAppRule("mail", tab: mail)
+        desk.workspaces.setAppRule("editor", tab: first)
         mac.add(1, "mail", small)
         mac.add(2, "other", small)
         _ = observe(&desk, mac, now: 0)
         mac.run(&desk, focusing: false, now: 0)
-        XCTAssertEqual(desk.workspaces.windows, [1: mail, 2: first])
+        XCTAssertEqual(desk.workspaces.windows, [1: mail, 2: desk.other()])
         XCTAssertEqual(desk.workspaces.strips[0].activeID, first)
         check(desk, mac)
     }
@@ -319,7 +324,7 @@ final class DeskTests: DeskTestCase {
         desk.workspaces.addTitleRule(bundleID: "web", contains: "docs", tab: second)
         var info = WindowInfo(id: 9, pid: 5, bundleID: "web", frame: small, title: "")
         _ = desk.observe([info], arrival: .opened, versions: [:], now: 10)
-        XCTAssertEqual(desk.workspaces.windows[9], first)
+        XCTAssertEqual(desk.workspaces.windows[9], desk.other())
         info.title = "My Docs"
         _ = desk.observe([info], arrival: .existing, versions: [:], now: 11)
         XCTAssertEqual(desk.workspaces.windows[9], second)
@@ -372,7 +377,7 @@ final class DeskTests: DeskTestCase {
         let mac = FakeMac([external])
         mac.add(2, "someone else", small)
         let again = start(mac, [external], saved: desk.saved)
-        XCTAssertEqual(again.workspaces.windows[2], first)
+        XCTAssertEqual(again.workspaces.windows[2], again.other())
         XCTAssertNotEqual(first, second)
     }
 

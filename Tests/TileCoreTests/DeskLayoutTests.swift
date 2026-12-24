@@ -82,8 +82,9 @@ final class DeskLayoutTests: DeskTestCase {
     }
 
     func testOpeningClosingMinimizingAndHidingReflow() {
-        let (mac, start, _) = tiled(2)
+        let (mac, start, tab) = tiled(2)
         var desk = start
+        desk.assignApp("app3", to: tab)
         mac.add(3, "app3", small)
         _ = observe(&desk, mac, .opened, now: 2)
         mac.run(&desk, now: 2)
@@ -166,6 +167,7 @@ final class DeskLayoutTests: DeskTestCase {
         let (mac, start, tab) = tiled(2)
         var desk = start
         desk.setTilesNewWindows(false, of: tab)
+        desk.assignApp("app3", to: tab)
         mac.add(3, "app3", small)
         _ = observe(&desk, mac, .opened, now: 2)
         mac.run(&desk, now: 2)
@@ -528,6 +530,7 @@ final class AssignmentTests: DeskTestCase {
     func testRuleBeatsARememberedTabAfterRestart() {
         let mac = mac()
         var (desk, first, second) = desk(mac)
+        desk.assignApp("code", to: first)
         desk.workspaces.setAppRule("code", tab: second)
         XCTAssertEqual(desk.workspaces.windows[1], first)
         let again = start(mac, [external], saved: desk.saved)

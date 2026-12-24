@@ -17,6 +17,9 @@ final class Session {
     var settle: DispatchWorkItem?
     var movedByUser = false
     var sortsTitles = false
+    var activatedAt: TimeInterval = 0
+    var titleRead: DispatchWorkItem?
+    lazy var icon = app.icon
 
     init(_ app: NSRunningApplication) {
         self.app = app
@@ -43,6 +46,8 @@ final class WindowManager {
     private var isReadingDrag = false
     private var nextDrag: (session: Session, window: WindowID)?
     private var isRunning = false
+    private static let desktopClickPeriod = 0.5
+    private static let newWindowPatience = 2.0
 
     init(store: StateStore) {
         self.store = store
@@ -104,7 +109,10 @@ final class WindowManager {
         onApp(NSWorkspace.didTerminateApplicationNotification) { [weak self] in self?.removeSession($0.processIdentifier) }
         onApp(NSWorkspace.didActivateApplicationNotification) { [weak self] app in
             self?.addSession(app, arrival: .opened)
-            if let session = self?.sessions[app.processIdentifier] { self?.checkFocus(session) }
+            if let self, let session = self.sessions[app.processIdentifier] {
+                session.activatedAt = self.now
+                self.checkFocus(session)
+            }
         }
         onApp(NSWorkspace.didHideApplicationNotification) { [weak self] in self?.setHidden($0, true) }
         onApp(NSWorkspace.didUnhideApplicationNotification) { [weak self] in self?.setHidden($0, false) }
@@ -129,6 +137,9 @@ final class WindowManager {
               app.activationPolicy == .regular else { return }
         let session = Session(app)
         sessions[pid] = session
+        if arrival == .opened || app.launchDate.map({ Date().timeIntervalSince($0) < 10 }) ?? false {
+            desk.appLaunched(pid: pid, bundleID: session.bundleID, now: now)
+        }
         session.observer = AppObserver(worker: session.worker) { [weak self, weak session] event in
             if let self, let session { self.receive(event, from: session) }
         }
@@ -154,6 +165,7 @@ final class WindowManager {
         guard let session = sessions.removeValue(forKey: pid) else { return }
         session.observer?.stop()
         session.settle?.cancel()
+        session.titleRead?.cancel()
         session.worker.stop()
         handle(desk.remove(desk.ids(pid: pid), now: now), trigger: "app quit")
     }
@@ -177,7 +189,13 @@ final class WindowManager {
                 followDrag(of: element, in: session)
             }
             refreshWhenSettled(session)
-        case .stateChanged, .titleChanged: refresh(session)
+        case .stateChanged: refresh(session)
+        case .titleChanged:
+            if desk.workspaces.titleRules.contains(where: { $0.bundleID == session.bundleID }) {
+                refresh(session)
+            } else {
+                readTitlesLater(session)
+            }
         case .destroyed(let element):
             let gone = session.windows.values.filter { $0.isSameElement(as: element) }.map(\.id)
             gone.forEach { session.windows[$0] = nil; session.watched.remove($0) }
@@ -216,8 +234,7 @@ final class WindowManager {
     }
 
     private func isMouse(on frame: CGRect) -> Bool {
-        let location = NSEvent.mouseLocation
-        let point = CGPoint(x: location.x, y: CGDisplayBounds(CGMainDisplayID()).height - location.y)
+        let point = Self.pointer
         return frame.insetBy(dx: -12, dy: -12).contains(point) && desk.displays.contains { $0.usable.contains(point) }
     }
 
@@ -228,6 +245,17 @@ final class WindowManager {
             session.sortsTitles = true
             refresh(session)
         }
+    }
+
+    private func readTitlesLater(_ session: Session) {
+        guard session.titleRead == nil else { return }
+        let work = DispatchWorkItem { [weak self, weak session] in
+            guard let self, let session, self.isCurrent(session) else { return }
+            session.titleRead = nil
+            self.refresh(session)
+        }
+        session.titleRead = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
     }
 
     private func refreshWhenSettled(_ session: Session) {
@@ -248,6 +276,7 @@ final class WindowManager {
         session.arrival = .existing
         let versions = desk.confirmedVersions(pid: session.worker.pid)
         let readsTitles = desk.workspaces.titleRules.contains { $0.bundleID == session.bundleID }
+            || !desk.workspaces.slots(for: session.bundleID).isEmpty
         let known = Set(desk.ids(pid: session.worker.pid))
         session.worker.submit { [weak self] in
             let snapshot = session.worker.snapshot(readingTitles: readsTitles, known: known)
@@ -304,20 +333,42 @@ final class WindowManager {
             let gone = missing.filter { owners[$0] != session.worker.pid }
             gone.forEach { session.windows[$0] = nil; session.watched.remove($0) }
             let removed = desk.remove(gone.sorted(), now: now)
-            outcome = Outcome(needsPlan: outcome.needsPlan || removed.needsPlan, refocus: outcome.refocus || removed.refocus)
+            outcome = Outcome(needsPlan: outcome.needsPlan || removed.needsPlan, refocus: outcome.refocus || removed.refocus,
+                              isWaiting: outcome.isWaiting)
         }
         if session.app.isHidden { _ = desk.setHidden(pid: session.worker.pid, true, now: now) }
         handle(outcome, trigger: "windows changed")
-        if isNew { checkFocus(session) }
+        if outcome.isWaiting {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                if let self, self.isCurrent(session) { self.refresh(session, arrival) }
+            }
+        }
+        if isNew && !outcome.isWaiting { checkFocus(session) }
     }
 
     private func checkFocus(_ session: Session) {
+        let click = session.bundleID == Workspaces.finder ? recentClick() : nil
         session.worker.submit { [weak self] in
             let id = session.worker.focusedWindowID()
+            let isOnDesktop = click.map(session.worker.isDesktop) ?? false
             DispatchQueue.main.async {
-                if let self, let id, self.isCurrent(session) { self.focusMoved(to: id, in: session, mayWait: true) }
+                guard let self, let id, self.isCurrent(session) else { return }
+                if isOnDesktop && self.now - session.activatedAt < Self.desktopClickPeriod { return }
+                self.focusMoved(to: id, in: session, mayWait: true)
             }
         }
+    }
+
+    private func recentClick() -> CGPoint? {
+        let isRecent = [CGEventType.leftMouseDown, .rightMouseDown].contains {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < Self.desktopClickPeriod
+        }
+        return isRecent ? Self.pointer : nil
+    }
+
+    private static var pointer: CGPoint {
+        let location = NSEvent.mouseLocation
+        return CGPoint(x: location.x, y: CGDisplayBounds(CGMainDisplayID()).height - location.y)
     }
 
     private func focusMoved(to id: WindowID, in session: Session, mayWait: Bool) {
@@ -345,7 +396,9 @@ final class WindowManager {
         handle(desk.focusChanged(to: id, previousIsGone: isGone, now: now), trigger: "focus")
     }
 
-    private func handle(_ outcome: Outcome, trigger: String) {
+    private func handle(_ change: Outcome, trigger: String) {
+        let hasLeft = desk.leaveEmptyOthers()
+        let outcome = Outcome(needsPlan: change.needsPlan || hasLeft, refocus: change.refocus || hasLeft)
         onChange()
         if desk.journalChanged {
             _ = saveJournalIfNeeded()
@@ -359,16 +412,24 @@ final class WindowManager {
 
     func act(_ trigger: String, alwaysFocus: Bool = false, _ change: (inout Desk) -> Void) {
         let started = DispatchTime.now().uptimeNanoseconds
-        let before = desk.workspaces.focusedStrip?.activeID
+        func view() -> (TabID?, Bool) {
+            let strip = desk.workspaces.focusedStrip
+            return (strip?.activeID, strip.map { desk.workspaces.desktops.contains($0.display) } ?? false)
+        }
+        let before = view()
         let watched = desk.focused.flatMap { desk.workspaces.isVisible($0) ? $0 : nil }
         desk.userActed()
         change(&desk)
-        let changed = desk.workspaces.focusedStrip?.activeID != before
+        _ = desk.leaveEmptyOthers()
+        let changed = view() != before
         onChange()
         retries = 0
         let lostFocus = watched.map { !desk.workspaces.isVisible($0) } ?? false
         run(focusing: changed || alwaysFocus || lostFocus, trigger: trigger, started: started)
         store.save(desk.saved)
+        for session in sessions.values where !session.watchesTitles && !desk.workspaces.slots(for: session.bundleID).isEmpty {
+            refresh(session)
+        }
         let empty = desk.emptyFocusedTab
         if changed || lostFocus || empty == nil { onEmptyTab(empty) }
     }
@@ -378,21 +439,42 @@ final class WindowManager {
         act("send window", alwaysFocus: true) { $0.moveByHand(window, to: target) }
     }
 
-    func bringHere(bundleID: String) -> Bool {
-        guard let tab = desk.workspaces.focusedStrip?.activeID else { return false }
-        let candidates = desk.records.values.filter { $0.info.bundleID == bundleID && !$0.info.isMinimized }.map(\.info.id)
-        guard let window = desk.workspaces.recent.first(where: candidates.contains) ?? candidates.min() else { return false }
-        act("pick app", alwaysFocus: true) { $0.moveByHand(window, to: tab) }
-        return true
+    func pick(bundleID: String, launch: () -> Void) {
+        var pick = Desk.Pick.launch
+        act("pick app", alwaysFocus: true) { pick = $0.pick(bundleID, now: now) }
+        switch pick {
+        case .moved: break
+        case .launch: launch()
+        case .openWindow: openWindow(of: bundleID)
+        }
     }
 
-    func expect(_ bundleID: String) {
-        if let tab = desk.workspaces.focusedStrip?.activeID { desk.expect(bundleID, in: tab, now: now) }
+    private func openWindow(of bundleID: String) {
+        guard let id = desk.lastUsed(bundleID), let pid = desk.records[id]?.info.pid, let session = sessions[pid] else { return }
+        func fallBack() {
+            guard desk.isExpecting(bundleID) else { return }
+            act("pick app", alwaysFocus: true) { _ = $0.bringLastUsed(bundleID) }
+        }
+        session.worker.submit { [weak self] in
+            let opened = session.worker.openNewWindow()
+            DispatchQueue.main.asyncAfter(deadline: .now() + (opened ? Self.newWindowPatience : 0)) {
+                if self != nil { fallBack() }
+            }
+        }
+    }
+
+    func appNames(for tab: TabID) -> (bundleIDs: [String], isOpen: Bool) {
+        let open = desk.apps(in: tab)
+        return open.isEmpty ? (desk.workspaces.assignedApps(to: tab), false) : (open, true)
+    }
+
+    func runningApp(_ bundleID: String) -> (name: String, icon: NSImage?)? {
+        sessions.values.first { $0.bundleID == bundleID }.map { ($0.app.localizedName ?? bundleID, $0.icon) }
     }
 
     func appIcon(for tab: TabID) -> NSImage? {
         guard let window = desk.workspaces.mostRecent(in: tab), let pid = desk.records[window]?.info.pid else { return nil }
-        return sessions[pid]?.app.icon
+        return sessions[pid]?.icon
     }
 
     private func targets(_ ids: [WindowID]) -> [(worker: AppWorker, window: ManagedWindow)] {
@@ -424,6 +506,7 @@ final class WindowManager {
     private func run(focusing: Bool, trigger: String, started: UInt64 = DispatchTime.now().uptimeNanoseconds) {
         guard isRunning, displaySettle == nil, saveJournalIfNeeded() else { return }
         let plan = desk.plan(focusing: focusing, now: now)
+        onChange()
         guard !plan.isEmpty else { return }
 
         func batch(_ orders: [MoveOrder]) -> (moves: [Move], orders: [MoveOrder]) {
@@ -436,6 +519,10 @@ final class WindowManager {
         let epoch = engine.supersedeMoves()
         let focus = plan.focus.flatMap { targets([$0]).first }
         let raises = targets(plan.raises)
+        if plan.focusesDesktop, let finder = sessions.values.first(where: { $0.bundleID == Workspaces.finder })?.worker {
+            _ = focusEpoch.advance()
+            finder.submit { finder.bringToFront() }
+        }
         let focusEpoch = focusEpoch
         let focusTurn = focus == nil ? focusEpoch.current : focusEpoch.advance()
 

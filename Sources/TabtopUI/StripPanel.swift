@@ -18,6 +18,7 @@ final class StripPanel: NSPanel {
         hasShadow = false
         animationBehavior = .none
         acceptsMouseMovedEvents = true
+        allowsToolTipsWhenApplicationIsInactive = true
         strip.frame = CGRect(origin: .zero, size: frame.size)
         strip.autoresizingMask = [.width, .height]
         strip.wantsLayer = true
@@ -33,6 +34,7 @@ final class StripPanel: NSPanel {
     }
 
     func show(_ model: StripModel) {
+        guard strip.model != model else { return }
         strip.model = model
         strip.displayIfNeeded()
     }

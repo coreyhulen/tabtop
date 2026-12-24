@@ -8,16 +8,17 @@ final class StripRenderTests: XCTestCase {
         .appendingPathComponent("../../.build/strip-previews").standardizedFileURL
 
     private func model(_ count: Int) -> StripModel {
-        let names = ["Mail", "Tab manager project", "Research", "3D printing", "Music"]
         let apps = ["Mail", "Safari", "Notes", "Preview", "Music"]
+        let open = [["Mail"], ["Chrome", "iTerm2", "Obsidian", "Mattermost", "Claude"], [], ["Blender", "Bambu Studio"], ["Music", "Code"]]
         let items = (0..<count).map { index -> StripModel.Item in
-            var tab = Tab(name: names[index % 5])
+            var tab = index % 5 == 0 ? Tab(name: "My mail") : Tab()
             if index % 5 == 1 { tab.color = .blue }
             if index % 5 == 3 { tab.color = .green; tab.icon = "cube.fill" }
             let image = NSWorkspace.shared.icon(forFile: "/System/Applications/\(apps[index % 5]).app")
-            return StripModel.Item(tab: tab, image: index % 5 == 2 ? nil : image)
+            return StripModel.Item(tab: tab, apps: open[index % 5], image: index % 5 == 2 ? nil : image)
         }
-        return StripModel(items: items, activeIndex: min(1, count - 1))
+        let other = StripModel.Item(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: ["Blender", "Cursor"], image: nil)
+        return StripModel(items: items, activeIndex: count == 1 ? 0 : 1, other: count == 1 ? nil : other, showsDesktop: count == 5)
     }
 
     private func render(_ view: NSView, dark: Bool, to name: String) throws -> NSBitmapImageRep {
@@ -40,18 +41,34 @@ final class StripRenderTests: XCTestCase {
                     let view = StripView(frame: CGRect(x: 0, y: 0, width: width, height: Int(StripLayout.height)))
                     view.model = model(count)
                     if count == 5 {
-                        let layout = StripLayout(width: CGFloat(width), count: count)
+                        let layout = StripLayout(width: CGFloat(width), count: count, hasOther: true)
                         view.hoverPoint = CGPoint(x: layout.closeButton(3).midX, y: layout.closeButton(3).midY)
                     }
                     let bitmap = try render(view, dark: dark, to: "\(width)-\(count)-\(dark ? "dark" : "light")")
-                    let layout = StripLayout(width: CGFloat(width), count: count)
-                    let active = layout.tab(view.model.activeIndex)
+                    let layout = StripLayout(width: CGFloat(width), count: count, hasOther: count > 1)
+                    let active = layout.tab(view.model.activeIndex!)
                     let inside = try XCTUnwrap(bitmap.colorAt(x: Int(active.minX + 6) * 2, y: Int(active.midY) * 2))
-                    let outside = try XCTUnwrap(bitmap.colorAt(x: (width - 5) * 2, y: Int(StripLayout.height)))
+                    let outside = try XCTUnwrap(bitmap.colorAt(x: 4 * 2, y: Int(StripLayout.height)))
                     XCTAssertGreaterThan(abs(inside.brightnessComponent - outside.brightnessComponent), 0.05)
                 }
             }
         }
+    }
+
+    func testOtherActiveRenders() throws {
+        for dark in [false, true] {
+            let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.height)))
+            view.model = model(20)
+            view.model.activeIndex = nil
+            view.model.isOtherActive = true
+            _ = try render(view, dark: dark, to: "other-active-\(dark ? "dark" : "light")")
+        }
+    }
+
+    func testTipsListEveryApp() {
+        XCTAssertEqual(model(2).items[1].tip, "Chrome / iTerm2 / Obsidian / Mattermost / Claude")
+        XCTAssertEqual(model(2).items[0].tip, "My mail: Mail")
+        XCTAssertEqual(model(2).other?.tip, "Other: Blender / Cursor")
     }
 
     func testRedrawIsFast() {
@@ -71,7 +88,7 @@ final class ShortcutTests: XCTestCase {
     func testEveryShortcutIsUniqueAndRegisters() {
         let combinations = HotKey.all.map { "\($0.keyCode)-\($0.modifiers)" }
         XCTAssertEqual(Set(combinations).count, HotKey.all.count)
-        XCTAssertEqual(HotKey.all.count, 36)
+        XCTAssertEqual(HotKey.all.count, 37)
         XCTAssertEqual(HotKeys { _ in }.failed, [])
     }
 }
@@ -88,11 +105,12 @@ final class AppPickerTests: XCTestCase {
 }
 
 final class TabMenuTests: XCTestCase {
-    private func menu(displays: Int) -> NSMenu {
+    private func menu(displays: Int, other: Bool = false) -> NSMenu {
         let workspaces = Workspaces(displays: ["A"])
-        return TabMenuBuilder(workspaces: workspaces, tab: workspaces.strips[0].tabs[0],
+        return TabMenuBuilder(workspaces: workspaces, tab: other ? workspaces.other(on: "A")! : workspaces.strips[0].tabs[0],
                               displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
                               currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
+                              tabNames: [(workspaces.strips[0].tabs[0].id, "One")], otherApps: [MenuApp(bundleID: "a", name: "Mail", window: 3)],
                               act: { _, _ in }, rename: {}, addTitleRule: {}).build()
     }
 
@@ -105,6 +123,16 @@ final class TabMenuTests: XCTestCase {
     func testMoveToDisplayNeedsTwoDisplays() {
         XCTAssertNil(menu(displays: 1).item(withTitle: "Move to Display"))
         XCTAssertNotNil(menu(displays: 2).item(withTitle: "Move to Display"))
+    }
+
+    func testOtherMenuOffersBothChoicesPerApp() {
+        let menu = menu(displays: 1, other: true)
+        XCTAssertNil(menu.item(withTitle: "Close Tab"))
+        XCTAssertNil(menu.item(withTitle: "Duplicate"))
+        XCTAssertNotNil(menu.item(withTitle: "Layout"))
+        let app = menu.item(withTitle: "Mail")?.submenu
+        XCTAssertEqual(app?.item(withTitle: "Always Open This Window In")?.submenu?.items.map(\.title), ["One"])
+        XCTAssertEqual(app?.item(withTitle: "Always Open All Windows In")?.submenu?.items.map(\.title), ["One"])
     }
 
     func testEveryTabIconExists() {

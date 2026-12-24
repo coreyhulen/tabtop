@@ -4,7 +4,7 @@ import TileCore
 
 enum HotKeyAction: Equatable {
     case goTo(Int), last, next, previous, newTab, closeTab, reopen, moveRight, moveLeft, send(Int)
-    case maximize, float, nextLayout, evenOut, focus(Side), swap(Side)
+    case maximize, float, nextLayout, evenOut, focus(Side), swap(Side), desktop
 }
 
 struct HotKey {
@@ -28,6 +28,7 @@ struct HotKey {
             HotKey(action: .float, keyCode: kVK_ANSI_P, modifiers: base, label: "⌃⌘P"),
             HotKey(action: .nextLayout, keyCode: kVK_ANSI_L, modifiers: base, label: "⌃⌘L"),
             HotKey(action: .evenOut, keyCode: kVK_ANSI_E, modifiers: base, label: "⌃⌘E"),
+            HotKey(action: .desktop, keyCode: kVK_ANSI_D, modifiers: option, label: "⌃⌥⌘D"),
             HotKey(action: .last, keyCode: kVK_ANSI_9, modifiers: base, label: "⌃⌘9"),
             HotKey(action: .next, keyCode: kVK_RightArrow, modifiers: option, label: "⌃⌥⌘→"),
             HotKey(action: .previous, keyCode: kVK_LeftArrow, modifiers: option, label: "⌃⌥⌘←"),

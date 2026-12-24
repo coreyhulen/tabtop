@@ -13,6 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var blockedBy: Blocker?
     private var signals: [DispatchSourceSignal] = []
     private var saveFailed = false
+    private var lookedUp: [String: (name: String, icon: NSImage?)] = [:]
 
     private enum Blocker { case permission, aeroSpace }
 
@@ -147,12 +148,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func updateStrips() {
         guard let manager else { return }
         for strip in manager.desk.workspaces.strips {
-            panels[strip.display]?.show(StripModel(items: strip.tabs.map {
-                StripModel.Item(tab: $0, image: $0.icon == nil ? manager.appIcon(for: $0.id) : nil)
-            }, activeIndex: strip.activeIndex))
+            let workspaces = manager.desk.workspaces
+            let other = workspaces.showsOther(on: strip.display) ? workspaces.other(on: strip.display) : nil
+            panels[strip.display]?.show(StripModel(
+                items: strip.tabs.map(item), activeIndex: strip.activeIndex, other: other.map(item),
+                isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display)))
         }
         CATransaction.flush()
     }
+
+    private func item(for tab: Tab) -> StripModel.Item {
+        guard let manager else { return StripModel.Item(tab: tab, apps: [], image: nil) }
+        let (apps, isOpen) = manager.appNames(for: tab.id)
+        var image: NSImage?
+        if tab.icon == nil { image = tab.hasOwnName && isOpen ? manager.appIcon(for: tab.id) : apps.first.flatMap { look(of: $0).icon } }
+        return StripModel.Item(tab: tab, apps: apps.map { TabName.short(look(of: $0).name) }, image: image)
+    }
+
+    private func look(of bundleID: String) -> (name: String, icon: NSImage?) {
+        if let running = manager?.runningApp(bundleID) { return running }
+        if let known = lookedUp[bundleID] { return known }
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        let found = (url?.deletingPathExtension().lastPathComponent ?? bundleID, url.map { NSWorkspace.shared.icon(forFile: $0.path) })
+        lookedUp[bundleID] = found
+        return found
+    }
+
+    private func title(of tab: Tab) -> String { tab.hasOwnName ? tab.name : TabName.full(item(for: tab).apps) }
 
     private func perform(_ action: StripAction, on display: DisplayID) {
         guard let manager else { return }
@@ -163,6 +185,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .rename(let id, let name): manager.act("rename") { $0.workspaces.rename(id, to: name) }
         case .finishedRenaming: manager.act("rename", alwaysFocus: true) { _ in }
         case .reorder(let id, let index): manager.act("reorder") { $0.workspaces.reorder(id, to: index) }
+        case .toggleDesktop: manager.act("desktop") { $0.toggleDesktop(on: display) }
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
         case .emptyMenu(let event): showEmptyMenu(event, on: display)
         }
@@ -171,7 +194,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func press(_ action: HotKeyAction) {
         guard let manager else { return }
         let workspaces = manager.desk.workspaces
-        guard let active = workspaces.focusedStrip?.activeID else { return }
+        guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return }
         func select(_ id: TabID?, _ trigger: String) {
             if let id { manager.act(trigger) { $0.workspaces.select(id) } }
         }
@@ -185,6 +208,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .reopen: manager.act("reopen") { $0.workspaces.reopen() }
         case .moveRight: manager.act("reorder") { $0.workspaces.nudge(active, by: 1) }
         case .moveLeft: manager.act("reorder") { $0.workspaces.nudge(active, by: -1) }
+        case .desktop: manager.act("desktop") { $0.toggleDesktop(on: strip.display) }
         case .maximize: manager.act("maximize", alwaysFocus: true) { $0.toggleMaximized() }
         case .float: manager.act("float", alwaysFocus: true) { $0.toggleFloating() }
         case .nextLayout: manager.act("layout") { $0.setLayout(workspaces.layout(of: active).kind.next, of: active) }
@@ -200,10 +224,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
             if let id = app.bundleIdentifier { names[id] = app.localizedName ?? id }
         }
-        for id in Array(workspaces.appRules.keys) + workspaces.titleRules.map(\.bundleID) where names[id] == nil {
+        for id in Array(workspaces.appRules.keys) + workspaces.slottedApps + workspaces.titleRules.map(\.bundleID) where names[id] == nil {
             let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
             names[id] = url?.deletingPathExtension().lastPathComponent ?? id
         }
+        names[Workspaces.finder] = nil
         return names.map { MenuApp(bundleID: $0.key, name: $0.value) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -212,13 +237,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager, let tab = manager.desk.workspaces.tab(id), let strip = panels[display]?.strip else { return }
         let front = NSWorkspace.shared.frontmostApplication
         let current = front.flatMap { app -> MenuApp? in
-            guard let bundleID = app.bundleIdentifier, bundleID != Engine.appBundleID, app.activationPolicy == .regular else { return nil }
-            return MenuApp(bundleID: bundleID, name: app.localizedName ?? bundleID)
+            guard let bundleID = app.bundleIdentifier, bundleID != Engine.appBundleID, bundleID != Workspaces.finder,
+                  app.activationPolicy == .regular else { return nil }
+            let focused = manager.desk.focused.flatMap { manager.desk.records[$0]?.info.pid == app.processIdentifier ? $0 : nil }
+            return MenuApp(bundleID: bundleID, name: app.localizedName ?? bundleID, window: focused ?? manager.desk.lastUsed(bundleID))
         }
         let builder = TabMenuBuilder(
             workspaces: manager.desk.workspaces, tab: tab,
             displayNames: manager.desk.displays.map { ($0.id, screen(for: $0.id)?.localizedName ?? "Display") },
             currentApp: current, apps: menuApps(including: manager.desk.workspaces),
+            tabNames: manager.desk.workspaces.strips.flatMap(\.tabs).map { ($0.id, title(of: $0)) },
+            otherApps: manager.desk.workspaces.isOther(id) ? manager.desk.apps(in: id).map {
+                MenuApp(bundleID: $0, name: look(of: $0).name, window: manager.desk.lastUsed($0, in: id))
+            } : [],
             act: { name, change in manager.act(name, change) },
             rename: { [weak strip] in strip?.beginRenaming(id) },
             addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } })
@@ -270,10 +301,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func open(_ app: InstalledApp) {
         guard let manager else { return }
-        if manager.bringHere(bundleID: app.bundleID) { return }
-        manager.expect(app.bundleID)
-        NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
+        manager.pick(bundleID: app.bundleID) {
+            NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
+            }
         }
     }
 

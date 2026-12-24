@@ -42,11 +42,17 @@ public struct WindowRecord: Equatable {
     var placedByHand = false
     var adoptedAt: TimeInterval
 
+    var isFinder: Bool { info.bundleID == Workspaces.finder }
     var canMove: Bool { !info.isMinimized && !info.isFullScreen }
     var canFocus: Bool { !info.isMinimized && !isHidden }
     var isPresent: Bool { canMove && !isHidden }
+    var isSizeUnsure = false
     var needsSize: Bool {
-        abs(home.width - info.frame.width) > 2 || abs(home.height - info.frame.height) > 2
+        isSizeUnsure || abs(home.width - info.frame.width) > 2 || abs(home.height - info.frame.height) > 2
+    }
+
+    func parkingOrigin(_ displays: [CGRect]) -> CGPoint {
+        Parking.origin(for: CGRect(origin: home.origin, size: info.frame.size), displays: displays)
     }
 
     mutating func invalidate() {
@@ -68,7 +74,8 @@ public struct Plan: Equatable {
     public var parks: [MoveOrder] = []
     public var focus: WindowID?
     public var raises: [WindowID] = []
-    public var isEmpty: Bool { shows.isEmpty && parks.isEmpty && focus == nil }
+    public var focusesDesktop = false
+    public var isEmpty: Bool { shows.isEmpty && parks.isEmpty && focus == nil && !focusesDesktop }
 }
 
 public struct SavedDesk: Codable, Equatable {
@@ -89,14 +96,17 @@ public struct SavedDesk: Codable, Equatable {
 public struct Outcome: Equatable {
     public var needsPlan = false
     public var refocus = false
-    public init(needsPlan: Bool = false, refocus: Bool = false) {
+    public var isWaiting = false
+    public init(needsPlan: Bool = false, refocus: Bool = false, isWaiting: Bool = false) {
         self.needsPlan = needsPlan
         self.refocus = refocus
+        self.isWaiting = isWaiting
     }
 
     mutating func merge(_ other: Outcome) {
         needsPlan = needsPlan || other.needsPlan
         refocus = refocus || other.refocus
+        isWaiting = isWaiting || other.isWaiting
     }
 }
 
@@ -115,11 +125,24 @@ public struct Desk {
     private var focusLostAt: TimeInterval?
     private var expected: [String: (tab: TabID, until: TimeInterval)] = [:]
     private var corrections = Limiter<WindowID>(limit: 3, period: 10)
+    private var settling: [Int32: Settling] = [:]
+    private var isStarting = true
+
+    private struct Settling {
+        let launched: TimeInterval
+        var seen: Set<WindowID> = []
+        var firstSeen: TimeInterval = 0
+        var lastSeen: TimeInterval = 0
+    }
+
     private var dragged: (id: WindowID, start: CGRect)?
     private var refocuses = Limiter<Int>(limit: 4, period: 5)
 
     static let echoPeriod: TimeInterval = 0.5
     static let titleGracePeriod: TimeInterval = 5
+    static let quietPeriod: TimeInterval = 1
+    static let longestSettling: TimeInterval = 6
+    static let launchPeriod: TimeInterval = 30
 
     public init(displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil) {
         self.displays = displays
@@ -129,11 +152,13 @@ public struct Desk {
         for window in saved?.windows ?? [] {
             if let tab = tabs[window.id] { remembered[window.id] = (window, tab) }
         }
+        workspaces.forgetWindows(except: Set(remembered.keys))
         for entry in journal?.entries ?? [] { recovered[entry.windowID] = entry }
     }
 
     public var saved: SavedDesk {
         var copy = workspaces
+        for record in records.values { copy.remember(fingerprint(of: record), for: record.info.id) }
         var windows = records.values.map {
             SavedDesk.Window(id: $0.info.id, pid: $0.info.pid, homes: $0.homesBySetup.merging([setup: $0.floatFrame ?? $0.home]) { $1 },
                              placedByHand: $0.placedByHand)
@@ -169,7 +194,8 @@ public struct Desk {
     }
 
     public var emptyFocusedTab: TabID? {
-        guard let tab = workspaces.focusedStrip?.activeID, windowCount(in: tab) == 0 else { return nil }
+        guard let strip = workspaces.focusedStrip, !workspaces.desktops.contains(strip.display),
+              case let tab = strip.activeID, !workspaces.isOther(tab), windowCount(in: tab) == 0 else { return nil }
         return tab
     }
 
@@ -181,9 +207,15 @@ public struct Desk {
                                  byUser: Bool = false, sortsTitles: Bool = false, now: TimeInterval) -> Outcome {
         guard !displays.isEmpty else { return Outcome() }
         var outcome = Outcome()
+        let (fresh, isWaiting, hasSettled) = settled(windows, now: now)
+        outcome.isWaiting = isWaiting
+        let picked = arrival == .opened ? fresh.first.flatMap { pickedTab(for: $0.bundleID, now: now) } : nil
+        fillSlots(with: picked == nil ? fresh : Array(fresh.dropFirst()), byEvidence: arrival == .existing || hasSettled)
         for info in windows {
             if records[info.id] == nil {
-                outcome.merge(adopt(info, arrival: arrival, now: now))
+                guard fresh.contains(where: { $0.id == info.id }) else { continue }
+                let isLeading = info.id == fresh[0].id
+                outcome.merge(adopt(info, arrival: arrival, isLeading: isLeading, picked: isLeading ? picked : nil, now: now))
             } else {
                 outcome.merge(update(info, frameIsCurrent: versions[info.id] == records[info.id]?.version,
                                      byUser: byUser, now: now))
@@ -193,7 +225,71 @@ public struct Desk {
         return outcome
     }
 
-    private mutating func adopt(_ info: WindowInfo, arrival: Arrival, now: TimeInterval) -> Outcome {
+    public mutating func appLaunched(pid: Int32, bundleID: String, now: TimeInterval) {
+        guard !workspaces.slots(for: bundleID).isEmpty, ids(pid: pid).isEmpty else { return }
+        settling[pid] = Settling(launched: now)
+    }
+
+    private mutating func settled(_ windows: [WindowInfo], now: TimeInterval) -> (fresh: [WindowInfo], isWaiting: Bool, hasSettled: Bool) {
+        let new = windows.filter { records[$0.id] == nil }
+        guard let pid = windows.first?.pid, var state = settling[pid] else { return (new, false, false) }
+        if state.seen.isEmpty && now - state.launched >= Self.launchPeriod {
+            settling[pid] = nil
+            return (new, false, false)
+        }
+        if new.contains(where: { !state.seen.contains($0.id) }) {
+            if state.seen.isEmpty { state.firstSeen = now }
+            state.seen.formUnion(new.map(\.id))
+            state.lastSeen = now
+        }
+        let isDone = !state.seen.isEmpty
+            && (now - state.lastSeen >= Self.quietPeriod || now - state.firstSeen >= Self.longestSettling)
+        settling[pid] = isDone ? nil : state
+        return isDone ? (new, false, true) : ([], !new.isEmpty, false)
+    }
+
+    private mutating func fillSlots(with fresh: [WindowInfo], byEvidence: Bool) {
+        for (bundleID, infos) in Dictionary(grouping: fresh, by: \.bundleID) {
+            let slots = workspaces.slots(for: bundleID)
+            guard !slots.isEmpty else { continue }
+            let waiting = infos.filter { info in
+                let isRemembered = remembered[info.id]?.saved.pid == info.pid
+                if !isRemembered { workspaces.freeSlot(of: info.id) }
+                return !isRemembered && workspaces.titleRule(for: bundleID, title: info.title) == nil
+            }
+            workspaces.fillSlots(of: bundleID, WindowSlot.match(workspaces.slots(for: bundleID), to: waiting.map {
+                ($0.id, workspaces.titleHash($0.title), $0.frame)
+            }, byEvidence: byEvidence))
+        }
+    }
+
+    private func fingerprint(of record: WindowRecord) -> Fingerprint {
+        var frames: [CGRect] = []
+        let parked = CGRect(origin: record.parkingOrigin(bounds), size: record.info.frame.size)
+        for frame in [record.home, record.original, parked] where !frames.contains(where: { Fit.close($0, frame) }) { frames.append(frame) }
+        return Fingerprint(titleHash: workspaces.titleHash(record.info.title), frames: frames)
+    }
+
+    private mutating func pickedTab(for bundleID: String, now: TimeInterval) -> TabID? {
+        expected.removeValue(forKey: bundleID).flatMap { $0.until > now && workspaces.tab($0.tab) != nil ? $0.tab : nil }
+    }
+
+    private enum Home { case tab(TabID), current, other }
+
+    private func home(for info: WindowInfo) -> Home {
+        if info.bundleID == Workspaces.finder { return .current }
+        if let rule = workspaces.titleRule(for: info.bundleID, title: info.title) { return .tab(rule.tab) }
+        if let slot = workspaces.slot(of: info.id)?.slot { return .tab(slot.tab) }
+        if let rule = workspaces.appRules[info.bundleID] { return .tab(rule) }
+        return workspaces.slots(for: info.bundleID).isEmpty ? .other : .current
+    }
+
+    private func isClaimed(_ tab: TabID) -> Bool {
+        workspaces.isClaimed(tab) || remembered.values.contains { $0.tab == tab }
+            || workspaces.windows(in: tab).contains { records[$0]?.isFinder != true }
+    }
+
+    private mutating func adopt(_ info: WindowInfo, arrival: Arrival, isLeading: Bool, picked: TabID?, now: TimeInterval) -> Outcome {
         let memory = remembered.removeValue(forKey: info.id).flatMap { $0.saved.pid == info.pid ? $0 : nil }
         let entry = recovered.removeValue(forKey: info.id).flatMap { $0.pid == info.pid ? $0 : nil }
         let wasParked = Parking.isParked(info.frame, displays: bounds)
@@ -212,21 +308,23 @@ public struct Desk {
                                   homesBySetup: memory?.saved.homes ?? [:], adoptedAt: now)
         record.placedByHand = memory?.saved.placedByHand ?? false
 
-        let here = displayID(of: home).flatMap { workspaces.strip(on: $0)?.activeID }
-            ?? workspaces.focusedStrip!.activeID
-        var tab = here
-        var switches = false
-        let picked = expected.removeValue(forKey: info.bundleID).flatMap { $0.until > now ? $0.tab : nil }
-        let rule = workspaces.home(for: info.bundleID, title: info.title)
-        if let known = memory?.tab, workspaces.tab(known) != nil, record.placedByHand || rule == nil {
-            tab = known
-        } else if arrival == .opened, let picked, workspaces.tab(picked) != nil {
+        let display = displayID(of: home).flatMap { workspaces.strip(on: $0)?.display } ?? workspaces.focusedStrip!.display
+        let known = memory.flatMap { workspaces.tab($0.tab) == nil ? nil : $0.tab }
+        let current = workspaces.currentTab(on: display)!
+        var tab: TabID
+        var switches = arrival == .opened && isLeading && !record.isFinder && !workspaces.stayPut.contains(info.bundleID)
+        if let picked {
             tab = picked
             switches = true
-            record.placedByHand = true
-        } else if let rule {
-            tab = rule
-            switches = arrival == .opened && !workspaces.stayPut.contains(info.bundleID)
+            record.placedByHand = workspaces.appRules[info.bundleID] != picked
+        } else if let known, record.placedByHand {
+            tab = known
+        } else {
+            switch self.home(for: info) {
+            case .tab(let rule): tab = rule
+            case .current: tab = known.flatMap { workspaces.isOther($0) ? nil : $0 } ?? current
+            case .other: tab = workspaces.other(on: display)!.id
+            }
         }
 
         if let kept = memory?.saved.homes[setup], displayID(of: kept) == workspaces.strip(holding: tab)?.display {
@@ -243,7 +341,17 @@ public struct Desk {
         }
         if !wasParked && Fit.close(records[info.id]!.home, info.frame) { records[info.id]!.placement = .shown }
 
-        guard arrival == .opened, !workspaces.isVisible(info.id) else { return Outcome(needsPlan: true) }
+        if arrival == .opened { isStarting = false }
+        if record.isFinder && (arrival == .opened || known == nil) { workspaces.showOverCurrent(info.id) }
+        if isStarting && !workspaces.isActive(tab) && workspaces.isOther(tab), let strip = workspaces.strip(holding: tab),
+           !isClaimed(strip.activeID) {
+            workspaces.show(tab)
+            for id in workspaces.windows(in: strip.activeID) { workspaces.showOverCurrent(id) }
+        }
+        guard arrival == .opened, !workspaces.isVisible(info.id) else {
+            if picked != nil { workspaces.touch(info.id) }
+            return Outcome(needsPlan: true, refocus: picked != nil)
+        }
         if switches {
             workspaces.select(tab)
             workspaces.touch(info.id)
@@ -317,8 +425,9 @@ public struct Desk {
                 return Outcome()
             }
         }
-        if changesDisplay, let display, let target = workspaces.strip(on: display)?.activeID {
-            workspaces.moveByHand(info.id, to: target)
+        if changesDisplay, let display, let active = workspaces.strip(on: display)?.activeID {
+            workspaces.moveByHand(info.id, to: record.isFinder ? workspaces.currentTab(on: display)! : active)
+            workspaces.showOverCurrent(info.id)
             workspaces.touch(info.id)
             record.placedByHand = true
             record.home = info.frame
@@ -425,6 +534,7 @@ public struct Desk {
         guard let tab = workspaces.titleRule(for: info.bundleID, title: info.title)?.tab,
               workspaces.windows[info.id] != tab else { return Outcome() }
         let wasFocused = focused == info.id
+        workspaces.freeSlot(of: info.id)
         assignNow(info.id, to: tab)
         return Outcome(needsPlan: true, refocus: wasFocused && !workspaces.isVisible(info.id))
     }
@@ -436,11 +546,83 @@ public struct Desk {
 
     public mutating func assignApp(_ bundleID: String, to tab: TabID?) {
         workspaces.setAppRule(bundleID, tab: tab)
-        guard let tab else { return }
-        for record in records.values where record.info.bundleID == bundleID {
-            if let other = workspaces.titleRule(for: bundleID, title: record.info.title)?.tab, other != tab { continue }
+        guard let tab, workspaces.appRules[bundleID] == tab else { return }
+        for record in records.values.sorted(by: { $0.info.id < $1.info.id }) where record.info.bundleID == bundleID {
+            let own = workspaces.titleRule(for: bundleID, title: record.info.title)?.tab ?? workspaces.slot(of: record.info.id)?.slot.tab
+            if let own, own != tab { continue }
             assignNow(record.info.id, to: tab)
         }
+    }
+
+    public mutating func assignWindow(_ id: WindowID, to tab: TabID) {
+        guard let record = records[id], !record.isFinder, workspaces.tab(tab) != nil, !workspaces.isOther(tab) else { return }
+        workspaces.setSlot(id, of: record.info.bundleID, to: tab)
+        assignNow(id, to: tab)
+    }
+
+    public enum Pick: Equatable { case moved, launch, openWindow }
+
+    public mutating func pick(_ bundleID: String, now: TimeInterval) -> Pick {
+        guard let display = workspaces.focusedStrip?.display, let tab = workspaces.currentTab(on: display) else { return .launch }
+        if bundleID != Workspaces.finder && !workspaces.isAssigned(bundleID) {
+            let last = lastUsed(bundleID)
+            assignApp(bundleID, to: tab)
+            if let last {
+                workspaces.touch(last)
+                return .moved
+            }
+        } else if lastUsed(bundleID) != nil {
+            if bundleID == Workspaces.finder { return bringLastUsed(bundleID) ? .moved : .launch }
+            expected[bundleID] = (tab, now + 15)
+            return .openWindow
+        }
+        expected[bundleID] = (tab, now + 15)
+        return .launch
+    }
+
+    public mutating func bringLastUsed(_ bundleID: String) -> Bool {
+        expected[bundleID] = nil
+        guard let id = lastUsed(bundleID), let display = workspaces.focusedStrip?.display,
+              let tab = workspaces.currentTab(on: display) else { return false }
+        moveByHand(id, to: tab)
+        workspaces.touch(id)
+        return true
+    }
+
+    public func isExpecting(_ bundleID: String) -> Bool { expected[bundleID] != nil }
+
+    public func lastUsed(_ bundleID: String, in tab: TabID? = nil) -> WindowID? {
+        let candidates = records.values.filter {
+            $0.info.bundleID == bundleID && !$0.info.isMinimized && (tab == nil || workspaces.windows[$0.info.id] == tab)
+        }.map(\.info.id)
+        return workspaces.recent.first(where: candidates.contains) ?? candidates.min()
+    }
+
+    public mutating func toggleDesktop(on display: DisplayID) {
+        workspaces.setDesktop(!workspaces.desktops.contains(display), on: display)
+    }
+
+    public mutating func leaveEmptyOthers() -> Bool {
+        var left = false
+        for strip in workspaces.strips where workspaces.isOther(strip.activeID) && workspaces.windows(in: strip.activeID).isEmpty
+            && !remembered.values.contains(where: { $0.tab == strip.activeID }) {
+            workspaces.leaveOther(on: strip.display)
+            left = true
+        }
+        return left
+    }
+
+    public func apps(in tab: TabID) -> [String] {
+        let layout = workspaces.layout(of: tab)
+        let columns = layout.kind.columns(for: layout.slots.count)
+        let placed = layout.kind == .free ? [] : columns.joined().flatMap { layout.slots[$0] }.filter { workspaces.windows[$0] == tab }
+        let loose = workspaces.windows(in: tab).filter { !placed.contains($0) }
+            .sorted { (workspaces.joinOrder($0), $0) < (workspaces.joinOrder($1), $1) }
+        var apps: [String] = []
+        for id in placed + loose {
+            if let app = records[id]?.info.bundleID, !apps.contains(app) { apps.append(app) }
+        }
+        return apps == [Workspaces.finder] ? apps : apps.filter { $0 != Workspaces.finder }
     }
 
     public mutating func setLayout(_ kind: LayoutKind, of tab: TabID) {
@@ -465,7 +647,7 @@ public struct Desk {
     }
 
     private var focusedInView: (id: WindowID, tab: TabID)? {
-        guard let id = focused, let tab = workspaces.windows[id], workspaces.isActive(tab) else { return nil }
+        guard let id = focused, let tab = workspaces.windows[id], workspaces.isVisible(id) else { return nil }
         return (id, tab)
     }
 
@@ -475,7 +657,8 @@ public struct Desk {
     }
 
     public mutating func toggleFloating() {
-        guard let (id, tab) = focusedInView, records[id]?.info.isResizable == true, workspaces.layout(of: tab).kind != .free else { return }
+        guard let (id, tab) = focusedInView, records[id]?.info.isResizable == true, records[id]?.isFinder == false,
+              workspaces.layout(of: tab).kind != .free else { return }
         editLayout(of: tab) {
             $0.maximized = nil
             if $0.floating.remove(id) == nil { $0.floating.insert(id) }
@@ -537,7 +720,8 @@ public struct Desk {
         var layout = workspaces.layout(of: tab)
         let belonging = Set(ids).union(remembered.filter { $0.value.tab == tab }.keys)
         let known = layout.slots.joined()
-        let tiled = ids.filter { records[$0]?.isPresent == true && records[$0]?.info.isResizable == true && !layout.floating.contains($0) }
+        let tiled = ids.filter { records[$0]?.isPresent == true && records[$0]?.info.isResizable == true && records[$0]?.isFinder == false
+            && !layout.floating.contains($0) }
             .sorted { (records[$0]!.home.minX, $0) < (records[$1]!.home.minX, $1) }
         if layout.kind != .free && tiled.contains(where: { !known.contains($0) && layout.seats[$0] == nil }) { layout.maximized = nil }
         layout.sync(present: tiled, pending: Set(remembered.keys), belongs: belonging.contains,
@@ -583,6 +767,7 @@ public struct Desk {
         guard let record = records[info.id], !record.placedByHand, let title = info.title,
               now - record.adoptedAt < Self.titleGracePeriod,
               let rule = workspaces.titleRule(for: info.bundleID, title: title), workspaces.windows[info.id] != rule.tab else { return Outcome() }
+        workspaces.freeSlot(of: info.id)
         workspaces.assign(info.id, to: rule.tab)
         if workspaces.stayPut.contains(info.bundleID) {
             issuedFocus[info.id] = now + 1
@@ -596,6 +781,7 @@ public struct Desk {
     public mutating func remove(_ ids: [WindowID], now: TimeInterval) -> Outcome {
         var outcome = Outcome()
         for id in ids where records[id] != nil {
+            workspaces.remember(fingerprint(of: records[id]!), for: id)
             records[id] = nil
             if dragged?.id == id { dragged = nil }
             issuedFocus[id] = nil
@@ -608,6 +794,7 @@ public struct Desk {
                 outcome.refocus = true
             }
         }
+        if leaveEmptyOthers() { outcome = Outcome(needsPlan: true, refocus: true) }
         return outcome
     }
 
@@ -622,30 +809,33 @@ public struct Desk {
         return Outcome(needsPlan: !changed.isEmpty, refocus: true)
     }
 
-    public mutating func focusChanged(to id: WindowID, previousIsGone: Bool, now: TimeInterval) -> Outcome {
-        guard let record = records[id], let tab = workspaces.windows[id] else { return Outcome() }
-        if workspaces.isActive(tab) {
+    public mutating func focusChanged(to id: WindowID, previousIsGone: Bool, byDesktopClick: Bool = false, now: TimeInterval) -> Outcome {
+        guard let record = records[id], let tab = workspaces.windows[id], !(record.isFinder && byDesktopClick) else { return Outcome() }
+        if workspaces.isVisible(id) {
             focused = id
             focusLostAt = nil
             workspaces.touch(id)
             return Outcome()
         }
         let isEcho = issuedFocus[id].map { now - $0 < Self.echoPeriod } ?? false
+        if record.isFinder && isEcho { return Outcome() }
         let isFallback = previousIsGone || focusLostAt.map { now - $0 < Self.echoPeriod } ?? false
         if isEcho || isFallback || record.info.isMinimized {
             return Outcome(refocus: refocuses.allow(0, now: now))
         }
         focused = id
-        workspaces.select(tab)
+        if record.isFinder, let display = workspaces.focusedStrip?.display, let current = workspaces.currentTab(on: display) {
+            moveByHand(id, to: current)
+            workspaces.showOverCurrent(id)
+        } else {
+            workspaces.select(tab)
+        }
         workspaces.touch(id)
         return Outcome(needsPlan: true, refocus: true)
     }
 
-    public mutating func expect(_ bundleID: String, in tab: TabID, now: TimeInterval) {
-        expected[bundleID] = (tab, now + 15)
-    }
-
     public mutating func userActed() {
+        isStarting = false
         corrections.reset()
         refocuses.reset()
         focusLostAt = nil
@@ -687,7 +877,7 @@ public struct Desk {
                     Fit.display(for: frame, old) == target ? frame
                         : Fit.into(frame, from: Fit.display(for: frame, old)?.usable, to: target.usable)
                 }
-                record.info.frame.size = .zero
+                record.isSizeUnsure = true
             }
             record.placement = .unknown
             record.version += 1
@@ -697,7 +887,9 @@ public struct Desk {
     }
 
     public mutating func plan(focusing: Bool, now: TimeInterval) -> Plan {
-        for strip in workspaces.strips { strip.tabs.forEach { layOut($0.id) } }
+        workspaces.dropVisitors()
+        let focusing = leaveEmptyOthers() || focusing
+        workspaces.allTabs.forEach { layOut($0) }
         for (id, record) in records where record.tile == nil {
             if let tab = workspaces.windows[id], displayID(of: record.home) != area(of: tab)?.id { fitToTab(id) }
         }
@@ -714,28 +906,37 @@ public struct Desk {
                                             size: record.needsSize ? record.home.size : nil))
             } else {
                 plan.parks.append(MoveOrder(window: id, version: record.version,
-                                            origin: Parking.origin(for: record.home, displays: bounds), size: nil))
+                                            origin: record.parkingOrigin(bounds), size: nil))
             }
         }
-        if focusing, let tab = workspaces.focusedStrip?.activeID,
-           let target = workspaces.mostRecent(in: tab, where: { records[$0]?.canFocus == true }) {
+        let display = workspaces.focusedStrip?.display
+        let reachable = records.keys.filter {
+            records[$0]!.canFocus && workspaces.isVisible($0) && workspaces.display(of: $0) == display
+        }
+        if focusing, let target = workspaces.recent.first(where: reachable.contains) ?? reachable.min() {
             plan.focus = target
             focused = target
             issuedFocus[target] = now
             plan.raises = floatersAbove(target)
         } else if focusing {
             focused = nil
+            if let display, workspaces.desktops.contains(display) {
+                plan.focusesDesktop = true
+                for record in records.values where record.isFinder { issuedFocus[record.info.id] = now }
+            }
         }
         return plan
     }
 
     public func floatersAbove(_ id: WindowID) -> [WindowID] {
-        guard let tab = workspaces.windows[id], let record = records[id], record.tile != nil else { return [] }
+        guard let tab = workspaces.windows[id], let record = records[id], !record.isFinder else { return [] }
         let layout = workspaces.layout(of: tab)
-        guard layout.kind != .free, layout.maximized == nil else { return [] }
-        return workspaces.recent.reversed().filter {
-            workspaces.windows[$0] == tab && records[$0]?.isPresent == true && records[$0]?.tile == nil
-                && records[$0]?.info.pid != record.info.pid
+        let raisesAll = record.tile != nil && layout.kind != .free && layout.maximized == nil
+        let neverUsed = records.keys.filter { !workspaces.recent.contains($0) }.sorted()
+        return (neverUsed + workspaces.recent.reversed()).filter {
+            guard let other = records[$0], other.isPresent, other.tile == nil, other.info.pid != record.info.pid,
+                  workspaces.isVisible($0), workspaces.display(of: $0) == workspaces.display(of: id) else { return false }
+            return raisesAll || other.isFinder
         }
     }
 
@@ -745,6 +946,7 @@ public struct Desk {
         record.placement = asShown ? .shown : .parked
         var learned = false
         if asShown, let asked = order.size {
+            record.isSizeUnsure = false
             record.info.frame = landed ?? CGRect(origin: order.origin, size: asked)
             if let landed, !Parking.isParked(landed, displays: bounds) {
                 record.home = landed

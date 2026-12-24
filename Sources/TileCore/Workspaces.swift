@@ -22,7 +22,10 @@ public struct Tab: Codable, Equatable, Identifiable {
     public var icon: String?
     public var away: Away?
 
-    public init(id: TabID = TabID(), name: String = "New Tab", color: TabColor? = nil, icon: String? = nil) {
+    public static let defaultName = "New Tab"
+    public var hasOwnName: Bool { name != Self.defaultName }
+
+    public init(id: TabID = TabID(), name: String = Tab.defaultName, color: TabColor? = nil, icon: String? = nil) {
         self.id = id
         self.name = name
         self.color = color
@@ -41,7 +44,7 @@ public struct Strip: Codable, Equatable {
         activeID = tabs[0].id
     }
 
-    public var activeIndex: Int { index(of: activeID) ?? 0 }
+    public var activeIndex: Int? { index(of: activeID) }
     public func index(of id: TabID) -> Int? { tabs.firstIndex { $0.id == id } }
 }
 
@@ -59,6 +62,17 @@ public struct ClosedTab: Codable, Equatable {
     public let appRules: [String]
     public let titleRules: [TitleRule]
     var layout: TabLayout?
+    var slots: [SlotName]?
+
+    struct SlotName: Codable, Equatable {
+        let bundleID: String
+        let number: Int
+    }
+}
+
+struct Joined: Codable, Equatable {
+    let tab: TabID
+    let order: Int
 }
 
 public struct Workspaces: Codable, Equatable {
@@ -71,6 +85,22 @@ public struct Workspaces: Codable, Equatable {
     public private(set) var stayPut: Set<String> = []
     public private(set) var closed: [ClosedTab] = []
     private var layouts: [TabID: TabLayout]?
+    private var others: [DisplayID: Tab]?
+    private var beforeOther: [DisplayID: TabID]?
+    private var displaced: [WindowID: DisplayID]?
+    private var othersToShow: Set<DisplayID>?
+    private var slots: [String: [WindowSlot]]?
+    private var salt: String?
+    private var joined: [WindowID: Joined]?
+    public private(set) var desktops: Set<DisplayID> = []
+    private var visitors: Set<WindowID> = []
+
+    private enum CodingKeys: String, CodingKey {
+        case strips, focusedDisplay, windows, recent, appRules, titleRules, stayPut, closed
+        case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined
+    }
+
+    public static let finder = "com.apple.finder"
 
     static let closedLimit = 25
 
@@ -92,10 +122,154 @@ public struct Workspaces: Codable, Equatable {
 
     public var focusedStrip: Strip? { strip(on: focusedDisplay) ?? strips.first }
     public func strip(on display: DisplayID) -> Strip? { strips.first { $0.display == display } }
-    public func strip(holding tab: TabID) -> Strip? { strips.first { $0.index(of: tab) != nil } }
-    public func tab(_ id: TabID) -> Tab? { strip(holding: id)?.tabs.first { $0.id == id } }
+    public func strip(holding tab: TabID) -> Strip? { strips.first { holds($0, tab) } }
+    public func tab(_ id: TabID) -> Tab? {
+        guard let strip = strip(holding: id) else { return nil }
+        return strip.tabs.first { $0.id == id } ?? others?[strip.display]
+    }
+
+    private func holds(_ strip: Strip, _ tab: TabID) -> Bool { strip.index(of: tab) != nil || others?[strip.display]?.id == tab }
+
+    public func other(on display: DisplayID) -> Tab? { others?[display] }
+    public func isOther(_ tab: TabID) -> Bool { others?.values.contains { $0.id == tab } ?? false }
+
+    public func showsOther(on display: DisplayID) -> Bool {
+        guard let other = other(on: display) else { return false }
+        return strip(on: display)?.activeID == other.id || windows.values.contains(other.id)
+    }
+
+    public var allTabs: [TabID] { strips.flatMap { $0.tabs.map(\.id) + [other(on: $0.display)?.id].compactMap { $0 } } }
+
+    public func currentTab(on display: DisplayID) -> TabID? {
+        guard let strip = strip(on: display) else { return nil }
+        if strip.index(of: strip.activeID) != nil { return strip.activeID }
+        if let before = beforeOther?[display], strip.index(of: before) != nil { return before }
+        return strip.tabs.last?.id
+    }
+
+    mutating func leaveOther(on display: DisplayID) {
+        guard let s = strips.firstIndex(where: { $0.display == display }), isOther(strips[s].activeID),
+              let tab = currentTab(on: display) else { return }
+        strips[s].activeID = tab
+        dropVisitors()
+    }
+
+    mutating func show(_ id: TabID) {
+        guard let holder = strip(holding: id), let s = strips.firstIndex(of: holder) else { return }
+        if isOther(id), !isOther(holder.activeID) {
+            beforeOther = (beforeOther ?? [:]).merging([holder.display: holder.activeID]) { $1 }
+        }
+        strips[s].activeID = id
+        dropVisitors()
+    }
+
+    public mutating func setDesktop(_ isShown: Bool, on display: DisplayID) {
+        guard strip(on: display) != nil else { return }
+        if isShown {
+            visitors = visitors.filter { windows[$0].flatMap(strip(holding:))?.display != display }
+            desktops.insert(display)
+        } else {
+            desktops.remove(display)
+            focusedDisplay = display
+            dropVisitors()
+        }
+    }
+
+    mutating func showOverCurrent(_ window: WindowID) {
+        if !isVisible(window) { visitors.insert(window) }
+    }
+
+    mutating func dropVisitors() {
+        visitors = visitors.filter { window in
+            guard let strip = windows[window].flatMap(strip(holding:)) else { return false }
+            return desktops.contains(strip.display) || isOther(strip.activeID)
+        }
+    }
+
+    public func slots(for bundleID: String) -> [WindowSlot] { slots?[bundleID] ?? [] }
+    public func slot(of window: WindowID) -> (bundleID: String, slot: WindowSlot)? {
+        for (bundleID, list) in slots ?? [:] {
+            if let slot = list.first(where: { $0.window == window }) { return (bundleID, slot) }
+        }
+        return nil
+    }
+    public func assignedApps(to tab: TabID) -> [String] {
+        let all = appRules.filter { $0.value == tab }.map(\.key) + titleRules.filter { $0.tab == tab }.map(\.bundleID)
+            + slottedApps.filter { slots(for: $0).contains { $0.tab == tab } }
+        return Set(all).sorted()
+    }
+
+    public var slottedApps: [String] { (slots ?? [:]).keys.sorted() }
+    public func isAssigned(_ bundleID: String) -> Bool { appRules[bundleID] != nil || !slots(for: bundleID).isEmpty }
+
+    private mutating func editSlots(_ change: (String, inout WindowSlot) -> Void) {
+        guard var all = slots else { return }
+        for (bundleID, list) in all {
+            all[bundleID] = list.map { slot in
+                var slot = slot
+                change(bundleID, &slot)
+                return slot
+            }
+        }
+        slots = all
+    }
+
+    private mutating func forgetClosedSlot(_ bundleID: String, _ number: Int) {
+        for index in closed.indices { closed[index].slots?.removeAll { $0.bundleID == bundleID && $0.number == number } }
+    }
+
+    @discardableResult
+    mutating func setSlot(_ window: WindowID, of bundleID: String, to tab: TabID) -> Int {
+        var list = slots(for: bundleID)
+        let number: Int
+        if let index = list.firstIndex(where: { $0.window == window }) {
+            list[index].tab = tab
+            number = list[index].number
+        } else {
+            number = (1...).first { candidate in !list.contains { $0.number == candidate } }!
+            list.append(WindowSlot(number: number, tab: tab, window: window))
+            list.sort { $0.number < $1.number }
+        }
+        slots = (slots ?? [:]).merging([bundleID: list]) { $1 }
+        forgetClosedSlot(bundleID, number)
+        return number
+    }
+
+    public mutating func removeSlot(_ number: Int, of bundleID: String) {
+        let left = slots(for: bundleID).filter { $0.number != number }
+        slots?[bundleID] = left.isEmpty ? nil : left
+        forgetClosedSlot(bundleID, number)
+    }
+
+    mutating func fillSlots(of bundleID: String, _ matches: [Int: WindowID]) {
+        editSlots { if $0 == bundleID, let window = matches[$1.number] { $1.window = window } }
+    }
+
+    mutating func freeSlot(of window: WindowID, leaving last: Fingerprint? = nil) {
+        editSlots { _, slot in
+            guard slot.window == window else { return }
+            slot.window = nil
+            slot.last = last ?? slot.last
+        }
+    }
+
+    mutating func forgetWindows(except known: Set<WindowID>) {
+        joined = joined?.filter { known.contains($0.key) }
+        displaced = displaced?.filter { known.contains($0.key) }
+        editSlots { _, slot in if let window = slot.window, !known.contains(window) { slot.window = nil } }
+    }
+
+    mutating func remember(_ last: Fingerprint, for window: WindowID) {
+        editSlots { _, slot in if slot.window == window { slot.last = last } }
+    }
+
+    func titleHash(_ title: String?) -> String? { salt.flatMap { Fingerprint.hash(title, salt: $0) } }
     public func isActive(_ tab: TabID) -> Bool { strips.contains { $0.activeID == tab } }
-    public func isVisible(_ window: WindowID) -> Bool { windows[window].map(isActive) ?? false }
+    public func isVisible(_ window: WindowID) -> Bool {
+        guard let tab = windows[window], let strip = strip(holding: tab) else { return false }
+        return visitors.contains(window) || strip.activeID == tab && !desktops.contains(strip.display)
+    }
+    public func display(of window: WindowID) -> DisplayID? { windows[window].flatMap(strip(holding:))?.display }
     public func windows(in tab: TabID) -> [WindowID] { windows.filter { $0.value == tab }.keys.sorted() }
 
     public func mostRecent(in tab: TabID, where eligible: (WindowID) -> Bool = { _ in true }) -> WindowID? {
@@ -108,7 +282,7 @@ public struct Workspaces: Codable, Equatable {
                                 copying source: TabID? = nil) -> TabID? {
         let target = neighbor.flatMap { strip(holding: $0)?.display } ?? display ?? focusedStrip?.display
         guard let s = strips.firstIndex(where: { $0.display == target }) else { return nil }
-        let look = source.flatMap(tab)
+        let look = source.flatMap { isOther($0) ? nil : tab($0) }
         let new = Tab(name: look?.name ?? "New Tab", color: look?.color, icon: look?.icon)
         let index = neighbor.flatMap { strips[s].index(of: $0) }.map { $0 + 1 } ?? strips[s].tabs.count
         strips[s].tabs.insert(new, at: index)
@@ -118,9 +292,10 @@ public struct Workspaces: Codable, Equatable {
     }
 
     public mutating func select(_ id: TabID) {
-        guard let s = strips.firstIndex(where: { $0.index(of: id) != nil }) else { return }
-        strips[s].activeID = id
-        focusedDisplay = strips[s].display
+        guard let display = strip(holding: id)?.display else { return }
+        desktops.remove(display)
+        show(id)
+        focusedDisplay = display
     }
 
     public func tabAt(position: Int) -> TabID? {
@@ -128,18 +303,22 @@ public struct Workspaces: Codable, Equatable {
         return tabs[position - 1].id
     }
 
-    public var lastTab: TabID? { focusedStrip?.tabs.last?.id }
+    public var lastTab: TabID? { focusedStrip.flatMap { reachableTabs(on: $0).last } }
+
+    private func reachableTabs(on strip: Strip) -> [TabID] {
+        strip.tabs.map(\.id) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
+    }
 
     public func tab(offsetFromActive offset: Int) -> TabID? {
         guard let strip = focusedStrip else { return nil }
-        let count = strip.tabs.count
-        return strip.tabs[((strip.activeIndex + offset) % count + count) % count].id
+        let tabs = reachableTabs(on: strip)
+        let index = tabs.firstIndex(of: strip.activeID) ?? 0
+        return tabs[((index + offset) % tabs.count + tabs.count) % tabs.count]
     }
 
     public mutating func rename(_ id: TabID, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        edit(id) { $0.name = trimmed }
+        edit(id) { $0.name = trimmed.isEmpty ? Tab.defaultName : trimmed }
     }
 
     public mutating func setColor(_ color: TabColor?, for id: TabID) { edit(id) { $0.color = color } }
@@ -175,13 +354,13 @@ public struct Workspaces: Codable, Equatable {
         let index = strips[s].index(of: id)!
         let removed = strips[s].tabs.remove(at: index)
         if strips[s].tabs.isEmpty { strips[s].tabs = [freshTab()] }
-        if strips[s].index(of: strips[s].activeID) == nil {
+        if !holds(strips[s], strips[s].activeID) {
             strips[s].activeID = strips[s].tabs[min(index, strips[s].tabs.count - 1)].id
         }
         return removed
     }
 
-    public func canClose(_ id: TabID) -> Bool { (strip(holding: id)?.tabs.count ?? 0) > 1 }
+    public func canClose(_ id: TabID) -> Bool { !isOther(id) && (strip(holding: id)?.tabs.count ?? 0) > 1 }
 
     @discardableResult
     public mutating func close(_ id: TabID, into destination: TabID? = nil) -> Bool {
@@ -189,15 +368,20 @@ public struct Workspaces: Codable, Equatable {
               let index = strips[s].index(of: id) else { return false }
         let neighbor = destination ?? strips[s].tabs[index + 1 < strips[s].tabs.count ? index + 1 : index - 1].id
         guard neighbor != id else { return false }
-        let moving = windows(in: id)
+        let moving = windows(in: id).sorted { (joinOrder($0), $0) < (joinOrder($1), $1) }
         closed.append(ClosedTab(tab: strips[s].tabs[index], display: strips[s].display, index: index, windows: moving,
                                 appRules: appRules.filter { $0.value == id }.keys.sorted(),
-                                titleRules: titleRules.filter { $0.tab == id }, layout: layout(of: id)))
+                                titleRules: titleRules.filter { $0.tab == id }, layout: layout(of: id),
+                                slots: slottedApps.flatMap { app in
+                                    slots(for: app).filter { $0.tab == id }.map { .init(bundleID: app, number: $0.number) }
+                                }))
+        editSlots { _, slot in if slot.tab == id { slot.tab = neighbor } }
+        if beforeOther?[strips[s].display] == id { beforeOther?[strips[s].display] = neighbor }
         layouts?[id] = nil
         if closed.count > Self.closedLimit { closed.removeFirst() }
         appRules = appRules.filter { $0.value != id }
         titleRules.removeAll { $0.tab == id }
-        for window in moving { windows[window] = neighbor }
+        for window in moving { assign(window, to: neighbor) }
         let wasActive = strips[s].activeID == id
         strips[s].tabs.remove(at: index)
         if wasActive { strips[s].activeID = neighbor }
@@ -205,7 +389,7 @@ public struct Workspaces: Codable, Equatable {
     }
 
     public mutating func closeOthers(keeping id: TabID) {
-        guard let strip = strip(holding: id) else { return }
+        guard !isOther(id), let strip = strip(holding: id) else { return }
         for tab in strip.tabs where tab.id != id { close(tab.id, into: id) }
     }
 
@@ -221,7 +405,10 @@ public struct Workspaces: Codable, Equatable {
             ?? strips.firstIndex { $0.display == focusedDisplay } ?? 0
         strips[s].tabs.insert(last.tab, at: min(last.index, strips[s].tabs.count))
         if let layout = last.layout { setLayout(layout, of: last.tab.id) }
-        for window in last.windows where windows[window] != nil { windows[window] = last.tab.id }
+        for window in last.windows where windows[window] != nil { assign(window, to: last.tab.id) }
+        editSlots { bundleID, slot in
+            if last.slots?.contains(.init(bundleID: bundleID, number: slot.number)) == true { slot.tab = last.tab.id }
+        }
         for bundleID in last.appRules where appRules[bundleID] == nil { appRules[bundleID] = last.tab.id }
         for rule in last.titleRules
         where !titleRules.contains(where: { $0.bundleID == rule.bundleID && $0.contains == rule.contains }) {
@@ -231,15 +418,28 @@ public struct Workspaces: Codable, Equatable {
         return last.tab.id
     }
 
-    public mutating func assign(_ window: WindowID, to tab: TabID) { windows[window] = tab }
+    public mutating func assign(_ window: WindowID, to tab: TabID) {
+        windows[window] = tab
+        guard joined?[window]?.tab != tab else { return }
+        let next = (joined?.values.map(\.order).max() ?? 0) + 1
+        joined = (joined ?? [:]).merging([window: Joined(tab: tab, order: next)]) { $1 }
+    }
+
+    public func joinOrder(_ window: WindowID) -> Int { joined?[window]?.order ?? Int.max }
 
     public mutating func moveByHand(_ window: WindowID, to tab: TabID) {
         assign(window, to: tab)
+        displaced?[window] = nil
+        visitors.remove(window)
         for index in closed.indices { closed[index].windows.removeAll { $0 == window } }
     }
 
     public mutating func forget(_ window: WindowID) {
         windows[window] = nil
+        joined?[window] = nil
+        displaced?[window] = nil
+        visitors.remove(window)
+        freeSlot(of: window)
         recent.removeAll { $0 == window }
         for index in closed.indices { closed[index].windows.removeAll { $0 == window } }
     }
@@ -255,7 +455,9 @@ public struct Workspaces: Codable, Equatable {
         return windows
     }
 
-    public mutating func setAppRule(_ bundleID: String, tab: TabID?) { appRules[bundleID] = tab }
+    public mutating func setAppRule(_ bundleID: String, tab: TabID?) {
+        if bundleID != Self.finder && !(tab.map(isOther) ?? false) { appRules[bundleID] = tab }
+    }
 
     public mutating func setStayPut(_ bundleID: String, _ value: Bool) {
         if value { stayPut.insert(bundleID) } else { stayPut.remove(bundleID) }
@@ -263,7 +465,7 @@ public struct Workspaces: Codable, Equatable {
 
     public mutating func addTitleRule(bundleID: String, contains text: String, tab: TabID) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, bundleID != Self.finder, !isOther(tab) else { return }
         titleRules.removeAll { $0.bundleID == bundleID && $0.contains.caseInsensitiveCompare(text) == .orderedSame }
         titleRules.append(TitleRule(bundleID: bundleID, contains: text, tab: tab))
     }
@@ -271,21 +473,28 @@ public struct Workspaces: Codable, Equatable {
     public mutating func removeTitleRule(_ rule: TitleRule) { titleRules.removeAll { $0 == rule } }
 
     public func titleRule(for bundleID: String, title: String?) -> TitleRule? {
-        guard let title else { return nil }
+        guard let title, bundleID != Self.finder else { return nil }
         return titleRules.first { $0.bundleID == bundleID && title.range(of: $0.contains, options: .caseInsensitive) != nil }
     }
 
     public func home(for bundleID: String, title: String?) -> TabID? {
-        titleRule(for: bundleID, title: title)?.tab ?? appRules[bundleID]
+        bundleID == Self.finder ? nil : titleRule(for: bundleID, title: title)?.tab ?? appRules[bundleID]
+    }
+
+    func isClaimed(_ tab: TabID) -> Bool {
+        appRules.values.contains(tab) || titleRules.contains { $0.tab == tab }
+            || (slots ?? [:]).values.contains { $0.contains { $0.tab == tab } }
     }
 
     private func isUntouched(_ tab: Tab) -> Bool {
-        tab.name == Tab().name && tab.color == nil && tab.icon == nil && !windows.values.contains(tab.id)
-            && !appRules.values.contains(tab.id) && !titleRules.contains { $0.tab == tab.id }
+        !tab.hasOwnName && tab.color == nil && tab.icon == nil && !windows.values.contains(tab.id)
+            && !isClaimed(tab.id)
     }
 
     public mutating func showDisplays(_ present: [DisplayID]) {
         guard let main = present.first else { return }
+        if salt == nil { salt = UUID().uuidString }
+        let currentTabs = Dictionary(uniqueKeysWithValues: strips.map { ($0.display, currentTab(on: $0.display)) })
         let leaving = strips.filter { !present.contains($0.display) }
         var staying = strips.filter { present.contains($0.display) }
 
@@ -314,16 +523,44 @@ public struct Workspaces: Codable, Equatable {
             for (index, tab) in strip.tabs.enumerated() where !returned.contains(tab.id) {
                 var tab = tab
                 if tab.away == nil {
-                    tab.away = Away(display: strip.display, index: index, wasActive: strip.activeID == tab.id)
+                    tab.away = Away(display: strip.display, index: index, wasActive: currentTabs[strip.display] == tab.id)
                 }
                 staying[host].tabs.append(tab)
             }
         }
         for s in staying.indices {
             if staying[s].tabs.isEmpty { staying[s].tabs = [freshTab()] }
-            if staying[s].index(of: staying[s].activeID) == nil { staying[s].activeID = staying[s].tabs[0].id }
+            if !holds(staying[s], staying[s].activeID) { staying[s].activeID = staying[s].tabs[0].id }
         }
         strips = present.compactMap { display in staying.first { $0.display == display } }
         if !present.contains(focusedDisplay) { focusedDisplay = main }
+        gatherOthers(present, leaving: leaving, main: main)
+        desktops.formIntersection(present)
+        dropVisitors()
+    }
+
+    private mutating func gatherOthers(_ present: [DisplayID], leaving: [Strip], main: DisplayID) {
+        var tabs = others ?? [:]
+        for display in present where tabs[display] == nil { tabs[display] = Tab(name: "Other", icon: "tray.full.fill") }
+        others = tabs
+        var toShow = othersToShow ?? []
+        for strip in leaving where strip.activeID == tabs[strip.display]?.id { toShow.insert(strip.display) }
+
+        for (display, tab) in tabs {
+            for window in windows(in: tab.id).sorted(by: { joinOrder($0) < joinOrder($1) }) {
+                let home = displaced?[window] ?? display
+                if present.contains(home) {
+                    assign(window, to: tabs[home]!.id)
+                    displaced?[window] = nil
+                } else {
+                    if !present.contains(display) { assign(window, to: tabs[main]!.id) }
+                    displaced = (displaced ?? [:]).merging([window: home]) { $1 }
+                }
+            }
+        }
+        for display in present where toShow.remove(display) != nil {
+            if let tab = tabs[display], windows.values.contains(tab.id) { show(tab.id) }
+        }
+        othersToShow = toShow
     }
 }

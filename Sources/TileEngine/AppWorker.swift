@@ -96,6 +96,26 @@ public final class AppWorker {
 
     public func raise(_ window: ManagedWindow) { AXUIElementPerformAction(window.element, kAXRaiseAction as CFString) }
 
+    public func bringToFront() { AX.setBool(element, kAXFrontmostAttribute, true) }
+
+    public func isDesktop(at point: CGPoint) -> Bool {
+        var found: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success,
+              let found else { return false }
+        var owner: pid_t = 0
+        return AXUIElementGetPid(found, &owner) == .success && owner == pid && AX.value(found, kAXWindowAttribute) == nil
+    }
+
+    public func openNewWindow() -> Bool {
+        guard let bar = AX.child(element, kAXMenuBarAttribute) else { return false }
+        for title in AX.children(bar).dropFirst().prefix(4) {
+            if let item = NewWindowMenu.find(in: AX.children(title).flatMap(AX.menuItems)) {
+                return AXUIElementPerformAction(item.element, kAXPressAction as CFString) == .success
+            }
+        }
+        return false
+    }
+
     func suspendEnhancedUI() {
         hadEnhancedUI = AX.bool(element, "AXEnhancedUserInterface")
         if hadEnhancedUI { AX.setBool(element, "AXEnhancedUserInterface", false) }
