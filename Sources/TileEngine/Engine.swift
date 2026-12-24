@@ -124,25 +124,28 @@ public final class Engine {
         return pending
     }
 
-    /// Moves whose window is not at its target, within 2 points. No answer counts as misplaced.
     public func misplaced(_ moves: [Move]) -> [Move] {
-        let landed = Collector<CGWindowID>()
+        let origins = currentOrigins(moves)
+        return moves.filter { move in
+            guard let at = origins[move.window.id] else { return true }
+            return abs(at.x - move.target.x) > 2 || abs(at.y - move.target.y) > 2
+        }
+    }
+
+    public func currentOrigins(_ moves: [Move]) -> [CGWindowID: CGPoint] {
+        let answers = Collector<(CGWindowID, CGPoint)>()
         let group = DispatchGroup()
         for (_, appMoves) in Dictionary(grouping: moves, by: { $0.worker.pid }) {
             group.enter()
             appMoves[0].worker.submit {
                 for move in appMoves {
-                    if let at = move.worker.currentOrigin(move.window),
-                       abs(at.x - move.target.x) <= 2, abs(at.y - move.target.y) <= 2 {
-                        landed.add(move.window.id)
-                    }
+                    if let at = move.worker.currentOrigin(move.window) { answers.add((move.window.id, at)) }
                 }
                 group.leave()
             }
         }
         _ = group.wait(timeout: .now() + 5)
-        let ok = Set(landed.values)
-        return moves.filter { !ok.contains($0.window.id) }
+        return Dictionary(answers.values, uniquingKeysWith: { _, latest in latest })
     }
 
     private func runOnAll(_ job: @escaping (AppWorker) -> Void) {

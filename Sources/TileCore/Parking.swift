@@ -25,5 +25,11 @@ public enum Parking {
         displays.reduce(0) { $0 + area($1.intersection(rect)) }
     }
 
+    public static func visibleSize(_ rect: CGRect, _ displays: [CGRect]) -> CGSize {
+        let shown = displays.map { $0.intersection(rect) }.max { area($0) < area($1) }
+        guard let shown, area(shown) > 0 else { return .zero }
+        return shown.size
+    }
+
     private static func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
 }

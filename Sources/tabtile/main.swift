@@ -78,6 +78,13 @@ func restore() {
     do { try Journal.remove(at: Journal.defaultURL) } catch { fail("Could not clear saved positions: \(error)") }
 }
 
+func parkingNote(_ move: Move, landed: CGPoint?, displays: [CGRect]) -> String {
+    guard let landed else { return "parked position unknown" }
+    let shown = Parking.visibleSize(CGRect(origin: landed, size: move.window.frame.size), displays)
+    return "asked \(Int(move.target.x)),\(Int(move.target.y)) got \(Int(landed.x)),\(Int(landed.y)), "
+        + "\(Int(shown.width))x\(Int(shown.height)) still showing"
+}
+
 func bench(rounds: Int) {
     requireTrust()
     if Engine.isAeroSpaceRunning { fail("AeroSpace is running and would fight over the windows. Quit it first.") }
@@ -121,8 +128,18 @@ func bench(rounds: Int) {
 
     print("Switching \(everything.count) windows in \(engine.workers.count) apps, \(rounds) rounds. Ctrl-C stops and restores.")
     engine.prepare()
-    _ = engine.perform(parked[1], limit: 1)
-    let resistant = Set(engine.misplaced(parked[1]).map(\.worker.pid))
+    var parkingNotes: [pid_t: String] = [:]
+    func parkAndCheck(_ moves: [Move]) {
+        _ = engine.perform(moves, limit: 1)
+        Thread.sleep(forTimeInterval: 0.05)
+        let origins = engine.currentOrigins(moves)
+        for move in engine.misplaced(moves) {
+            parkingNotes[move.worker.pid] = parkingNote(move, landed: origins[move.window.id], displays: displays)
+        }
+    }
+    parkAndCheck(parked[0])
+    _ = engine.perform(home[0], limit: 1)
+    parkAndCheck(parked[1])
 
     var visible: [Double] = []
     var total: [Double] = []
@@ -156,7 +173,7 @@ func bench(rounds: Int) {
     for (worker, stats) in rows.sorted(by: { $0.1.p95 > $1.1.p95 }) {
         var note = ""
         if let n = trouble[worker.pid] { note += "  slow or refused \(n)x" }
-        if resistant.contains(worker.pid) { note += "  did not park where asked" }
+        if let parkingNote = parkingNotes[worker.pid] { note += "  " + parkingNote }
         print("\(pad(worker.name, 28)) \(ms(stats.median)) \(ms(stats.p95)) \(ms(stats.max))\(note)")
     }
     // Apps that never answered inside the limit have no timing row.

@@ -24,6 +24,16 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(origin.y, 1079)
     }
 
+    func testVisibleSizeOfClampedWindow() {
+        let clamped = CGRect(x: 1472, y: 950, width: 800, height: 600)
+        XCTAssertEqual(Parking.visibleSize(clamped, [main]), CGSize(width: 40, height: 32))
+    }
+
+    func testVisibleSizeIsZeroOffScreen() {
+        let offScreen = CGRect(x: 5000, y: 5000, width: 800, height: 600)
+        XCTAssertEqual(Parking.visibleSize(offScreen, [main]), .zero)
+    }
+
     func testNoDisplaysLeavesWindowAlone() {
         XCTAssertEqual(Parking.origin(for: window, displays: []), window.origin)
     }
