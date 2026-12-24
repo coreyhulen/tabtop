@@ -46,7 +46,7 @@ They act on the display that holds the focused window.
   so a late answer to an old move is ignored.
 - A newer switch cancels moves that have not been sent. Those windows stay "unknown" and are sent again.
 - Corrections and refocusing are limited per period, so Tabtop never fights an app forever.
-- Parked windows leave a line 1 point wide and up to 41 points tall, because macOS keeps a title bar's
+- Parked windows leave a line 1 point wide and up to about 52 points tall, because macOS keeps a title bar's
   height on screen.
 
 ## Files

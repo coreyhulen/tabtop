@@ -1,7 +1,7 @@
 import CoreGraphics
 
 public enum Parking {
-    public static let tallestSliver: CGFloat = 41
+    public static let tallestSliver: CGFloat = 60
 
     public static func origin(for window: CGRect, displays: [CGRect]) -> CGPoint {
         guard let home = homeDisplay(for: window, displays: displays) else { return window.origin }
@@ -16,7 +16,7 @@ public enum Parking {
 
     public static func isParked(_ frame: CGRect, displays: [CGRect]) -> Bool {
         displays.contains { display in
-            frame.minY >= display.maxY - tallestSliver - 20 && frame.minY <= display.maxY + 2
+            frame.minY >= display.maxY - tallestSliver * 2 && frame.minY <= display.maxY + 2
                 && corners(of: display, width: frame.width).contains { abs($0.x - frame.minX) <= 2 }
         }
     }

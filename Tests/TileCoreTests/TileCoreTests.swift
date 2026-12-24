@@ -57,13 +57,21 @@ final class ParkingTests: XCTestCase {
             let displays = [external, CGRect(origin: origin, size: laptop)]
             for home in displays {
                 let window = CGRect(x: home.minX + 50, y: home.minY + 60, width: 1200, height: 800)
-                XCTAssertLessThanOrEqual(sliver(window, displays), 41, name)
+                XCTAssertLessThanOrEqual(sliver(window, displays), Parking.tallestSliver, name)
             }
         }
     }
 
     func testSingleDisplayExpectsOneSliver() {
-        XCTAssertEqual(sliver(window, [main]), 41)
+        XCTAssertEqual(sliver(window, [main]), Parking.tallestSliver)
+    }
+
+    func testRecognizesEveryMeasuredTitleBarHeight() {
+        let external = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        for height: CGFloat in [1, 28, 38, 41, 52, 90] {
+            let landed = CGRect(x: 2559, y: 1440 - height, width: 920, height: 492)
+            XCTAssertTrue(Parking.isParked(landed, displays: [external]), "\(height)")
+        }
     }
 
     func testRecognizesParkedWindows() {
