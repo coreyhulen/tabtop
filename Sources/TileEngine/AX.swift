@@ -24,6 +24,11 @@ enum AX {
         (value(element, name) as? Bool) ?? false
     }
 
+    static func isSettable(_ element: AXUIElement, _ name: String) -> Bool {
+        var settable: DarwinBoolean = true
+        return AXUIElementIsAttributeSettable(element, name as CFString, &settable) != .success || settable.boolValue
+    }
+
     static func windows(_ app: AXUIElement) -> [AXUIElement]? {
         var out: CFTypeRef?
         switch AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &out) {

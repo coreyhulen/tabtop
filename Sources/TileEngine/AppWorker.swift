@@ -14,6 +14,7 @@ public struct WindowSnapshot {
     public let isStandard: Bool
     public let isMinimized: Bool
     public let isFullScreen: Bool
+    public let isResizable: Bool?
     public let title: String?
 }
 
@@ -67,7 +68,7 @@ public final class AppWorker {
             .map(\.window)
     }
 
-    public func snapshot(readingTitles: Bool) -> [WindowSnapshot]? {
+    public func snapshot(readingTitles: Bool, known: Set<CGWindowID> = []) -> [WindowSnapshot]? {
         var names = [kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen", kAXPositionAttribute, kAXSizeAttribute]
         if readingTitles { names.append(kAXTitleAttribute) }
         return AX.windows(element)?.compactMap { window in
@@ -77,6 +78,7 @@ public final class AppWorker {
                                   isStandard: values[0] as? String == kAXStandardWindowSubrole,
                                   isMinimized: values[1] as? Bool ?? false,
                                   isFullScreen: values[2] as? Bool ?? false,
+                                  isResizable: known.contains(id) ? nil : AX.isSettable(window, kAXSizeAttribute),
                                   title: readingTitles ? values[5] as? String : nil)
         }
     }
@@ -91,6 +93,8 @@ public final class AppWorker {
         AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
         AX.setBool(element, kAXFrontmostAttribute, true)
     }
+
+    public func raise(_ window: ManagedWindow) { AXUIElementPerformAction(window.element, kAXRaiseAction as CFString) }
 
     func suspendEnhancedUI() {
         hadEnhancedUI = AX.bool(element, "AXEnhancedUserInterface")
@@ -110,7 +114,7 @@ public final class AppWorker {
         return moved == .success && resized == .cannotComplete ? resized : moved
     }
 
-    func currentFrame(_ window: ManagedWindow) -> CGRect? { AX.frame(window.element) }
+    public func currentFrame(_ window: ManagedWindow) -> CGRect? { AX.frame(window.element) }
 
     func currentOrigin(_ window: ManagedWindow) -> CGPoint? { AX.position(window.element) }
 }

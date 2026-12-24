@@ -3,7 +3,7 @@ import ApplicationServices
 public enum AppEvent {
     case windowCreated
     case focusChanged
-    case framesChanged
+    case framesChanged(AXUIElement)
     case stateChanged
     case titleChanged
     case destroyed(AXUIElement)
@@ -37,7 +37,7 @@ public final class AppObserver {
         switch name {
         case kAXWindowCreatedNotification: onEvent(.windowCreated)
         case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification: onEvent(.focusChanged)
-        case kAXWindowMovedNotification, kAXWindowResizedNotification: onEvent(.framesChanged)
+        case kAXWindowMovedNotification, kAXWindowResizedNotification: onEvent(.framesChanged(element))
         case kAXUIElementDestroyedNotification: onEvent(.destroyed(element))
         case kAXTitleChangedNotification: onEvent(.titleChanged)
         default: onEvent(.stateChanged)

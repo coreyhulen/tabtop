@@ -58,6 +58,7 @@ public struct ClosedTab: Codable, Equatable {
     public var windows: [WindowID]
     public let appRules: [String]
     public let titleRules: [TitleRule]
+    var layout: TabLayout?
 }
 
 public struct Workspaces: Codable, Equatable {
@@ -69,10 +70,25 @@ public struct Workspaces: Codable, Equatable {
     public private(set) var titleRules: [TitleRule] = []
     public private(set) var stayPut: Set<String> = []
     public private(set) var closed: [ClosedTab] = []
+    private var layouts: [TabID: TabLayout]?
 
     static let closedLimit = 25
 
     public init(displays: [DisplayID]) { showDisplays(displays) }
+
+    public func layout(of tab: TabID) -> TabLayout { layouts?[tab] ?? TabLayout(kind: .free) }
+
+    mutating func setLayout(_ layout: TabLayout, of tab: TabID) {
+        var all = layouts ?? [:]
+        all[tab] = layout
+        layouts = all
+    }
+
+    private mutating func freshTab() -> Tab {
+        let tab = Tab()
+        setLayout(TabLayout(kind: .even), of: tab.id)
+        return tab
+    }
 
     public var focusedStrip: Strip? { strip(on: focusedDisplay) ?? strips.first }
     public func strip(on display: DisplayID) -> Strip? { strips.first { $0.display == display } }
@@ -96,6 +112,7 @@ public struct Workspaces: Codable, Equatable {
         let new = Tab(name: look?.name ?? "New Tab", color: look?.color, icon: look?.icon)
         let index = neighbor.flatMap { strips[s].index(of: $0) }.map { $0 + 1 } ?? strips[s].tabs.count
         strips[s].tabs.insert(new, at: index)
+        setLayout(TabLayout(kind: .even), of: new.id)
         select(new.id)
         return new.id
     }
@@ -157,7 +174,7 @@ public struct Workspaces: Codable, Equatable {
     private mutating func detach(_ id: TabID, from s: Int) -> Tab {
         let index = strips[s].index(of: id)!
         let removed = strips[s].tabs.remove(at: index)
-        if strips[s].tabs.isEmpty { strips[s].tabs = [Tab()] }
+        if strips[s].tabs.isEmpty { strips[s].tabs = [freshTab()] }
         if strips[s].index(of: strips[s].activeID) == nil {
             strips[s].activeID = strips[s].tabs[min(index, strips[s].tabs.count - 1)].id
         }
@@ -175,7 +192,8 @@ public struct Workspaces: Codable, Equatable {
         let moving = windows(in: id)
         closed.append(ClosedTab(tab: strips[s].tabs[index], display: strips[s].display, index: index, windows: moving,
                                 appRules: appRules.filter { $0.value == id }.keys.sorted(),
-                                titleRules: titleRules.filter { $0.tab == id }))
+                                titleRules: titleRules.filter { $0.tab == id }, layout: layout(of: id)))
+        layouts?[id] = nil
         if closed.count > Self.closedLimit { closed.removeFirst() }
         appRules = appRules.filter { $0.value != id }
         titleRules.removeAll { $0.tab == id }
@@ -202,6 +220,7 @@ public struct Workspaces: Codable, Equatable {
         let s = strips.firstIndex { $0.display == last.display }
             ?? strips.firstIndex { $0.display == focusedDisplay } ?? 0
         strips[s].tabs.insert(last.tab, at: min(last.index, strips[s].tabs.count))
+        if let layout = last.layout { setLayout(layout, of: last.tab.id) }
         for window in last.windows where windows[window] != nil { windows[window] = last.tab.id }
         for bundleID in last.appRules where appRules[bundleID] == nil { appRules[bundleID] = last.tab.id }
         for rule in last.titleRules
@@ -251,11 +270,13 @@ public struct Workspaces: Codable, Equatable {
 
     public mutating func removeTitleRule(_ rule: TitleRule) { titleRules.removeAll { $0 == rule } }
 
+    public func titleRule(for bundleID: String, title: String?) -> TitleRule? {
+        guard let title else { return nil }
+        return titleRules.first { $0.bundleID == bundleID && title.range(of: $0.contains, options: .caseInsensitive) != nil }
+    }
+
     public func home(for bundleID: String, title: String?) -> TabID? {
-        if let title, let rule = titleRules.first(where: {
-            $0.bundleID == bundleID && title.range(of: $0.contains, options: .caseInsensitive) != nil
-        }) { return rule.tab }
-        return appRules[bundleID]
+        titleRule(for: bundleID, title: title)?.tab ?? appRules[bundleID]
     }
 
     private func isUntouched(_ tab: Tab) -> Bool {
@@ -280,7 +301,7 @@ public struct Workspaces: Codable, Equatable {
             returning.sort { $0.away!.index < $1.away!.index }
             let active = returning.first { $0.away!.wasActive }?.id
             for index in returning.indices { returning[index].away = nil }
-            if returning.isEmpty { returning = [Tab()] }
+            if returning.isEmpty { returning = [strips.isEmpty ? Tab() : freshTab()] }
             var strip = Strip(display: display, tabs: returning)
             if let active { strip.activeID = active }
             staying.append(strip)
@@ -299,7 +320,7 @@ public struct Workspaces: Codable, Equatable {
             }
         }
         for s in staying.indices {
-            if staying[s].tabs.isEmpty { staying[s].tabs = [Tab()] }
+            if staying[s].tabs.isEmpty { staying[s].tabs = [freshTab()] }
             if staying[s].index(of: staying[s].activeID) == nil { staying[s].activeID = staying[s].tabs[0].id }
         }
         strips = present.compactMap { display in staying.first { $0.display == display } }

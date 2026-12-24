@@ -7,6 +7,9 @@ final class FakeMac {
     var minimized: Set<WindowID> = []
     var displays: [CGRect]
     var focused: WindowID?
+    var smallest: [WindowID: CGSize] = [:]
+    var fixedSize: Set<WindowID> = []
+    var moves = 0
 
     init(_ displays: [DisplayArea]) { self.displays = displays.map(\.bounds) }
 
@@ -18,14 +21,18 @@ final class FakeMac {
     func infos() -> [WindowInfo] {
         frames.keys.sorted().map {
             WindowInfo(id: $0, pid: owners[$0]!.pid, bundleID: owners[$0]!.bundle, frame: frames[$0]!,
-                       isMinimized: minimized.contains($0))
+                       isMinimized: minimized.contains($0), isResizable: !fixedSize.contains($0))
         }
     }
 
     func apply(_ order: MoveOrder) -> CGRect {
         var frame = frames[order.window]!
         frame.origin = order.origin
-        if let size = order.size { frame.size = size }
+        moves += 1
+        if let size = order.size {
+            let least = smallest[order.window] ?? .zero
+            frame.size = CGSize(width: max(size.width, least.width), height: max(size.height, least.height))
+        }
         let bottom = displays.filter { $0.minX < frame.maxX && $0.maxX > frame.minX }.map(\.maxY).max() ?? 0
         frame.origin.y = min(frame.origin.y, bottom - 28)
         frames[order.window] = frame
@@ -34,16 +41,26 @@ final class FakeMac {
 
     func run(_ desk: inout Desk, focusing: Bool = true, now: TimeInterval, dropping: Double = 0) {
         let plan = desk.plan(focusing: focusing, now: now)
+        var learned = false
         for (orders, shown) in [(plan.shows, true), (plan.parks, false)] {
             for order in orders where Double.random(in: 0..<1) >= dropping {
-                desk.confirm(order, landed: apply(order), asShown: shown)
+                if desk.confirm(order, landed: apply(order), asShown: shown) { learned = true }
             }
         }
         if let focus = plan.focus { focused = focus }
+        if learned { run(&desk, focusing: false, now: now, dropping: dropping) }
     }
 }
 
-final class DeskTests: XCTestCase {
+extension Desk {
+    mutating func addFreeTab(on display: DisplayID? = nil) -> TabID {
+        let tab = workspaces.addTab(on: display)!
+        setLayout(.free, of: tab)
+        return tab
+    }
+}
+
+class DeskTestCase: XCTestCase {
     let external = DisplayArea(id: "ext", bounds: CGRect(x: 0, y: 0, width: 2560, height: 1440),
                                usable: CGRect(x: 0, y: 25, width: 2560, height: 1415)).reservingStrip()
     let laptopRight = DisplayArea(id: "lap", bounds: CGRect(x: 2560, y: 458, width: 1512, height: 982),
@@ -54,20 +71,21 @@ final class DeskTests: XCTestCase {
     let big = CGRect(x: 0, y: 25, width: 2560, height: 1415)
     let small = CGRect(x: 300, y: 200, width: 800, height: 600)
 
-    private func start(_ mac: FakeMac, _ displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil) -> Desk {
+    func start(_ mac: FakeMac, _ displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil) -> Desk {
         var desk = Desk(displays: displays, saved: saved, journal: journal)
         _ = desk.observe(mac.infos(), arrival: .existing, versions: [:], now: 0)
         mac.run(&desk, focusing: false, now: 0)
         return desk
     }
 
-    private func observe(_ desk: inout Desk, _ mac: FakeMac, _ arrival: Desk.Arrival = .existing, now: TimeInterval) -> Outcome {
+    func observe(_ desk: inout Desk, _ mac: FakeMac, _ arrival: Desk.Arrival = .existing, byUser: Bool = false,
+                         now: TimeInterval) -> Outcome {
         var versions: [WindowID: Int] = [:]
         for pid in Set(mac.owners.values.map(\.pid)) { versions.merge(desk.confirmedVersions(pid: pid)) { $1 } }
-        return desk.observe(mac.infos(), arrival: arrival, versions: versions, now: now)
+        return desk.observe(mac.infos(), arrival: arrival, versions: versions, byUser: byUser, now: now)
     }
 
-    private func check(_ desk: Desk, _ mac: FakeMac, _ note: String = "", line: UInt = #line) {
+    func check(_ desk: Desk, _ mac: FakeMac, _ note: String = "", line: UInt = #line) {
         for (id, frame) in mac.frames {
             if desk.workspaces.isVisible(id) {
                 XCTAssertTrue(Fit.close(frame, desk.records[id]!.home), "\(id) not home \(note)", line: line)
@@ -81,13 +99,16 @@ final class DeskTests: XCTestCase {
         }
     }
 
+}
+
+final class DeskTests: DeskTestCase {
     func testFirstLaunchPutsEverythingInOneTabBelowTheStrip() {
         let mac = FakeMac([external])
         mac.add(1, "a", big)
         mac.add(2, "b", small)
         let desk = start(mac, [external])
         XCTAssertEqual(desk.workspaces.windows(in: desk.workspaces.strips[0].activeID), [1, 2])
-        XCTAssertEqual(mac.frames[1], CGRect(x: 0, y: 61, width: 2560, height: 1379))
+        XCTAssertEqual(mac.frames[1], external.usable)
         XCTAssertEqual(mac.frames[2], small)
         check(desk, mac)
     }
@@ -97,7 +118,7 @@ final class DeskTests: XCTestCase {
         mac.add(1, "a", big)
         mac.add(2, "b", small)
         var desk = start(mac, [external])
-        desk.workspaces.addTab()
+        _ = desk.addFreeTab()
         mac.run(&desk, now: 1)
         check(desk, mac)
         XCTAssertTrue(desk.journalChanged)
@@ -111,7 +132,7 @@ final class DeskTests: XCTestCase {
         let mac = FakeMac([external])
         for id: WindowID in 1...6 { mac.add(id, "app\(id)", small.offsetBy(dx: CGFloat(id) * 10, dy: 0)) }
         var desk = start(mac, [external])
-        let tabs = [desk.workspaces.strips[0].activeID, desk.workspaces.addTab()!, desk.workspaces.addTab()!]
+        let tabs = [desk.workspaces.strips[0].activeID, desk.addFreeTab(), desk.addFreeTab()]
         for id: WindowID in 1...6 { desk.moveByHand(id, to: tabs[Int(id) % 3]) }
         for step in 0..<300 {
             desk.workspaces.select(tabs.randomElement()!)
@@ -128,7 +149,7 @@ final class DeskTests: XCTestCase {
         mac.add(1, "a", small)
         var desk = start(mac, [external])
         let first = desk.workspaces.strips[0].activeID
-        let second = desk.workspaces.addTab()!
+        let second = desk.addFreeTab()
         let park = desk.plan(focusing: false, now: 1).parks[0]
         desk.workspaces.select(first)
         let show = desk.plan(focusing: false, now: 1).shows[0]
@@ -234,7 +255,7 @@ final class DeskTests: XCTestCase {
         mac.add(3, "a", small.offsetBy(dx: 40, dy: 40))
         var desk = start(mac, [external])
         let first = desk.workspaces.strips[0].activeID
-        let second = desk.workspaces.addTab()!
+        let second = desk.addFreeTab()
         desk.moveByHand(2, to: second)
         desk.workspaces.select(first)
         mac.run(&desk, now: 1)
@@ -280,7 +301,7 @@ final class DeskTests: XCTestCase {
         let mac = FakeMac([external])
         var desk = Desk(displays: [external])
         let first = desk.workspaces.strips[0].activeID
-        let mail = desk.workspaces.addTab()!
+        let mail = desk.addFreeTab()
         desk.workspaces.select(first)
         desk.workspaces.setAppRule("mail", tab: mail)
         mac.add(1, "mail", small)
@@ -398,7 +419,7 @@ final class DeskTests: XCTestCase {
         mac.add(1, "a", small)
         var desk = start(mac, [external, laptopRight])
         mac.frames[1] = CGRect(x: 2700, y: 700, width: 800, height: 600)
-        _ = observe(&desk, mac, now: 1)
+        _ = observe(&desk, mac, byUser: true, now: 1)
         XCTAssertEqual(desk.workspaces.windows[1], desk.workspaces.strip(on: "lap")?.activeID)
         XCTAssertEqual(desk.workspaces.focusedDisplay, "lap")
     }
@@ -408,7 +429,6 @@ final class DeskTests: XCTestCase {
         mac.add(1, "a", big)
         var desk = start(mac, [external, laptopRight])
         desk.workspaces.moveTab(desk.workspaces.windows[1]!, toDisplay: "lap")
-        desk.fitWindowsToTabs()
         mac.run(&desk, now: 1)
         XCTAssertEqual(mac.frames[1], laptopRight.usable)
         check(desk, mac)
@@ -438,8 +458,7 @@ final class DeskTests: XCTestCase {
             mac.add(id, "app\(id)", CGRect(x: CGFloat(id) * 400, y: 600, width: 900, height: 700))
         }
         var desk = start(mac, [external, laptopRight])
-        for id: WindowID in 1...4 { desk.moveByHand(id, to: desk.workspaces.addTab(on: id % 2 == 0 ? "ext" : "lap")!) }
-        desk.fitWindowsToTabs()
+        for id: WindowID in 1...4 { desk.moveByHand(id, to: desk.addFreeTab(on: id % 2 == 0 ? "ext" : "lap")) }
         mac.run(&desk, now: 0)
         let setups: [[DisplayArea]] = [[external, laptopRight], [external], [laptopAlone], []]
         for step in 0..<200 {

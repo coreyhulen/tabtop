@@ -185,6 +185,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .reopen: manager.act("reopen") { $0.workspaces.reopen() }
         case .moveRight: manager.act("reorder") { $0.workspaces.nudge(active, by: 1) }
         case .moveLeft: manager.act("reorder") { $0.workspaces.nudge(active, by: -1) }
+        case .maximize: manager.act("maximize", alwaysFocus: true) { $0.toggleMaximized() }
+        case .float: manager.act("float", alwaysFocus: true) { $0.toggleFloating() }
+        case .nextLayout: manager.act("layout") { $0.setLayout(workspaces.layout(of: active).kind.next, of: active) }
+        case .evenOut: manager.act("even out") { $0.evenOut(active) }
+        case .focus(let side): manager.act("focus", alwaysFocus: true) { $0.focusNeighbor(on: side) }
+        case .swap(let side): manager.act("swap") { $0.swapNeighbor(on: side) }
         case .send(let position): manager.sendFocusedWindow(toTabAt: position)
         }
     }
@@ -213,7 +219,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             workspaces: manager.desk.workspaces, tab: tab,
             displayNames: manager.desk.displays.map { ($0.id, screen(for: $0.id)?.localizedName ?? "Display") },
             currentApp: current, apps: menuApps(including: manager.desk.workspaces),
-            act: { name, change in manager.act(name) { change(&$0.workspaces) } },
+            act: { name, change in manager.act(name, change) },
             rename: { [weak strip] in strip?.beginRenaming(id) },
             addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
@@ -234,7 +240,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func askForTitleRule(_ app: MenuApp, tab: TabID) {
         let alert = NSAlert()
         alert.messageText = "Open \(app.name) windows in this tab when the title contains:"
-        alert.informativeText = "This beats the app's own tab. It applies to new windows."
+        alert.informativeText = "This beats the app's own tab. Matching windows move now, and new ones open here."
         let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 260, height: 24))
         alert.accessoryView = field
         alert.addButton(withTitle: "Add")
@@ -242,6 +248,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         alert.window.initialFirstResponder = field
         NSApp.activate(ignoringOtherApps: true)
         let answer = alert.runModal()
+        defer { if answer == .alertFirstButtonReturn { manager?.sortByTitle(bundleID: app.bundleID) } }
         manager?.act("rule", alwaysFocus: true) {
             if answer == .alertFirstButtonReturn {
                 $0.workspaces.addTitleRule(bundleID: app.bundleID, contains: field.stringValue, tab: tab)

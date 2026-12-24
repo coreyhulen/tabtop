@@ -1,8 +1,10 @@
 import Carbon.HIToolbox
 import Foundation
+import TileCore
 
 enum HotKeyAction: Equatable {
     case goTo(Int), last, next, previous, newTab, closeTab, reopen, moveRight, moveLeft, send(Int)
+    case maximize, float, nextLayout, evenOut, focus(Side), swap(Side)
 }
 
 struct HotKey {
@@ -22,6 +24,10 @@ struct HotKey {
              HotKey(action: .send(index + 1), keyCode: code, modifiers: option, label: "⌃⌥⌘\(index + 1)")]
         }
         keys += [
+            HotKey(action: .maximize, keyCode: kVK_Return, modifiers: base, label: "⌃⌘Return"),
+            HotKey(action: .float, keyCode: kVK_ANSI_P, modifiers: base, label: "⌃⌘P"),
+            HotKey(action: .nextLayout, keyCode: kVK_ANSI_L, modifiers: base, label: "⌃⌘L"),
+            HotKey(action: .evenOut, keyCode: kVK_ANSI_E, modifiers: base, label: "⌃⌘E"),
             HotKey(action: .last, keyCode: kVK_ANSI_9, modifiers: base, label: "⌃⌘9"),
             HotKey(action: .next, keyCode: kVK_RightArrow, modifiers: option, label: "⌃⌥⌘→"),
             HotKey(action: .previous, keyCode: kVK_LeftArrow, modifiers: option, label: "⌃⌥⌘←"),
@@ -31,6 +37,12 @@ struct HotKey {
             HotKey(action: .moveRight, keyCode: kVK_PageDown, modifiers: shift, label: "⌃⇧⌘PageDown"),
             HotKey(action: .moveLeft, keyCode: kVK_PageUp, modifiers: shift, label: "⌃⇧⌘PageUp"),
         ]
+        let arrows: [(Side, Int, String)] = [(.left, kVK_LeftArrow, "←"), (.right, kVK_RightArrow, "→"),
+                                             (.up, kVK_UpArrow, "↑"), (.down, kVK_DownArrow, "↓")]
+        keys += arrows.flatMap { side, code, symbol in
+            [HotKey(action: .focus(side), keyCode: code, modifiers: base, label: "⌃⌘\(symbol)"),
+             HotKey(action: .swap(side), keyCode: code, modifiers: shift, label: "⌃⇧⌘\(symbol)")]
+        }
         return keys
     }()
 }

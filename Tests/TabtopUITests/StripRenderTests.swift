@@ -47,7 +47,7 @@ final class StripRenderTests: XCTestCase {
                     let layout = StripLayout(width: CGFloat(width), count: count)
                     let active = layout.tab(view.model.activeIndex)
                     let inside = try XCTUnwrap(bitmap.colorAt(x: Int(active.minX + 6) * 2, y: Int(active.midY) * 2))
-                    let outside = try XCTUnwrap(bitmap.colorAt(x: (width - 5) * 2, y: 36))
+                    let outside = try XCTUnwrap(bitmap.colorAt(x: (width - 5) * 2, y: Int(StripLayout.height)))
                     XCTAssertGreaterThan(abs(inside.brightnessComponent - outside.brightnessComponent), 0.05)
                 }
             }
@@ -71,7 +71,7 @@ final class ShortcutTests: XCTestCase {
     func testEveryShortcutIsUniqueAndRegisters() {
         let combinations = HotKey.all.map { "\($0.keyCode)-\($0.modifiers)" }
         XCTAssertEqual(Set(combinations).count, HotKey.all.count)
-        XCTAssertEqual(HotKey.all.count, 24)
+        XCTAssertEqual(HotKey.all.count, 36)
         XCTAssertEqual(HotKeys { _ in }.failed, [])
     }
 }
