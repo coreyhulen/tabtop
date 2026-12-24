@@ -28,6 +28,19 @@ struct GeneralSettings: View {
                 if let problem = model.loginProblem { Text(problem).foregroundStyle(.red) }
             }
             Section {
+                Picker("Layout", selection: model.setting(\.defaultLayout, SettingChange.defaultLayout)) {
+                    ForEach(LayoutKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Gaps", selection: model.setting(\.defaultGap, SettingChange.defaultGap)) {
+                    ForEach(TabLayout.gaps, id: \.self) { Text(LayoutKind.gapName($0)).tag($0) }
+                }
+                LabeledContent("Use these for the tabs you already have") {
+                    Button("Apply to All Tabs") { model.act(.applyDefaults) }
+                }
+            } header: { Text("Defaults for New Tabs") } footer: {
+                SectionNote("Every new tab starts with these. To change one tab, use Edit Layout in the Layout section. Other is never arranged.")
+            }
+            Section {
                 Toggle("Switch to an app's tab when it opens", isOn: model.setting(\.switchesToOpenedApps, SettingChange.switchesToOpenedApps))
             } footer: {
                 SectionNote("For apps you assigned to a tab. When off, they open in their tab and you stay where you are.")
@@ -138,121 +151,11 @@ struct ImportView: View {
     }
 }
 
-struct LayoutSettings: View {
-    @ObservedObject var model: SettingsModel
-
-    var body: some View {
-        Form {
-            Section("New tabs") {
-                Picker("Layout", selection: model.setting(\.defaultLayout, SettingChange.defaultLayout)) {
-                    ForEach(LayoutKind.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Picker("Gaps", selection: model.setting(\.defaultGap, SettingChange.defaultGap)) {
-                    ForEach(TabLayout.gaps, id: \.self) { Text(LayoutKind.gapName($0)).tag($0) }
-                }
-            }
-            Section {
-                LabeledContent("Use these for the tabs you already have") {
-                    Button("Apply to All Tabs") { model.act(.applyDefaults) }
-                }
-            } footer: {
-                SectionNote("Other is never arranged.")
-            }
-        }.formStyle(.grouped)
-    }
-}
-
-struct AppSettings: View {
-    @ObservedObject var model: SettingsModel
-    @State private var kind = NewRuleKind.all
-    @State private var app: String?
-    @State private var tab: TabID?
-    @State private var title = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if model.state.rules.isEmpty {
-                ContentUnavailableView("No Apps Assigned", systemImage: "square.grid.2x2",
-                                       description: Text("Apps without a rule open in Other."))
-            } else {
-                Table(model.state.rules) {
-                    TableColumn("App") { row in
-                        HStack(spacing: 6) {
-                            if let icon = model.look(row.rule.bundleID).icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
-                            Text(model.look(row.rule.bundleID).name).lineLimit(1).truncationMode(.middle)
-                        }.help(model.look(row.rule.bundleID).name)
-                    }.width(min: 92, ideal: 116)
-                    TableColumn("Windows") { Text($0.rule.summary).lineLimit(1).truncationMode(.middle).help($0.rule.summary) }.width(min: 74, ideal: 100)
-                    TableColumn("Tab") { row in
-                        Picker("Tab", selection: Binding(get: { row.tab }, set: { model.setTab($0, for: row.rule) })) {
-                            if case .all = row.rule { Text("Any").tag(TabID?.none) }
-                            ForEach(model.state.tabs) { Text($0.name.shortened(to: 60)).tag(TabID?.some($0.id)) }
-                        }.labelsHidden().help(model.state.tabs.first { $0.id == row.tab }?.name ?? "Any tab")
-                    }.width(min: 104, ideal: 132)
-                    TableColumn("Arrange") { row in
-                        let layout = model.layout(of: row.tab)
-                        Picker("Arrange", selection: Binding(get: { RuleArrangement(row, in: layout) }, set: { model.arrange(row, $0) })) {
-                            Text("Tile").tag(RuleArrangement.tile)
-                            if case .all = row.rule {} else {
-                                ForEach(layout.areaChoices(keeping: row.area), id: \.area) { Text($0.title).tag(RuleArrangement.area($0.area)) }
-                            }
-                            Text("Float").tag(RuleArrangement.float)
-                        }.labelsHidden().help(RuleArrangement(row, in: layout).explanation(in: layout))
-                    }.width(min: 92, ideal: 116)
-                    TableColumn("Switch") { row in
-                        Toggle("Switch", isOn: Binding(get: { row.switches && model.state.settings.switchesToOpenedApps }, set: { value in
-                            model.act(.switchToApp(row.rule.bundleID, value))
-                        })).labelsHidden().disabled(!model.state.settings.switchesToOpenedApps)
-                            .help("Switch to this app's tab when it opens")
-                    }.width(46)
-                    TableColumn("") { row in
-                        Button { model.act(.removeRule(row.rule)) } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).help("Remove this rule")
-                    }.width(24)
-                }
-            }
-            GroupBox("Add a rule") {
-                HStack {
-                    Picker("App", selection: $app) {
-                        Text("Choose an app").tag(String?.none)
-                        ForEach(model.apps, id: \.bundleID) { Text($0.name.shortened(to: 60)).tag(String?.some($0.bundleID)) }
-                    }.help(model.apps.first { $0.bundleID == app }?.name ?? "Choose an app")
-                    Picker("Windows", selection: $kind) { ForEach(NewRuleKind.allCases) { Text($0.rawValue).tag($0) } }
-                    if kind == .title { TextField("Text", text: $title).frame(width: 90) }
-                    Picker("Tab", selection: $tab) {
-                        Text("Choose a tab").tag(TabID?.none)
-                        ForEach(model.state.tabs) { Text($0.name.shortened(to: 60)).tag(TabID?.some($0.id)) }
-                    }.help(model.state.tabs.first { $0.id == tab }?.name ?? "Choose a tab")
-                    Button("Add", action: add).disabled(!isComplete)
-                }.labelsHidden().padding(4)
-            }
-        }.padding(16)
-    }
-
-    private var isComplete: Bool { app != nil && tab != nil && (kind != .title || !title.trimmingCharacters(in: .whitespaces).isEmpty) }
-
-    private func add() {
-        guard let app, let tab else { return }
-        model.add(kind, app, title: title, tab: tab)
-        title = ""
-    }
-}
-
 extension String {
     func shortened(to limit: Int) -> String {
         guard count > limit else { return self }
         let half = (limit - 1) / 2
         return prefix(limit - 1 - half) + "…" + suffix(half)
-    }
-}
-
-extension AppRule {
-    var summary: String {
-        switch self {
-        case .all: return "All windows"
-        case .window(_, let number): return "Window \(number)"
-        case .title(_, let text): return "Title contains “\(text)”"
-        }
     }
 }
 

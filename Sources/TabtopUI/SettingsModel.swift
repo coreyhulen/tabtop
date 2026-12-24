@@ -26,11 +26,6 @@ struct AppLook: Equatable {
 }
 
 struct SettingsState: Equatable {
-    struct TabChoice: Equatable, Identifiable {
-        let id: TabID
-        let name: String
-        var layout = LayoutKind.even
-    }
     struct AIChange: Equatable, Identifiable {
         let id: Int
         let date: Date
@@ -39,34 +34,13 @@ struct SettingsState: Equatable {
     }
     var settings = Preferences()
     var rules: [RuleRow] = []
-    var tabs: [TabChoice] = []
+    var displays: [LayoutTree] = []
     var looks: [String: AppLook] = [:]
     var aiChanges: [AIChange] = []
     var connections: [AIApp: AIConnections.Status] = [:]
     var command = ""
     var canUndoImport = false
     var update = UpdateStatus.unknown
-}
-
-enum NewRuleKind: String, CaseIterable, Identifiable {
-    case all = "All windows"
-    case window = "One window"
-    case title = "Title contains"
-    var id: Self { self }
-}
-
-enum RuleArrangement: Hashable {
-    case tile, area(Int), float
-
-    init(_ row: RuleRow, in layout: LayoutKind) { self = row.floats ? .float : layout.shownArea(row.area).map(Self.area) ?? .tile }
-
-    func explanation(in layout: LayoutKind) -> String {
-        switch self {
-        case .tile: return "Tiled wherever there is room"
-        case .area(let area): return layout == .free ? "This tab's layout is free, so it has no areas" : "Tiled in this area of the tab: \(layout.areaTitle(area))"
-        case .float: return "Floats over the layout"
-        }
-    }
 }
 
 struct SetupPanels {
@@ -100,7 +74,6 @@ struct SetupPanels {
 
 final class SettingsModel: ObservableObject {
     @Published var state: SettingsState
-    @Published var apps: [InstalledApp]
     @Published var login: LoginStatus
     @Published var loginProblem: String?
     @Published var command: CommandLink.Status
@@ -134,12 +107,11 @@ final class SettingsModel: ObservableObject {
     private let taken: () -> Set<Shortcut>
     private var keyMonitor: Any?
 
-    init(state: SettingsState, apps: [InstalledApp] = [], loginStatus: @escaping () -> LoginStatus = LoginStatus.current,
+    init(state: SettingsState, loginStatus: @escaping () -> LoginStatus = LoginStatus.current,
          commandStatus: @escaping () -> CommandLink.Status, hasAccess: Bool = Engine.isTrusted,
          accepts: @escaping (Shortcut) -> Bool = HotKeys.accepts, taken: @escaping () -> Set<Shortcut> = HotKeys.usedByMacOS,
          perform: @escaping (Action) throws -> ActionResult) {
         self.state = state
-        self.apps = apps
         self.loginStatus = loginStatus
         self.commandStatus = commandStatus
         self.hasAccess = hasAccess
@@ -240,28 +212,20 @@ final class SettingsModel: ObservableObject {
         Binding(get: { self.state.settings[keyPath: path] }, set: { self.act(.change(change($0))) })
     }
 
-    func look(_ bundleID: String) -> AppLook { state.looks[bundleID] ?? AppLook(name: bundleID, icon: nil) }
+    var floatingEverywhere: [RuleRow] { state.rules.filter { $0.tab == nil } }
 
-    func setTab(_ tab: TabID?, for rule: AppRule) {
-        if let tab { act(.moveRule(rule, to: tab)) } else if case .all(let bundleID) = rule { act(.unassignApp(bundleID)) }
-    }
-
-    func arrange(_ row: RuleRow, _ choice: RuleArrangement) {
-        if row.floats != (choice == .float) { act(.floatRule(row.rule, choice == .float)) }
-        if case .all = row.rule { return }
-        guard choice != .float else { return }
-        if case .area(let area) = choice { act(.setRuleArea(row.rule, area)) } else if row.area != nil { act(.setRuleArea(row.rule, nil)) }
-    }
-
-    func add(_ kind: NewRuleKind, _ bundleID: String, title: String, tab: TabID) {
-        switch kind {
-        case .all: act(.assignApp(bundleID, to: tab))
-        case .window: act(.addWindowRule(bundleID, to: tab))
-        case .title: act(.addTitleRule(bundleID, contains: title, to: tab))
+    func opens(in tab: TabID) -> [String] {
+        state.rules.filter { $0.tab == tab }.map { row in
+            let name = look(row.rule.bundleID).name
+            switch row.rule {
+            case .all: return name
+            case .window(_, let number): return "\(name) (window \(number))"
+            case .title(_, let text): return "\(name) (title contains “\(text)”)"
+            }
         }
     }
 
-    func layout(of tab: TabID?) -> LayoutKind { state.tabs.first { $0.id == tab }?.layout ?? .free }
+    func look(_ bundleID: String) -> AppLook { state.looks[bundleID] ?? AppLook(name: bundleID, icon: nil) }
 
     func startRecording(_ action: ShortcutAction) {
         stopRecording()

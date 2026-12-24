@@ -182,13 +182,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func settingsState() -> SettingsState {
         guard let workspaces = manager?.desk.workspaces else { return SettingsState() }
-        let several = workspaces.strips.count > 1
-        let tabs = workspaces.strips.flatMap { strip in
-            strip.tabs.enumerated().map { index, tab in
-                let place = several ? " (\(screen(for: strip.display)?.localizedName ?? "Display"))" : ""
-                return SettingsState.TabChoice(id: tab.id, name: "\(index + 1). \(title(of: tab))\(place)", layout: workspaces.layout(of: tab.id).kind)
-            }
-        }
+        let displays = LayoutTree.all(in: workspaces, displayName: { screen(for: $0)?.localizedName ?? "Display" }, look: { tab in
+            let item = item(for: tab)
+            return (tab.hasOwnName ? tab.name : TabName.full(item.apps), item.image)
+        })
         let rules = workspaces.rules
         let looks = rules.reduce(into: [String: AppLook]()) { looks, row in
             let found = look(of: row.rule.bundleID)
@@ -196,7 +193,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         let changes = aiChanges.all.reversed().map { SettingsState.AIChange(id: $0.id, date: $0.date, client: $0.client, summary: $0.summary) }
         let connections = Dictionary(uniqueKeysWithValues: AIApp.allCases.map { ($0, aiConnections.status(of: $0, command: command)) })
-        return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks, aiChanges: changes, connections: connections,
+        return SettingsState(settings: workspaces.settings, rules: rules, displays: displays, looks: looks, aiChanges: changes, connections: connections,
                              command: command, canUndoImport: imports.canUndo, update: updater.status)
     }
 
@@ -222,10 +219,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             settingsWindow = SettingsWindow(model: model) { [weak self] in
                 self?.settingsWindow = nil
                 self?.giveFocusBack()
-            }
-            DispatchQueue.global(qos: .userInitiated).async { [weak model] in
-                let apps = InstalledApp.findAll().filter { $0.bundleID != Engine.appBundleID }
-                DispatchQueue.main.async { model?.apps = apps }
             }
         }
         picker?.orderOut(nil)
@@ -306,6 +299,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let model else { throw ActionError.refused("That tab has no layout to edit.") }
         replacePicker { layoutEditor?.close() }
         model.displayName = { [weak self] in self?.screen(for: $0)?.localizedName ?? "Display" }
+        model.tabTitle = { [weak self] in self?.title(of: $0) ?? $0.name }
         model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
         model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
         model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { self?.manager?.restyle(.rememberColor($0)) } }
@@ -330,6 +324,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             guard let self, let model, let workspaces = self.manager?.desk.workspaces else { return }
             model.askForTitles()
             model.apps = self.menuApps(including: workspaces)
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak model] in
+            let installed = InstalledApp.findAll().filter { $0.bundleID != Engine.appBundleID }.map { MenuApp(bundleID: $0.bundleID, name: $0.name) }
+            DispatchQueue.main.async { model?.installed = installed }
         }
     }
 
