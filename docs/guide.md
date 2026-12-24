@@ -127,6 +127,17 @@ you picked one.
 The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts, AI and About.
 Settings are saved in `tabs.json` with everything else.
 
+### Updates
+
+Settings > About shows whether there is a newer Tabtop. Check Now asks GitHub, and Install and Restart installs what it found.
+Tabtop also looks when it starts and once a day, unless you turn off "Check for updates every day". It never installs
+anything by itself. When there is an update, the menu bar icon offers it too.
+
+- An update is installed only if it is signed by the maker of Tabtop and has the version GitHub names.
+- Tabtop quits first, so every window goes back, and then the new version opens.
+- `tabtop update check`, `update status` and `update install` do the same.
+- AI apps can do this only if you let them change protected things. An imported setup never changes the daily check.
+
 ### Backup
 
 Settings > General has Export and Import. `tabtop config export` and `config import` do the same, and so do the MCP tools

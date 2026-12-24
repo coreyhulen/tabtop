@@ -280,6 +280,12 @@ struct AboutSettings: View {
                 LabeledContent("License", value: About.license)
             }
             Section {
+                LabeledContent(model.updateProblem ?? model.state.update.text) { updateButton }
+                Toggle("Check for updates every day", isOn: model.setting(\.checksForUpdates, SettingChange.checksForUpdates))
+            } footer: {
+                SectionNote("A check asks GitHub for the latest version number and sends nothing about you or your windows. Tabtop goes online for nothing else, and installs an update only when you choose to.")
+            }
+            Section {
                 LabeledContent("Accessibility") {
                     Label(model.hasAccess ? "Allowed" : "Not allowed",
                           systemImage: model.hasAccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -293,6 +299,14 @@ struct AboutSettings: View {
                 }
             }
         }.formStyle(.grouped)
+    }
+
+    @ViewBuilder private var updateButton: some View {
+        switch model.state.update {
+        case .available: Button("Install and Restart", action: model.installUpdate)
+        case .checking, .installing: ProgressView().controlSize(.small)
+        default: Button("Check Now", action: model.checkForUpdates)
+        }
     }
 }
 

@@ -30,5 +30,23 @@ enum Outside {
 
     static func quit() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) } }
 
+    private static let swap = """
+        while kill -0 "$1" 2>/dev/null; do sleep 0.1; done
+        if mv "$2" "$3/old.app"; then mv "$3/Tabtop.app" "$2" || mv "$3/old.app" "$2"; fi
+        "$4" "$2"
+        """
+
+    static func replace(_ app: URL, withAppIn folder: URL, after process: Int32, opener: String = "/usr/bin/open") throws {
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", swap, "tabtop-update", String(process), app.path, folder.path, opener]
+        try shell.run()
+    }
+
+    static func restart(withAppIn folder: URL) throws {
+        try replace(Bundle.main.bundleURL, withAppIn: folder, after: getpid())
+        quit()
+    }
+
     static var command: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(CommandLink.name)").resolvingSymlinksInPath() }
 }

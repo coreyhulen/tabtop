@@ -39,19 +39,40 @@ The [guide](docs/guide.md) explains each of these.
 ## What you need
 
 - macOS 14 or later. It has only been run on macOS 15 on Apple silicon.
-- Xcode to build it. Only Xcode 26.2 has been tried. There is no download yet.
 - No other window manager running. Tabtop waits until AeroSpace has quit.
 
-## Build and install
+## Install
 
 In Terminal:
 
+    curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash
+
+This downloads the latest [release](https://github.com/coreyhulen/tabtop/releases), checks its signature and puts Tabtop in
+your Applications folder. To update, use Settings > About, or run it again. It never asks
+for your password, and stops if Tabtop is running.
+
+## Build it yourself
+
+You need Xcode. Only Xcode 26.2 has been tried. In Terminal:
+
     git clone https://github.com/coreyhulen/tabtop.git
     cd tabtop
-    scripts/build-app.sh
-    open dist/Tabtop.app
+    make run
 
-To keep it, move `dist/Tabtop.app` to your Applications folder before you go on.
+This builds `dist/Tabtop.app` and opens it. To keep Tabtop, use `make install` instead, which copies it to your Applications
+folder, and open it from there.
+
+`make` lists every command. These options go after a command, as in `make app CONFIG=debug SIGN=adhoc`:
+
+| Option | Choices |
+| --- | --- |
+| `CONFIG` | `release` or `debug` |
+| `SIGN` | `auto` picks your Apple certificate, `adhoc` uses none, or give the name of a certificate |
+| `ARCH` | `native` for this Mac, `arm64` for Apple silicon, `x86_64` for Intel, or `universal` for both |
+| `DEST` | The folder for `make install` and `make uninstall` |
+
+The Intel version builds, but nobody has run it. No command replaces or deletes a Tabtop that is running. Quit it from its
+menu bar icon first.
 
 ### The Accessibility permission
 
@@ -120,7 +141,8 @@ So far this has been tested with simulated connections only. [More about AI apps
 
 ## Privacy
 
-Tabtop itself sends nothing anywhere. It has no account, no statistics and no network connection.
+Tabtop has no account and no statistics, and sends nothing about you or your windows. It goes online only for updates: once
+a day, and when it starts, it asks GitHub for the latest version number. You can turn that off in Settings > About.
 
 What it saves stays in `~/Library/Application Support/Tabtop`: your tabs, rules and settings, where windows go back to, and
 which AI apps connected. Window titles are never saved or logged. It keeps a scrambled form of some titles, to recognize a
@@ -137,9 +159,12 @@ first, and keeps a copy of the setup it replaces.
 ## Uninstall
 
 1. Turn off Open Tabtop at login in Settings > General, if you turned it on.
-2. If you installed the command, find its link with `which tabtop` and delete it.
-3. Quit Tabtop, so that your windows go back.
-4. Delete Tabtop.app, and the folder `~/Library/Application Support/Tabtop`.
+2. Quit Tabtop, so that your windows go back.
+3. Run this in Terminal. It removes Tabtop and the link to its command, and keeps your saved tabs and settings:
+
+       curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash -s -- uninstall
+
+4. To delete those too, delete the folder `~/Library/Application Support/Tabtop`.
 5. Remove Tabtop under System Settings > Privacy & Security > Accessibility, and from any AI app you connected.
 
 ## Known limits

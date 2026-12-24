@@ -21,8 +21,7 @@ To add something a person can do:
 5. Add the menu item, button or gesture in `Sources/TabtopUI`. It calls `perform` with the action and nothing else.
 6. Add a sample to `Tests/TabtopControlTests/CommandTests.swift` and `Tests/TabtopControlTests/AIToolTests.swift`, and test
    the behavior in `Tests/TileCoreTests`.
-7. Put the output of `.build/work/debug/tabtop reference` between the two `commands` marks in `docs/commands.md`, and
-   describe the feature in `docs/guide.md`.
+7. Run `make docs` to update the list in `docs/commands.md`, and describe the feature in `docs/guide.md`.
 
 Exceptions are in `Sources/TabtopControl/Parity.swift`, each with a reason. A new one needs the owner's approval first.
 
@@ -39,14 +38,27 @@ dependencies. Keep it that way. `README.md` is the front page on GitHub and the 
 
 ## Build and test
 
-    swift build --build-tests --scratch-path .build/work
-    swift test --scratch-path .build/work
-    swift test --scratch-path .build/work --filter ParityTests
+    make build
+    make test
+    make test FILTER=ParityTests
+    make test-threads
+
+`make` lists the rest. The GitHub workflow runs `make check`.
 
 The tests use simulated windows and move nothing. After any change to how something looks, look at the pictures the UI tests
 write to `.build/strip-previews`, in light and dark.
 
-    swift test --scratch-path .build/work --filter TabtopUITests
+    make images
+
+It also copies two of them to `docs/images`. Commit those only when the look changed.
+
+## Release
+
+Only the owner releases. Put the new number in `VERSION`, commit, push, and run `make release`. It lists anything that is
+missing, such as the certificate, and builds nothing until all is there. The result is a draft on GitHub.
+
+Installed copies look for a tag such as `v0.4` with a file named `Tabtop.zip`, signed by the same team. Changing any of these
+stops their updates.
 
 ## Try a branch
 
@@ -65,8 +77,10 @@ The owner does this, not an AI app. Quit Tabtop first, because a second copy can
 
 - The owner uses Tabtop on this Mac. Never start it, never run `tabtop bench`, `tabtop parktest` or `tabtop restore`, and
   never move real windows, unless the owner says so.
-- `scripts/build-app.sh` replaces `dist`. Never run it while Tabtop runs. The owner rebuilds.
+- `scripts/build-app.sh`, which `make app`, `make run` and `make install` use, replaces `dist`. Never run any of them, or
+  `make uninstall` or `make clean`, while Tabtop runs. The owner rebuilds.
 - Save window positions before anything moves, and always put every window back on quit and after a crash.
+- Go online only for updates, in `Sources/TabtopUI/Updater.swift`. When the person turned off the daily check, only when they ask.
 - No keyboard event taps. No network ports. The only way in is the socket that this user alone can open.
 - Never log or save a window title. A salted hash is the most that may reach the disk.
 - Names and titles come from other programs. Clean them before an AI app or a terminal sees them.

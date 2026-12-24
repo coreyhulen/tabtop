@@ -73,6 +73,7 @@ final class SettingsTests: XCTestCase {
         model.state.command = "/Users/someone/Applications (Work)/Tabtop.app/Contents/Helpers/tabtop"
         model.state.connections = [.codex: .connected(name: "Codex (codex-mcp-client) with a long name", date: Date(), hasMoved: true)]
         model.state.canUndoImport = true
+        model.state.update = .available("0.4")
         model.setupProblem = "Nothing was changed. This file is from a newer Tabtop: it has version 2, and this Tabtop reads version 1."
         model.undoProblem = "Something else changed since then, so undoing would lose that too. Nothing was undone."
         model.shortcutProblem = "⌃⌘T is already used for “New tab”. Clear that one first."

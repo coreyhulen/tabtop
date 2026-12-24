@@ -86,7 +86,7 @@ final class DraftHost: ControlHost {
     func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult {
         var result = ActionResult()
         switch action {
-        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .undoAI, .undoImport, .quit: outside.append(action)
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: outside.append(action)
         default:
             result = try desk.perform(action)
             desk.arrange()
@@ -120,4 +120,5 @@ final class DraftHost: ControlHost {
     var opensAtLogin: String { base.opensAtLogin }
     var version: String { base.version }
     var commit: String { base.commit }
+    var updateStatus: UpdateStatus { base.updateStatus }
 }
