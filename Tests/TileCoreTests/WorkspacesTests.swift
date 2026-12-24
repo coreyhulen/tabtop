@@ -279,9 +279,9 @@ final class StripLayoutTests: XCTestCase {
 
     func testDropIndexStaysInRange() {
         let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.dropIndex(draggedMidX: -50), 0)
-        XCTAssertEqual(layout.dropIndex(draggedMidX: 5000), 2)
-        XCTAssertEqual(layout.dropIndex(draggedMidX: layout.tab(1).midX), 1)
+        XCTAssertEqual(layout.spot(moving: 1, midX: -50), TabSpot(index: 0))
+        XCTAssertEqual(layout.spot(moving: 1, midX: 5000), TabSpot(index: 2))
+        XCTAssertEqual(layout.spot(moving: 0, midX: layout.tab(1).midX), TabSpot(index: 1))
     }
 }
 

@@ -55,6 +55,82 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
+    private func grouped(_ count: Int, named: Bool, collapsed: Bool) -> StripModel {
+        var workspaces = Workspaces(displays: ["A"])
+        while workspaces.strips[0].tabs.count < count { workspaces.addTab() }
+        let tabs = workspaces.strips[0].tabs.map(\.id)
+        for (range, name) in [(1..<3, "Work"), (4..<min(count, 8), "Client projects")] where range.count > 0 {
+            let group = workspaces.addToNewGroup(tabs[range.lowerBound])!
+            for tab in range.dropFirst() { workspaces.add(tabs[tab], to: group) }
+            if named { workspaces.renameGroup(group, to: name) }
+        }
+        workspaces.select(tabs[1])
+        if collapsed { workspaces.setCollapsed(true, workspaces.group(of: tabs[4])!.id) }
+        var model = model(count)
+        model.groups = workspaces.stripGroups(on: "A")
+        model.items = zip(model.items, workspaces.strips[0].tabs).map { item, tab in
+            var tab = tab
+            tab.color = item.tab.color
+            tab.icon = item.tab.icon
+            return StripModel.Item(tab: tab, apps: item.apps, image: item.image)
+        }
+        model.showsDesktop = false
+        return model
+    }
+
+    private func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 12), modifierFlags: [], timestamp: 0,
+                                         windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    func testGroupsRender() throws {
+        for dark in [false, true] {
+            for (count, named, collapsed) in [(6, true, false), (6, false, false), (6, true, true), (6, false, true), (20, true, false), (20, true, true)] {
+                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+                view.model = grouped(count, named: named, collapsed: collapsed)
+                let name = "group-\(count)-\(named ? "named" : "unnamed")-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")"
+                _ = try render(view, dark: dark, to: name)
+                guard count == 6, named else { continue }
+                if collapsed {
+                    view.model.dropTarget = .tab(view.model.items[4].tab.id)
+                    _ = try render(view, dark: dark, to: "group-drop-\(dark ? "dark" : "light")")
+                } else {
+                    let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+                    view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
+                    view.mouseDragged(with: try mouse(.leftMouseDragged, layout.chip(0).midX + 330))
+                    _ = try render(view, dark: dark, to: "group-dragged-\(dark ? "dark" : "light")")
+                }
+            }
+        }
+    }
+
+    func testClickingAChipTogglesItAndDraggingMovesIt() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+        view.model = grouped(6, named: true, collapsed: false)
+        let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        var actions: [String] = []
+        view.onAction = { action in
+            switch action {
+            case .toggleGroup(let id): actions.append("toggle \(id == view.model.groups[0].group.id)")
+            case .moveGroup(_, let index): actions.append("move \(index)")
+            case .place(_, let spot): actions.append("place \(spot.index) \(spot.group == nil)")
+            case .groupMenu: actions.append("menu")
+            case .select: break
+            default: actions.append("other")
+            }
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
+        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX + 2))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, layout.chip(0).midX))
+        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 45))
+        view.mouseUp(with: try mouse(.leftMouseUp, 45))
+        view.mouseDown(with: try mouse(.leftMouseDown, layout.tab(1).midX))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, 60))
+        view.mouseUp(with: try mouse(.leftMouseUp, 60))
+        XCTAssertEqual(actions, ["toggle true", "menu", "move 0", "place 0 true"])
+    }
+
     func testOtherActiveRenders() throws {
         for dark in [false, true] {
             let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
@@ -103,7 +179,7 @@ final class StripRenderTests: XCTestCase {
 
     func testRedrawIsFast() {
         let view = StripView(frame: CGRect(x: 0, y: 0, width: 2560, height: Int(StripLayout.compactHeight)))
-        view.model = model(20)
+        view.model = grouped(20, named: true, collapsed: false)
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let start = Date()
@@ -157,7 +233,7 @@ final class TabMenuTests: XCTestCase {
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
         return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
                               currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              windows: windows, act: { change($1) }, bringToFront: { id in change { $0.bringToFront(id) } }, rename: {}, addTitleRule: {}).build()
+                              windows: windows, act: { change($1) }, bringToFront: { id in change { $0.bringToFront(id) } }, rename: {}, nameNewGroup: { _ in }, addTitleRule: {}).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
@@ -166,6 +242,27 @@ final class TabMenuTests: XCTestCase {
         for title in ["Close Tab", "Close Other Tabs", "Close Tabs to the Right"] {
             XCTAssertEqual(menu().item(withTitle: title)?.isEnabled, false, title)
         }
+    }
+
+    func testGroupMenus() {
+        var desk = desk()
+        let tab = desk.workspaces.strips[0].tabs[0].id
+        XCTAssertNil(menu(desk).item(withTitle: "Remove from Group"))
+        XCTAssertEqual(menu(desk).item(withTitle: "Add Tab to Group")?.isEnabled, false)
+        press(menu(desk) { $0(&desk) }.item(withTitle: "Add Tab to New Group"))
+        let group = desk.workspaces.group(of: tab)!
+        XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
+        func groupMenu(_ displays: Int) -> NSMenu {
+            GroupMenuBuilder(workspaces: desk.workspaces, group: group, displayNames: (0..<displays).map { ("\($0)", "D\($0)") },
+                             act: { $1(&desk) }, rename: {}).build()
+        }
+        XCTAssertNil(groupMenu(1).item(withTitle: "Move Group to Display"))
+        XCTAssertNotNil(groupMenu(2).item(withTitle: "Move Group to Display"))
+        press(groupMenu(1).item(withTitle: "New Tab in Group"))
+        XCTAssertEqual(desk.workspaces.members(of: group.id).count, 2)
+        XCTAssertEqual(GroupMenuBuilder.title(of: group, in: desk.workspaces), "Unnamed (2 tabs)")
+        press(groupMenu(1).item(withTitle: "Ungroup"))
+        XCTAssertNil(desk.workspaces.group(of: tab))
     }
 
     func testMoveToDisplayNeedsTwoDisplays() {

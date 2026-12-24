@@ -1,0 +1,366 @@
+import XCTest
+@testable import TileCore
+
+func assertGroupsAreTidy(_ w: Workspaces, file: StaticString = #filePath, line: UInt = #line) {
+    var seen: Set<GroupID> = []
+    for strip in w.strips {
+        var last: GroupID?
+        for tab in strip.tabs {
+            if let group = tab.group, group != last {
+                XCTAssertTrue(seen.insert(group).inserted, "split group", file: file, line: line)
+                XCTAssertNotNil(w.group(group), file: file, line: line)
+            }
+            last = tab.group
+        }
+        if !w.isOther(strip.activeID) { XCTAssertTrue(w.isVisibleInStrip(strip.activeID), "active tab hidden", file: file, line: line) }
+        XCTAssertNil(w.other(on: strip.display)?.group, file: file, line: line)
+    }
+    XCTAssertEqual(Set(w.allGroups.map(\.id)), seen, "empty group", file: file, line: line)
+}
+
+final class TabGroupTests: XCTestCase {
+    private func make(_ count: Int, on displays: [DisplayID] = ["A"]) -> Workspaces {
+        var w = Workspaces(displays: displays)
+        w.rename(w.strips[0].tabs[0].id, to: "1")
+        for name in 2...count { w.rename(w.addTab(on: "A")!, to: "\(name)") }
+        return w
+    }
+
+    private func id(_ w: Workspaces, _ name: String) -> TabID { w.strips.flatMap(\.tabs).first { $0.name == name }!.id }
+    private func names(_ w: Workspaces, _ display: DisplayID = "A") -> [String] { w.strip(on: display)!.tabs.map(\.name) }
+    private func active(_ w: Workspaces, _ display: DisplayID = "A") -> String { w.tab(w.strip(on: display)!.activeID)!.name }
+
+    private func grouped(_ members: [String], of count: Int, on displays: [DisplayID] = ["A"]) -> (Workspaces, GroupID) {
+        var w = make(count, on: displays)
+        let group = w.addToNewGroup(id(w, members[0]))!
+        for name in members.dropFirst() { w.add(id(w, name), to: group) }
+        return (w, group)
+    }
+
+    private func members(_ w: Workspaces, _ group: GroupID) -> [String] { w.members(of: group).map { w.tab($0)!.name } }
+
+    func testAddingFromAnywhereKeepsMembersTogether() {
+        let (w, group) = grouped(["2", "5", "1"], of: 5)
+        XCTAssertEqual(names(w), ["2", "5", "1", "3", "4"])
+        XCTAssertEqual(members(w, group), ["2", "5", "1"])
+        assertGroupsAreTidy(w)
+    }
+
+    func testNewGroupsGetDifferentColors() {
+        var w = make(7)
+        for tab in w.strips[0].tabs { w.addToNewGroup(tab.id) }
+        XCTAssertEqual(Set(w.allGroups.map(\.color)).count, 7)
+    }
+
+    func testLeavingAGroupLandsRightAfterItAndEmptyGroupsVanish() {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.removeFromGroup(id(w, "2"))
+        XCTAssertEqual(names(w), ["1", "3", "2", "4"])
+        w.removeFromGroup(id(w, "3"))
+        XCTAssertNil(w.group(group))
+        assertGroupsAreTidy(w)
+    }
+
+    func testCollapsingTheActiveGroupGoesToTheNearestVisibleTab() {
+        var (w, group) = grouped(["2", "3"], of: 5)
+        w.select(id(w, "3"))
+        w.setCollapsed(true, group)
+        XCTAssertEqual(active(w), "4")
+        var (end, last) = grouped(["4", "5"], of: 5)
+        end.select(id(end, "5"))
+        end.setCollapsed(true, last)
+        XCTAssertEqual(active(end), "3")
+        assertGroupsAreTidy(end)
+    }
+
+    func testAGroupWithNoVisibleTabOutsideStaysOpen() {
+        var (w, group) = grouped(["1", "2"], of: 2)
+        w.setCollapsed(true, group)
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+        var (two, first) = grouped(["1", "2"], of: 4)
+        let second = two.addToNewGroup(id(two, "3"))!
+        two.add(id(two, "4"), to: second)
+        two.select(id(two, "1"))
+        two.setCollapsed(true, second)
+        two.setCollapsed(true, first)
+        XCTAssertTrue(two.group(second)!.isCollapsed)
+        XCTAssertFalse(two.group(first)!.isCollapsed)
+    }
+
+    func testSwitchingToAHiddenTabOpensTheGroup() {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.select(id(w, "1"))
+        w.setCollapsed(true, group)
+        XCTAssertEqual(active(w), "1")
+        w.select(id(w, "3"))
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+        XCTAssertEqual(w.lastUsedTab(in: group), id(w, "3"))
+    }
+
+    func testShortcutsSkipHiddenTabs() {
+        var (w, group) = grouped(["2", "3"], of: 5)
+        w.select(id(w, "1"))
+        w.setCollapsed(true, group)
+        XCTAssertEqual(w.tabAt(position: 2), id(w, "4"))
+        XCTAssertNil(w.tabAt(position: 4))
+        XCTAssertEqual(w.tab(offsetFromActive: 1), id(w, "4"))
+        XCTAssertEqual(w.tab(offsetFromActive: -1), id(w, "5"))
+        w.setCollapsed(false, group)
+        XCTAssertEqual(w.tabAt(position: 2), id(w, "2"))
+    }
+
+    func testNewTabsMadeInsideAGroupJoinIt() {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.select(id(w, "2"))
+        let shortcut = w.addTabFromActive()!
+        let beside = w.addTab(after: id(w, "2"))!
+        XCTAssertEqual(w.members(of: group), [id(w, "2"), beside, id(w, "3"), shortcut])
+        w.select(id(w, "1"))
+        XCTAssertNil(w.group(of: w.addTabFromActive()!))
+        XCTAssertNil(w.group(of: w.addTab(on: "A")!))
+    }
+
+    func testReopenedTabsReturnToTheirGroupIfItExists() {
+        var (w, group) = grouped(["2", "3", "4"], of: 5)
+        w.close(id(w, "3"))
+        w.reopen()
+        XCTAssertEqual(members(w, group), ["2", "3", "4"])
+        w.close(id(w, "3"))
+        w.ungroup(group)
+        w.reopen()
+        XCTAssertNil(w.group(of: id(w, "3")))
+        XCTAssertEqual(w.allGroups, [])
+    }
+
+    func testClosingAGroupMovesWindowsAndRulesOutside() {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.assign(10, to: id(w, "2"))
+        w.assign(11, to: id(w, "3"))
+        w.select(id(w, "3"))
+        w.closeGroup(group)
+        XCTAssertEqual(names(w), ["1", "4"])
+        XCTAssertEqual(w.windows, [10: id(w, "4"), 11: id(w, "4")])
+        XCTAssertEqual(active(w), "4")
+        var (all, only) = grouped(["1", "2"], of: 2)
+        all.assign(10, to: id(all, "1"))
+        all.closeGroup(only)
+        XCTAssertEqual(all.strips[0].tabs.count, 1)
+        XCTAssertEqual(all.windows[10], all.strips[0].tabs[0].id)
+        assertGroupsAreTidy(all)
+    }
+
+    func testMovingAGroupNeverSplitsAnother() {
+        var (w, group) = grouped(["1", "2"], of: 6)
+        let other = w.addToNewGroup(id(w, "4"))!
+        w.add(id(w, "5"), to: other)
+        w.moveGroup(group, to: 2)
+        XCTAssertEqual(names(w), ["3", "4", "5", "1", "2", "6"])
+        w.moveGroup(group, to: 99)
+        XCTAssertEqual(names(w), ["3", "4", "5", "6", "1", "2"])
+        assertGroupsAreTidy(w)
+    }
+
+    func testMovingAGroupToAnotherDisplay() {
+        var (w, group) = grouped(["1", "2"], of: 2, on: ["A", "B"])
+        w.select(id(w, "2"))
+        w.moveGroup(group, toDisplay: "B")
+        XCTAssertEqual(names(w, "B").suffix(2), ["1", "2"])
+        XCTAssertEqual(active(w, "B"), "2")
+        XCTAssertEqual(w.strip(on: "A")!.tabs.count, 1)
+        assertGroupsAreTidy(w)
+    }
+
+    func testNudgingWalksIntoThroughAndOutOfGroups() {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        let one = id(w, "1")
+        var seen: [String] = []
+        for _ in 0..<5 {
+            w.nudge(one, by: 1)
+            seen.append(names(w).joined() + (w.group(of: one)?.id == group ? "+" : ""))
+        }
+        XCTAssertEqual(seen, ["1234+", "2134+", "2314+", "2314", "2341"])
+        w.setCollapsed(true, group)
+        w.nudge(one, by: -1)
+        w.nudge(one, by: -1)
+        XCTAssertEqual(names(w), ["1", "2", "3", "4"])
+        XCTAssertNil(w.group(of: one))
+    }
+
+    func testGroupsSurviveUnplugAndReplug() {
+        for collapsed in [true, false] {
+            var w = make(3, on: ["A", "B"])
+            let first = w.addTab(on: "B")!
+            let second = w.addTab(on: "B")!
+            let group = w.addToNewGroup(first)!
+            w.add(second, to: group)
+            w.renameGroup(group, to: "Work")
+            w.select(w.strip(on: "B")!.tabs[0].id)
+            w.setCollapsed(collapsed, group)
+            let before = w.strip(on: "B")!.tabs.map(\.id)
+            w.showDisplays(["A"])
+            XCTAssertEqual(w.members(of: group), [first, second])
+            assertGroupsAreTidy(w)
+            w.showDisplays(["A", "B"])
+            XCTAssertEqual(w.strip(on: "B")!.tabs.map(\.id), before)
+            XCTAssertEqual(w.group(group)?.name, "Work")
+            XCTAssertEqual(w.group(group)?.isCollapsed, collapsed)
+            assertGroupsAreTidy(w)
+        }
+    }
+
+    func testSavedFilesWithAndWithoutGroups() throws {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.renameGroup(group, to: "  Work ")
+        w.setGroupColor(.pink, for: group)
+        w.select(id(w, "1"))
+        w.setCollapsed(true, group)
+        let data = try JSONEncoder().encode(w)
+        let loaded = try JSONDecoder().decode(Workspaces.self, from: data)
+        XCTAssertEqual(loaded, w)
+        XCTAssertEqual(loaded.group(group)?.name, "Work")
+        XCTAssertEqual(loaded.group(group)?.color, .pink)
+
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["groups"] = nil
+        var old = try JSONDecoder().decode(Workspaces.self, from: JSONSerialization.data(withJSONObject: json))
+        old.showDisplays(["A"])
+        XCTAssertEqual(names(old), ["1", "2", "3", "4"])
+        assertGroupsAreTidy(old)
+    }
+}
+
+final class GroupedStripTests: XCTestCase {
+    private func strip(_ count: Int, _ groups: [(first: Int, count: Int, collapsed: Bool)], width: CGFloat = 1512) -> StripLayout {
+        StripLayout(width: width, count: count, groups: groups.map {
+            var group = TabGroup(color: .blue)
+            group.name = "Group"
+            group.isCollapsed = $0.collapsed
+            return StripGroup(group: group, first: $0.first, count: $0.count)
+        }, hasOther: true)
+    }
+
+    func testChipsAndTabsNeverOverlapOrOverflow() {
+        for width: CGFloat in [1280, 1512, 2560] {
+            for collapsed in [false, true] {
+                for layout in [strip(20, [(0, 3, collapsed), (5, 6, !collapsed)], width: width),
+                               strip(20, (0..<20).map { ($0, 1, collapsed && $0 > 0) }, width: width)] {
+                    var end = layout.desktopArea.maxX
+                    for index in 0..<20 {
+                        if let chip = layout.groups.firstIndex(where: { $0.first == index }) {
+                            XCTAssertGreaterThanOrEqual(layout.chip(chip).minX, end)
+                            end = layout.chip(chip).maxX
+                        }
+                        guard layout.isShown(index) else { continue }
+                        XCTAssertGreaterThanOrEqual(layout.tab(index).minX, end)
+                        end = layout.tab(index).maxX
+                    }
+                    XCTAssertLessThan(end, layout.plus.minX)
+                    XCTAssertLessThan(layout.plus.maxX, layout.other!.minX)
+                }
+            }
+        }
+    }
+
+    func testHits() {
+        let layout = strip(6, [(1, 2, true), (4, 2, false)])
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.chip(0).midX, y: 0), activeIndex: 0), .group(0))
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.chip(1).midX, y: 25), activeIndex: 0), .group(1))
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(3).midX, y: 9), activeIndex: 0), .tab(3))
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(4).midX, y: 9), activeIndex: 0), .tab(4))
+    }
+
+    func testATabReleasedWhereItWasStaysPut() {
+        let layout = strip(8, [(1, 2, false), (3, 1, false), (5, 2, true)])
+        for index in 0..<8 where layout.isShown(index) {
+            for nudge: CGFloat in [-8, 0, 8] {
+                let group = layout.groupIndex(of: index).map { layout.groups[$0].group.id }
+                XCTAssertEqual(layout.spot(moving: index, midX: layout.tab(index).midX + nudge), TabSpot(index: index, group: group), "\(index)")
+            }
+        }
+    }
+
+    func testDraggingATabIntoAndOutOfAGroup() {
+        let layout = strip(5, [(1, 2, false)])
+        let group = layout.groups[0].group.id
+        XCTAssertEqual(layout.spot(moving: 4, midX: layout.tab(2).midX), TabSpot(index: 2, group: group))
+        XCTAssertEqual(layout.spot(moving: 0, midX: layout.tab(1).midX), TabSpot(index: 1, group: group))
+        XCTAssertEqual(layout.spot(moving: 2, midX: layout.tab(4).midX), TabSpot(index: 4))
+        XCTAssertEqual(layout.spot(moving: 1, midX: layout.tab(0).midX), TabSpot(index: 0))
+        XCTAssertEqual(layout.spot(moving: 2, midX: layout.tab(2).midX + layout.tabWidth * 0.45), TabSpot(index: 2))
+        let last = strip(3, [(1, 2, false)])
+        XCTAssertEqual(last.spot(moving: 2, midX: 3000), TabSpot(index: 2))
+    }
+
+    func testDraggingATabNeverEntersACollapsedGroup() {
+        let layout = strip(6, [(1, 3, true)])
+        for x in stride(from: CGFloat(0), to: 1512, by: 10) {
+            let spot = layout.spot(moving: 5, midX: x)
+            XCTAssertNil(spot.group)
+            XCTAssertFalse([2, 3].contains(spot.index), "\(x)")
+        }
+    }
+
+    func testDraggingAGroupLandsOnlyBetweenGroups() {
+        let layout = strip(8, [(0, 2, false), (3, 3, false)])
+        var places: Set<Int> = []
+        for x in stride(from: CGFloat(0), to: 1512, by: 5) { places.insert(layout.spot(movingGroup: 0, minX: x)) }
+        XCTAssertEqual(places, [0, 1, 4, 5, 6])
+        XCTAssertEqual(layout.spot(movingGroup: 0, minX: layout.chip(0).minX), 0)
+        XCTAssertEqual(layout.spot(movingGroup: 1, minX: layout.chip(1).minX), 3)
+    }
+}
+
+final class WindowsAndGroupsTests: DeskTestCase {
+    func testDroppingAWindowOnAClosedGroupUsesItsLastTab() {
+        let mac = FakeMac([external])
+        mac.add(1, "a", small)
+        var desk = start(mac, [external])
+        let home = desk.active()
+        let first = desk.workspaces.addTab()!
+        let second = desk.workspaces.addTab()!
+        let third = desk.workspaces.addTab()!
+        let group = desk.workspaces.addToNewGroup(first)!
+        desk.workspaces.add(second, to: group)
+        desk.workspaces.add(third, to: group)
+        desk.workspaces.select(second)
+        desk.workspaces.select(home)
+        mac.run(&desk, now: 1)
+
+        func target() -> DropTarget? {
+            let layout = StripLayout(width: external.bounds.width, count: 4, groups: desk.workspaces.stripGroups(on: external.id))
+            var drag = WindowDrag(window: 1)
+            drag.update(pointer: CGPoint(x: external.bounds.minX + layout.chip(0).midX, y: external.usable.minY - 5), desk: desk, now: 2)
+            return drag.target
+        }
+        XCTAssertNil(target())
+        desk.workspaces.setCollapsed(true, group)
+        XCTAssertEqual(target(), .tab(second))
+        XCTAssertTrue(desk.drop(1, on: .tab(second)))
+        mac.run(&desk, now: 3)
+        XCTAssertEqual(desk.active(), home)
+        XCTAssertTrue(desk.workspaces.group(group)!.isCollapsed)
+        check(desk, mac)
+    }
+
+    func testAnAppRuleOpensAClosedGroup() {
+        let mac = FakeMac([external])
+        mac.add(1, "a", small)
+        var desk = start(mac, [external])
+        let home = desk.active()
+        let tab = desk.workspaces.addTab(selecting: false)!
+        let group = desk.workspaces.addToNewGroup(tab)!
+        desk.assignApp("b", to: tab)
+        desk.workspaces.setCollapsed(true, group)
+        XCTAssertEqual(desk.active(), home)
+        mac.add(2, "b", small)
+        _ = observe(&desk, mac, .opened, now: 5)
+        XCTAssertEqual(desk.active(), tab)
+        XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
+        desk.workspaces.select(home)
+        desk.workspaces.setCollapsed(true, group)
+        mac.run(&desk, now: 6)
+        _ = desk.focusChanged(to: 2, previousIsGone: false, now: 20)
+        XCTAssertEqual(desk.active(), tab)
+        XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
+    }
+}

@@ -55,9 +55,13 @@ extension Desk {
         guard pointer.y < display.usable.minY else { return docking(window, on: strip) }
 
         let other = workspaces.showsOther(on: display.id) ? workspaces.other(on: display.id) : nil
-        let layout = StripLayout(width: display.bounds.width, count: strip.tabs.count, hasOther: other != nil, height: height)
+        let layout = StripLayout(width: display.bounds.width, count: strip.tabs.count,
+                                 groups: workspaces.stripGroups(on: display.id), hasOther: other != nil, height: height)
         switch layout.hit(CGPoint(x: pointer.x - display.bounds.minX, y: pointer.y - top), activeIndex: strip.activeIndex) {
         case .tab(let index), .close(let index): return landing(window, on: strip.tabs[index].id, strip)
+        case .group(let index):
+            let group = layout.groups[index].group
+            return group.isCollapsed ? workspaces.lastUsedTab(in: group.id).flatMap { landing(window, on: $0, strip) } : nil
         case .other: return other.flatMap { landing(window, on: $0.id, strip) }
         case .plus: return .newTab(display.id)
         case .empty: return docking(window, on: strip)

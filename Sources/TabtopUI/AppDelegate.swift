@@ -245,7 +245,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let workspaces = manager.desk.workspaces
             let other = workspaces.showsOther(on: strip.display) ? workspaces.other(on: strip.display) : nil
             panels[strip.display]?.show(StripModel(
-                items: strip.tabs.map(item), activeIndex: strip.activeIndex, other: other.map(item),
+                items: strip.tabs.map(item), groups: workspaces.stripGroups(on: strip.display), activeIndex: strip.activeIndex, other: other.map(item),
                 isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display),
                 dropTarget: dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }))
         }
@@ -287,7 +287,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .newTab: manager.act("new tab") { $0.workspaces.addTab(on: display) }
         case .rename(let id, let name): manager.act("rename") { $0.workspaces.rename(id, to: name) }
         case .finishedRenaming: manager.act("rename", alwaysFocus: true) { _ in }
-        case .reorder(let id, let index): manager.act("reorder") { $0.workspaces.reorder(id, to: index) }
+        case .place(let id, let spot): manager.act("reorder") { $0.workspaces.place(id, at: spot) }
+        case .toggleGroup(let id): manager.act("group") { $0.workspaces.setCollapsed($0.workspaces.group(id)?.isCollapsed == false, id) }
+        case .renameGroup(let id, let name): manager.act("rename") { $0.workspaces.renameGroup(id, to: name) }
+        case .moveGroup(let id, let index): manager.act("reorder") { $0.workspaces.moveGroup(id, to: index) }
+        case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)
         case .toggleDesktop: manager.act("desktop") { $0.toggleDesktop(on: display) }
         case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
@@ -307,7 +311,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .last: select(workspaces.lastTab, "shortcut")
         case .next: select(workspaces.tab(offsetFromActive: 1), "shortcut")
         case .previous: select(workspaces.tab(offsetFromActive: -1), "shortcut")
-        case .newTab: manager.act("new tab") { $0.workspaces.addTab() }
+        case .newTab: manager.act("new tab") { $0.workspaces.addTabFromActive() }
         case .closeTab: manager.act("close tab") { $0.workspaces.close(active) }
         case .reopen: manager.act("reopen") { $0.workspaces.reopen() }
         case .moveRight: manager.act("reorder") { $0.workspaces.nudge(active, by: 1) }
@@ -343,13 +347,30 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let current = lastFocusedApp(desk)
         let builder = TabMenuBuilder(
             desk: desk, tab: tab,
-            displayNames: manager.desk.displays.map { ($0.id, screen(for: $0.id)?.localizedName ?? "Display") },
+            displayNames: displayNames(desk),
             currentApp: current, apps: menuApps(including: manager.desk.workspaces),
             windows: manager.menuWindows(in: id),
             act: { name, change in manager.act(name, change) },
             bringToFront: { id in manager.act("window list", alwaysFocus: true) { $0.bringToFront(id) } },
             rename: { [weak strip] in strip?.beginRenaming(id) },
+            nameNewGroup: { [weak self] group in
+                guard let desk = self?.manager?.desk, let member = desk.workspaces.members(of: group).first,
+                      let home = desk.workspaces.strip(holding: member)?.display else { return }
+                self?.panels[home]?.strip.beginRenaming(group: group)
+            },
             addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } })
+        NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
+    }
+
+    private func displayNames(_ desk: Desk) -> [(id: DisplayID, name: String)] {
+        desk.displays.map { ($0.id, screen(for: $0.id)?.localizedName ?? "Display") }
+    }
+
+    private func showGroupMenu(_ id: GroupID, _ event: NSEvent, on display: DisplayID) {
+        guard let manager, let group = manager.desk.workspaces.group(id), let strip = panels[display]?.strip else { return }
+        let builder = GroupMenuBuilder(workspaces: manager.desk.workspaces, group: group, displayNames: displayNames(manager.desk),
+                                       act: { name, change in manager.act(name, change) },
+                                       rename: { [weak strip] in strip?.beginRenaming(group: id) })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
 

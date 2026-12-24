@@ -87,6 +87,22 @@ Window rules are exact while an app keeps running, even if Tabtop restarts. When
 macOS gives windows new numbers, so matching is best effort: same title, then same size and place, then order.
 Tabtop waits about a second after such an app launches, so its windows are matched together.
 
+## Tab groups
+
+Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has a name, a color and a line along its
+tabs. Without a name it shows a dot.
+
+- Click the chip to close or open the group. Closed, it shows how many tabs are inside. Closing the group you are in
+  goes to the nearest tab outside it. If there is none, the group stays open.
+- Anything that switches to a tab in a closed group opens the group.
+- Drag tabs in and out, or drag the chip to move the whole group. A group's only tab takes the group with it. Use
+  "Remove from Group" to take it out.
+- A window dropped on a closed group goes to the tab you last used in it.
+- Right-click the chip to rename, color, move, ungroup or close the group. Closing moves its windows to the nearest tab
+  outside it. No app quits.
+- Shortcuts count and visit only the tabs you can see. The new tab shortcut adds to the group you are in. The + button
+  never does.
+
 ## Settings
 
 The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts and About.

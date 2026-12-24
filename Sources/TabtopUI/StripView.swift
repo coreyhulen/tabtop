@@ -13,6 +13,7 @@ struct StripModel {
         }
     }
     var items: [Item] = []
+    var groups: [StripGroup] = []
     var activeIndex: Int?
     var other: Item?
     var isOtherActive = false
@@ -28,8 +29,12 @@ enum StripAction {
     case newTab
     case rename(TabID, String)
     case finishedRenaming
-    case reorder(TabID, Int)
+    case place(TabID, TabSpot)
     case tabMenu(TabID, NSEvent)
+    case toggleGroup(GroupID)
+    case renameGroup(GroupID, String)
+    case moveGroup(GroupID, Int)
+    case groupMenu(GroupID, NSEvent)
     case emptyMenu(NSEvent)
     case toggleDesktop
     case openSettings
@@ -48,6 +53,8 @@ extension TabColor {
         case .cyan: return .systemCyan
         }
     }
+
+    var chipTextColor: NSColor { [.yellow, .cyan, .green].contains(self) ? NSColor(white: 0.1, alpha: 1) : .white }
 }
 
 final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
@@ -55,15 +62,17 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         didSet {
             guard model != oldValue else { return }
             updateToolTips()
-            if let drag, !model.items.contains(where: { $0.tab.id == drag.tab }) { self.drag = nil }
+            if let drag, !exists(drag.item) { self.drag = nil }
             needsDisplay = true
         }
     }
     var onAction: (StripAction) -> Void = { _ in }
     var hoverPoint: CGPoint? { didSet { needsDisplay = true } }
 
+    private enum Item: Equatable { case tab(TabID), group(GroupID) }
+
     private struct Drag {
-        let tab: TabID
+        let item: Item
         let grabOffset: CGFloat
         let startX: CGFloat
         var x: CGFloat
@@ -72,13 +81,25 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     private var drag: Drag?
     private var pressedClose: TabID?
     private var editor: NSTextField?
-    private var editedTab: TabID?
+    private var edited: Item?
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private var layout: StripLayout { StripLayout(width: bounds.width, count: model.items.count, hasOther: model.other != nil, height: bounds.height) }
+    private var layout: StripLayout {
+        StripLayout(width: bounds.width, count: model.items.count, groups: model.groups, hasOther: model.other != nil, height: bounds.height)
+    }
+
+    private func index(of tab: TabID) -> Int? { model.items.firstIndex { $0.tab.id == tab } }
+    private func index(ofGroup id: GroupID) -> Int? { model.groups.firstIndex { $0.group.id == id } }
+
+    private func exists(_ item: Item) -> Bool {
+        switch item {
+        case .tab(let id): return index(of: id) != nil
+        case .group(let id): return index(ofGroup: id) != nil
+        }
+    }
 
     private func hit(_ point: CGPoint) -> StripLayout.Hit { layout.hit(point, activeIndex: model.activeIndex) }
 
@@ -90,7 +111,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     private func updateToolTips() {
         removeAllToolTips()
         let layout = layout
-        for rect in model.items.indices.map(layout.tab) + [layout.other, layout.desktopArea, layout.settingsArea].compactMap({ $0 }) {
+        let tabs = model.items.indices.filter(layout.isShown).map(layout.tab)
+        for rect in tabs + model.groups.indices.map(layout.chip) + [layout.other, layout.desktopArea, layout.settingsArea].compactMap({ $0 }) {
             addToolTip(rect, owner: self, userData: nil)
         }
     }
@@ -98,11 +120,17 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
         switch hit(point) {
         case .tab(let index), .close(let index): return model.items[index].tip
+        case .group(let index): return tip(for: model.groups[index])
         case .other: return model.other?.tip ?? ""
         case .desktop: return model.showsDesktop ? "Bring Windows Back" : "Show Desktop"
         case .settings: return "Settings"
         case .plus, .empty: return ""
         }
+    }
+
+    private func tip(for group: StripGroup) -> String {
+        let tabs = group.tabs.map { model.items[$0] }.map { $0.tab.hasOwnName || $0.apps.isEmpty ? $0.tab.name : TabName.full($0.apps) }
+        return (group.group.name.isEmpty ? "Unnamed group" : group.group.name) + ": " + tabs.joined(separator: ", ")
     }
 
     private var isDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
@@ -119,23 +147,37 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         bounds.fill()
         let layout = layout
         let hit = hoverPoint.map { layout.hit($0, activeIndex: model.activeIndex) }
-        let order = displayOrder(layout)
+        let arranged = arrangement(layout)
+        let shown = arranged.layout
+        let order = arranged.order
+        let lifted = liftedSlots(arranged)
 
-        for (slot, index) in order.enumerated() where index != model.activeIndex && !isDragged(index) {
-            drawTab(index, in: layout.tab(slot), layout: layout, hit: hit)
+        for index in shown.groups.indices where !isDragged(shown.groups[index]) { drawGroup(index, in: shown, shiftedBy: 0) }
+        for (slot, index) in order.enumerated() where index != model.activeIndex && shown.isShown(slot) && !lifted.contains(slot) {
+            drawTab(index, in: shown.tab(slot), layout: layout, hit: hit)
             let next = order.indices.contains(slot + 1) ? order[slot + 1] : nil
-            if next != model.activeIndex && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
+            let endsAtChip = shown.groups.contains { $0.first == slot + 1 }
+            if next != model.activeIndex && !endsAtChip && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
                 quietTextColor.withAlphaComponent(0.35).setFill()
-                CGRect(x: layout.tab(slot).maxX - 0.5, y: layout.tab(slot).midY - 6, width: 1, height: 12).fill()
+                CGRect(x: shown.tab(slot).maxX - 0.5, y: shown.tab(slot).midY - 6, width: 1, height: 12).fill()
             }
         }
-        if let active = model.activeIndex, let slot = order.firstIndex(of: active), !isDragged(active) {
-            drawTab(active, in: layout.tab(slot), layout: layout, hit: hit)
+        if let active = model.activeIndex, let slot = order.firstIndex(of: active), !lifted.contains(slot) {
+            drawTab(active, in: shown.tab(slot), layout: layout, hit: hit)
         }
-        if let drag, drag.isMoving, let index = model.items.firstIndex(where: { $0.tab.id == drag.tab }) {
-            var frame = layout.tab(index)
-            frame.origin.x = min(max(drag.x - drag.grabOffset, layout.desktopArea.maxX), layout.settingsArea.minX - frame.width)
-            drawTab(index, in: frame, layout: layout, hit: nil)
+        if let drag, drag.isMoving, let first = lifted.first {
+            let group = shown.groups.firstIndex(where: isDragged)
+            let resting = group.map(shown.extent) ?? shown.tab(first)
+            let x = min(max(drag.x - drag.grabOffset, layout.desktopArea.maxX), max(layout.settingsArea.minX - resting.width, layout.desktopArea.maxX))
+            let shift = x - resting.minX
+            if let group {
+                barColor.setFill()
+                resting.offsetBy(dx: shift, dy: 0).fill()
+                drawGroup(group, in: shown, shiftedBy: shift)
+            }
+            for slot in lifted where shown.isShown(slot) {
+                drawTab(order[slot], in: shown.tab(slot).offsetBy(dx: shift, dy: 0), layout: layout, hit: nil)
+            }
         }
         if case .newTab = model.dropTarget { drawDropTarget(layout.plus.insetBy(dx: -2, dy: 0)) }
         drawButton("plus", in: layout.plus, size: 10.5, isHovered: hit == .plus)
@@ -172,17 +214,60 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
     }
 
-    private func isDragged(_ index: Int) -> Bool { drag?.isMoving == true && model.items[index].tab.id == drag?.tab }
+    private func isDragged(_ group: StripGroup) -> Bool { drag?.isMoving == true && drag?.item == .group(group.group.id) }
+
+    private func liftedSlots(_ arranged: StripLayout.Arrangement) -> [Int] {
+        guard let drag, drag.isMoving else { return [] }
+        if let group = arranged.layout.groups.first(where: isDragged) { return Array(group.tabs) }
+        return arranged.order.indices.filter { drag.item == .tab(model.items[arranged.order[$0]].tab.id) }
+    }
+
+    private func drawGroup(_ index: Int, in layout: StripLayout, shiftedBy shift: CGFloat) {
+        let group = layout.groups[index]
+        let color = group.group.color
+        let area = layout.chip(index).offsetBy(dx: shift, dy: 0)
+        color.nsColor.setFill()
+        if !group.group.isCollapsed {
+            let extent = layout.extent(ofGroup: index).offsetBy(dx: shift, dy: 0)
+            NSBezierPath(roundedRect: CGRect(x: extent.minX + 2, y: 0, width: extent.width - 4, height: 2), xRadius: 1, yRadius: 1).fill()
+        }
+        let text = group.group.chipText(tabs: group.count)
+        if text.isEmpty {
+            NSBezierPath(ovalIn: CGRect(x: area.midX - 5, y: area.midY - 5, width: 10, height: 10)).fill()
+        } else {
+            let pill = CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16)
+            NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            style.alignment = .center
+            NSAttributedString(string: text, attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: color.chipTextColor, .paragraphStyle: style,
+            ]).draw(with: CGRect(x: pill.minX + 4, y: pill.minY + 1, width: pill.width - 8, height: 14),
+                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+        if group.group.isCollapsed, group.tabs.contains(where: { model.items.indices.contains($0) && model.dropTarget == .tab(model.items[$0].tab.id) }) {
+            drawDropTarget(area.insetBy(dx: 0, dy: 1))
+        }
+    }
 
     private func isHovered(_ index: Int, _ hit: StripLayout.Hit?) -> Bool { hit == .tab(index) || hit == .close(index) }
 
-    private func displayOrder(_ layout: StripLayout) -> [Int] {
-        var order = Array(model.items.indices)
-        if let drag, drag.isMoving, let from = model.items.firstIndex(where: { $0.tab.id == drag.tab }) {
-            order.remove(at: from)
-            order.insert(from, at: layout.dropIndex(draggedMidX: drag.x - drag.grabOffset + layout.tabWidth / 2))
+    private func arrangement(_ layout: StripLayout) -> StripLayout.Arrangement {
+        if let drag, drag.isMoving {
+            switch drag.item {
+            case .tab(let id):
+                if let from = index(of: id) { return layout.moving(from, to: spot(of: drag, movingTab: from, layout)) }
+            case .group(let id):
+                if let from = index(ofGroup: id) {
+                    return layout.movingGroup(from, to: layout.spot(movingGroup: from, minX: drag.x - drag.grabOffset))
+                }
+            }
         }
-        return order
+        return layout.arrangement
+    }
+
+    private func spot(of drag: Drag, movingTab index: Int, _ layout: StripLayout) -> TabSpot {
+        layout.spot(moving: index, midX: drag.x - drag.grabOffset + layout.tabWidth / 2)
     }
 
     private func drawTab(_ index: Int, in frame: CGRect, layout: StripLayout, hit: StripLayout.Hit?) {
@@ -196,7 +281,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let iconSize: CGFloat = 14
         let iconX = showsName ? frame.minX + layout.iconInset : frame.midX - iconSize / 2
         drawIcon(item, in: CGRect(x: iconX, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize), isActive: isActive)
-        if showsName && editedTab != item.tab.id {
+        if showsName && edited != .tab(item.tab.id) {
             let place = nameFrame(in: frame, showsClose: showsClose)
             let font = nameFont(isActive: isActive)
             let name = item.tab.hasOwnName ? item.tab.name : TabName.fitting(item.apps) {
@@ -205,8 +290,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             drawName(name, in: place, isActive: isActive)
         }
         if showsClose {
-            let button = layout.closeButton(index).offsetBy(dx: frame.minX - layout.tab(index).minX, dy: 0)
-            drawClose(button, isHovered: hit == .close(index), isActive: isActive)
+            drawClose(layout.closeButton(in: frame), isHovered: hit == .close(index), isActive: isActive)
         }
         if let color = item.tab.color {
             color.nsColor.setFill()
@@ -311,11 +395,13 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .desktop: onAction(.toggleDesktop)
         case .settings: onAction(.openSettings)
         case .empty: break
+        case .group(let index):
+            drag = Drag(item: .group(model.groups[index].group.id), grabOffset: point.x - layout.chip(index).minX, startX: point.x, x: point.x)
         case .close(let index): pressedClose = model.items[index].tab.id
         case .tab(let index):
             let id = model.items[index].tab.id
             if event.clickCount == 2 { return beginRenaming(id) }
-            drag = Drag(tab: id, grabOffset: point.x - layout.tab(index).minX, startX: point.x, x: point.x)
+            drag = Drag(item: .tab(id), grabOffset: point.x - layout.tab(index).minX, startX: point.x, x: point.x)
             onAction(.select(id))
         }
     }
@@ -333,12 +419,18 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if let id = pressedClose, case .close(let index) = layout.hit(point, activeIndex: model.activeIndex),
            model.items[index].tab.id == id { onAction(.close(id)) }
         pressedClose = nil
-        if let drag, drag.isMoving {
-            let index = layout.dropIndex(draggedMidX: drag.x - drag.grabOffset + layout.tabWidth / 2)
+        if let drag {
+            let layout = layout
             self.drag = nil
-            onAction(.reorder(drag.tab, index))
+            switch drag.item {
+            case .tab(let id):
+                if drag.isMoving, let index = index(of: id) { onAction(.place(id, spot(of: drag, movingTab: index, layout))) }
+            case .group(let id):
+                guard let index = index(ofGroup: id) else { break }
+                onAction(drag.isMoving ? .moveGroup(id, layout.spot(movingGroup: index, minX: drag.x - drag.grabOffset)) : .toggleGroup(id))
+            }
+            needsDisplay = true
         }
-        drag = nil
         hoverPoint = bounds.contains(point) ? point : nil
     }
 
@@ -346,7 +438,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         guard event.buttonNumber == 2 else { return }
         switch layout.hit(point(event), activeIndex: model.activeIndex) {
         case .tab(let index), .close(let index): onAction(.close(model.items[index].tab.id))
-        case .plus, .other, .desktop, .settings, .empty: break
+        case .group, .plus, .other, .desktop, .settings, .empty: break
         }
     }
 
@@ -354,21 +446,35 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         endRenaming(saving: true)
         switch layout.hit(point(event), activeIndex: model.activeIndex) {
         case .tab(let index), .close(let index): onAction(.tabMenu(model.items[index].tab.id, event))
+        case .group(let index): onAction(.groupMenu(model.groups[index].group.id, event))
         case .other: break
         case .plus, .desktop, .settings, .empty: onAction(.emptyMenu(event))
         }
     }
 
     func beginRenaming(_ id: TabID) {
-        endRenaming(saving: true)
-        drag = nil
-        guard let index = model.items.firstIndex(where: { $0.tab.id == id }), let panel = window as? StripPanel else { return }
+        guard let index = index(of: id) else { return }
         var frame = layout.showsName ? nameFrame(in: layout.tab(index), showsClose: false) : layout.tab(index)
         frame.size.width = max(frame.width, 110)
-        frame.origin.x = min(frame.minX, bounds.width - frame.width - 4)
         let tab = model.items[index].tab
-        let field = NSTextField(string: tab.hasOwnName ? tab.name : "")
-        field.placeholderString = TabName.full(model.items[index].apps)
+        edit(.tab(id), tab.hasOwnName ? tab.name : "", placeholder: TabName.full(model.items[index].apps), in: frame)
+    }
+
+    func beginRenaming(group id: GroupID) {
+        guard let index = index(ofGroup: id) else { return }
+        let chip = layout.chip(index)
+        edit(.group(id), model.groups[index].group.name, placeholder: "Group name",
+             in: CGRect(x: chip.minX + 3, y: chip.midY - 7.5, width: 130, height: 15))
+    }
+
+    private func edit(_ item: Item, _ text: String, placeholder: String, in place: CGRect) {
+        endRenaming(saving: true)
+        drag = nil
+        guard let panel = window as? StripPanel else { return }
+        var frame = place
+        frame.origin.x = min(frame.minX, bounds.width - frame.width - 4)
+        let field = NSTextField(string: text)
+        field.placeholderString = placeholder
         field.frame = frame.insetBy(dx: -3, dy: -1)
         field.font = .systemFont(ofSize: 11.5)
         field.isBezeled = false
@@ -378,7 +484,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         field.cell?.isScrollable = true
         field.delegate = self
         editor = field
-        editedTab = id
+        edited = item
         addSubview(field)
         panel.acceptsKeys = true
         panel.makeKey()
@@ -387,15 +493,20 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
 
     func endRenaming(saving: Bool) {
-        guard let field = editor, let id = editedTab else { return }
+        guard let field = editor, let item = edited else { return }
         editor = nil
-        editedTab = nil
+        edited = nil
         let name = field.stringValue
         field.delegate = nil
         field.removeFromSuperview()
         (window as? StripPanel)?.releaseKeys()
         needsDisplay = true
-        if saving { onAction(.rename(id, name)) }
+        if saving {
+            switch item {
+            case .tab(let id): onAction(.rename(id, name))
+            case .group(let id): onAction(.renameGroup(id, name))
+            }
+        }
         onAction(.finishedRenaming)
     }
 

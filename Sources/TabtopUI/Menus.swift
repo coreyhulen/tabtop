@@ -63,6 +63,54 @@ struct MenuWindow {
     }
 }
 
+extension TabColor {
+    var dot: NSImage? {
+        NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [nsColor]))
+    }
+}
+
+struct GroupMenuBuilder {
+    let workspaces: Workspaces
+    let group: TabGroup
+    let displayNames: [(id: DisplayID, name: String)]
+    let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
+    let rename: () -> Void
+
+    static func title(of group: TabGroup, in workspaces: Workspaces) -> String {
+        let count = workspaces.members(of: group.id).count
+        return group.name.isEmpty ? "Unnamed (\(count) \(count == 1 ? "tab" : "tabs"))" : group.name
+    }
+
+    func build() -> NSMenu {
+        let id = group.id
+        let home = workspaces.members(of: id).first.flatMap { workspaces.strip(holding: $0)?.display }
+        var items: [NSMenuItem] = [
+            ActionItem("Rename Group…", rename),
+            submenu("Color", TabColor.allCases.map { color in
+                let item = ActionItem(color.rawValue.capitalized, checked: group.color == color) {
+                    act("group color") { $0.workspaces.setGroupColor(color, for: id) }
+                }
+                item.image = color.dot
+                return item
+            }),
+            ActionItem("New Tab in Group") { act("new tab") { $0.workspaces.addTab(in: id) } },
+        ]
+        if displayNames.count > 1 {
+            items.append(submenu("Move Group to Display", displayNames.map { display in
+                ActionItem(display.name, checked: display.id == home, enabled: display.id != home) {
+                    act("move group") { $0.workspaces.moveGroup(id, toDisplay: display.id) }
+                }
+            }))
+        }
+        items += [
+            .separator(),
+            ActionItem("Ungroup") { act("ungroup") { $0.workspaces.ungroup(id) } },
+            ActionItem("Close Group") { act("close group") { $0.workspaces.closeGroup(id) } },
+        ]
+        return .make("", items)
+    }
+}
+
 struct TabMenuBuilder {
     let desk: Desk
     let tab: Tab
@@ -73,6 +121,7 @@ struct TabMenuBuilder {
     let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
     let bringToFront: (WindowID) -> Void
     let rename: () -> Void
+    let nameNewGroup: (GroupID) -> Void
     let addTitleRule: () -> Void
 
     static let icons: [(name: String, symbol: String)] = [
@@ -106,6 +155,7 @@ struct TabMenuBuilder {
                 }
             }))
         }
+        items += groupItems()
         items.append(submenu("Layout", layoutItems()))
         items += floatItems()
         items += [.separator(), submenu("Assigned Apps", assignmentItems())]
@@ -131,6 +181,23 @@ struct TabMenuBuilder {
             ActionItem("Close Tabs to the Right", enabled: index < count - 1) { act("close right") { $0.workspaces.closeToRight(of: id) } },
         ]
         return .make("", items)
+    }
+
+    private func groupItems() -> [NSMenuItem] {
+        let id = tab.id
+        var items: [NSMenuItem] = [ActionItem("Add Tab to New Group") {
+            var group: GroupID?
+            act("new group") { group = $0.workspaces.addToNewGroup(id) }
+            if let group { nameNewGroup(group) }
+        }]
+        let others = displayNames.flatMap { workspaces.groups(on: $0.id) }.filter { $0.id != tab.group }
+        items.append(submenu("Add Tab to Group", others.map { group in
+            let item = ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act("group") { $0.workspaces.add(id, to: group.id) } }
+            item.image = group.color.dot
+            return item
+        }))
+        if tab.group != nil { items.append(ActionItem("Remove from Group") { act("ungroup tab") { $0.workspaces.removeFromGroup(id) } }) }
+        return items
     }
 
     private func floatItems() -> [NSMenuItem] {
@@ -197,8 +264,7 @@ struct TabMenuBuilder {
                 let item = ActionItem(color.rawValue.capitalized, checked: tab.color == color) {
                     act("color") { $0.workspaces.setColor(color, for: id) }
                 }
-                item.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(paletteColors: [color.nsColor]))
+                item.image = color.dot
                 return item
             }
     }

@@ -859,7 +859,7 @@ final class RandomUseTests: PlacementTestCase {
                 let now = Double(step) * 3
                 let window = mac.frames.keys.randomElement()!
                 let tab = desk.workspaces.strips.flatMap(\.tabs).randomElement()!.id
-                switch Int.random(in: 0..<21) {
+                switch Int.random(in: 0..<28) {
                 case 0: desk.workspaces.select(desk.workspaces.allTabs.filter { !desk.workspaces.isOther($0) || !desk.workspaces.windows(in: $0).isEmpty }.randomElement()!)
                 case 1: desk.workspaces.addTab()
                 case 2: desk.workspaces.close(tab)
@@ -890,6 +890,24 @@ final class RandomUseTests: PlacementTestCase {
                     drag.update(pointer: point, desk: desk, now: now)
                     drag.update(pointer: point, desk: desk, now: now + 1)
                     if let target = drag.target { desk.drop(window, on: target) }
+                case 21: desk.workspaces.addToNewGroup(tab)
+                case 22:
+                    if let group = desk.workspaces.allGroups.randomElement()?.id { desk.workspaces.add(tab, to: group) }
+                case 23:
+                    if let group = desk.workspaces.allGroups.randomElement()?.id { desk.workspaces.setCollapsed(Bool.random(), group) }
+                case 24:
+                    if let group = desk.workspaces.allGroups.randomElement()?.id {
+                        desk.workspaces.moveGroup(group, toDisplay: desk.displays.randomElement()!.id)
+                        desk.workspaces.moveGroup(group, to: .random(in: 0..<6))
+                    }
+                case 25:
+                    let group = desk.workspaces.allGroups.randomElement()?.id
+                    desk.workspaces.place(tab, at: TabSpot(index: .random(in: 0..<6), group: Bool.random() ? group : nil))
+                case 26:
+                    if let group = desk.workspaces.allGroups.randomElement()?.id {
+                        if Bool.random() { desk.workspaces.closeGroup(group) } else { desk.workspaces.ungroup(group) }
+                    }
+                case 27: desk.workspaces.nudge(tab, by: Bool.random() ? 1 : -1)
                 default: break
                 }
                 if mac.frames.count < 9 {
@@ -904,6 +922,7 @@ final class RandomUseTests: PlacementTestCase {
                     if mac.owners[id]!.bundle == finder { XCTAssertFalse(desk.workspaces.isOther(home)) }
                 }
                 for strip in desk.workspaces.strips { XCTAssertNotNil(desk.workspaces.tab(strip.activeID)) }
+                assertGroupsAreTidy(desk.workspaces)
             }
             for step in 0..<4 { mac.run(&desk, now: 1000 + Double(step)) }
             XCTAssertFalse(desk.hasUnfinishedMoves)
