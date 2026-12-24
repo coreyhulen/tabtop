@@ -27,6 +27,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
+    private let windowHider = WindowHider()
     private var statusItem: NSStatusItem?
     private var blocker: NSWindow?
     private var blockedBy: Blocker?
@@ -106,6 +107,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onChange = { [weak self] in
             self?.updateStrips()
             self?.followUpdateSetting()
+            self?.followNameSetting()
             if self?.controlServer?.isWatched == true { self?.controlFeed?.changed() }
         }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
@@ -122,6 +124,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         placeStrips()
         manager.start()
         followUpdateSetting()
+    }
+
+    private func followNameSetting() {
+        guard let hides = manager?.desk.workspaces.settings.hidesNamesFromViewers else { return }
+        windowHider.isOn = hides
+        panels.values.forEach { $0.hidesNames = hides }
     }
 
     private func followUpdateSetting() {
@@ -438,6 +446,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             panels[display.id] = panel
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
         }
+        followNameSetting()
         showOrHideStrips()
         panels.values.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
         if let settingsWindow, let screen = settingsWindow.screen ?? NSScreen.main {
@@ -503,6 +512,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         showOrHideStrips()
         updateSettings()
         updateEditor()
+        windowHider.hideShownWindows()
         CATransaction.flush()
     }
 

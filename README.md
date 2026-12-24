@@ -150,6 +150,9 @@ What it saves stays in `~/Library/Application Support/Tabtop`: your tabs, rules 
 which AI apps connected. Window titles are never saved or logged. It keeps a scrambled form of some titles, to recognize a
 window again.
 
+Tab and group names are covered in screen recordings and shared screens, while you still see them. You can turn that off in
+Settings > General. [What it covers and what it does not](docs/guide.md#recordings-and-shared-screens).
+
 If you connect an AI app, that app receives what it reads from Tabtop and handles it by its own rules, which can include
 sending it to the company that makes it.
 

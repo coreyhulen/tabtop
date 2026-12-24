@@ -40,7 +40,7 @@ struct AISettings: View {
                 Toggle("Share window titles with AI apps", isOn: model.setting(\.sharesTitlesWithAI, SettingChange.sharesTitlesWithAI))
                 Toggle(isOn: model.setting(\.letsAIChangeProtected, SettingChange.letsAIChangeProtected)) {
                     Text("Let AI apps change these")
-                    Text("Shortcuts, open at login, sharing titles, the whole setup, installing the command, updating or quitting Tabtop, and undoing past your own changes.")
+                    Text("Shortcuts, open at login, sharing titles, showing names in recordings, the whole setup, installing the command, updating or quitting Tabtop, and undoing past your own changes.")
                 }
             } header: { Text("What AI apps may do") }.disabled(!model.state.settings.allowsAI)
             changes

@@ -4,11 +4,11 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), checksForUpdates(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), checksForUpdates(Bool), hidesNamesFromViewers(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case switchesToOpenedApps, autoCollapsesGroups, checksForUpdates, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case switchesToOpenedApps, autoCollapsesGroups, checksForUpdates, hidesNamesFromViewers, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
@@ -16,6 +16,7 @@ public enum SettingChange: Equatable {
         case .switchesToOpenedApps: return .switchesToOpenedApps
         case .autoCollapsesGroups: return .autoCollapsesGroups
         case .checksForUpdates: return .checksForUpdates
+        case .hidesNamesFromViewers: return .hidesNamesFromViewers
         case .defaultLayout: return .defaultLayout
         case .defaultGap: return .defaultGap
         case .allowsAI: return .allowsAI
@@ -450,6 +451,7 @@ extension Desk {
                 case .switchesToOpenedApps(let value): $0.switchesToOpenedApps = value
                 case .autoCollapsesGroups(let value): $0.autoCollapsesGroups = value
                 case .checksForUpdates(let value): $0.checksForUpdates = value
+                case .hidesNamesFromViewers(let value): $0.hidesNamesFromViewers = value
                 case .defaultLayout(let kind): $0.defaultLayout = kind
                 case .defaultGap(let gap): $0.defaultGap = gap
                 case .allowsAI(let value): $0.allowsAI = value

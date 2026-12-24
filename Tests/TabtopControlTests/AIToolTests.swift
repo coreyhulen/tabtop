@@ -188,6 +188,7 @@ final class AIToolTests: AITestCase {
         let setup = done("export_setup")
         let tries: [(String, JSONValue)] = [
             ("change_shortcuts", ["operation": "reset"]), ("import_setup", ["setup": setup, "dry_run": true]), ("change_settings", ["name": "open-at-login", "value": true]),
+            ("change_settings", ["name": "hide-names-from-viewers", "value": false]),
             ("change_settings", ["name": "ai-sees-titles", "value": "on"]), ("undo_import", ["force": true]), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
         ]
         for (name, input) in tries { XCTAssertTrue(refusal(name, input).contains("Let AI apps change these"), name) }
