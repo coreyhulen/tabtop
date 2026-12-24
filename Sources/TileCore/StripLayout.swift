@@ -26,7 +26,6 @@ public struct StripGroup: Equatable {
 
 public struct StripLayout: Equatable {
     public static let compactHeight: CGFloat = 26
-    public static let tallHeight: CGFloat = 32
     static let leading: CGFloat = 38
     static let plusSize: CGFloat = 20
     static let trailing: CGFloat = 50
@@ -36,7 +35,9 @@ public struct StripLayout: Equatable {
     static let widest: CGFloat = 220
     static let chipGap: CGFloat = 4
     static let narrowestChip: CGFloat = 22
+    static let crowdedChip: CGFloat = 155
     static let chipShare: CGFloat = 0.4
+    static let roomyTab: CGFloat = 100
 
     public enum Hit: Equatable { case tab(Int), close(Int), group(Int), plus, other, desktop, settings, empty }
 
@@ -57,12 +58,12 @@ public struct StripLayout: Equatable {
         self.groups = groups
         let room = width - Self.leading - Self.plusSize - Self.trailing
             - (hasOther ? Self.otherWidth + Self.otherGap : 0)
-        let wanted = groups.map(\.width).reduce(0, +)
-        let scale = wanted > room * Self.chipShare ? room * Self.chipShare / wanted : 1
-        let chipWidths = groups.map { max(($0.width * scale).rounded(.down), Self.narrowestChip) }
         let hidden = groups.filter(\.group.isCollapsed).map(\.count).reduce(0, +)
-        let left = room - chipWidths.reduce(0, +) - CGFloat(groups.count) * Self.chipGap
-        let tabWidth = max(min(Self.widest, (left / CGFloat(max(count - hidden, 1))).rounded(.down)), 1)
+        let shown = CGFloat(max(count - hidden, 1))
+        let gaps = CGFloat(groups.count) * Self.chipGap
+        let chipWidths = Self.chipWidths(wanted: groups.map(\.width), room: room, spare: room - gaps - shown * Self.roomyTab)
+        let left = room - chipWidths.reduce(0, +) - gaps
+        let tabWidth = max(min(Self.widest, (left / shown).rounded(.down)), 1)
         self.tabWidth = tabWidth
 
         var starts: [CGFloat] = []
@@ -82,6 +83,22 @@ public struct StripLayout: Equatable {
         starts.append(x)
         self.starts = starts
         self.chips = chips
+    }
+
+    private static func chipWidths(wanted: [CGFloat], room: CGFloat, spare: CGFloat) -> [CGFloat] {
+        let crowded = wanted.map { min($0, crowdedChip) }.reduce(0, +)
+        let limit = widthLimit(for: wanted, sharing: max(min(crowded, room * chipShare), spare))
+        return wanted.map { max(min($0, limit), narrowestChip) }
+    }
+
+    private static func widthLimit(for wanted: [CGFloat], sharing room: CGFloat) -> CGFloat {
+        var left = room
+        for (index, width) in wanted.sorted().enumerated() {
+            let share = (left / CGFloat(wanted.count - index)).rounded(.down)
+            if width > share { return share }
+            left -= width
+        }
+        return .infinity
     }
 
     public func groupIndex(of tab: Int) -> Int? { groups.firstIndex { $0.tabs.contains(tab) } }
@@ -117,7 +134,7 @@ public struct StripLayout: Equatable {
     }
 
     public func showsClose(isActive: Bool, isHovered: Bool) -> Bool {
-        tabWidth >= 100 || tabWidth >= 64 && isHovered || tabWidth >= 80 && isActive
+        tabWidth >= Self.roomyTab || tabWidth >= 64 && isHovered || tabWidth >= 80 && isActive
     }
 
     public var showsName: Bool { tabWidth >= 64 }

@@ -1032,7 +1032,7 @@ final class RandomUseTests: PlacementTestCase {
                 case 10:
                     let setup = setups.randomElement()!
                     mac.displays = setup.map(\.bounds)
-                    desk.displaysChanged(to: desk.workspaces.settings.usesTallStrip ? setup.map { $0.reservingStrip(6) } : setup)
+                    desk.displaysChanged(to: setup)
                 case 11:
                     mac.frames[window] = nil
                     _ = desk.remove([window], now: now)
@@ -1040,7 +1040,7 @@ final class RandomUseTests: PlacementTestCase {
                 case 13: desk.setFloating(window, Bool.random())
                 case 14: if let rule = desk.rule(of: window) { desk.setFloats(rule, Bool.random()) }
                 case 15: desk.alwaysFloat(window, Bool.random())
-                case 16: desk.changeSettings { $0.usesTallStrip.toggle() }
+                case 16: desk.changeSettings { $0.autoCollapsesGroups.toggle() }
                 case 17: if let rule = desk.workspaces.rules.randomElement()?.rule { desk.removeRule(rule) }
                 case 18, 19:
                     var drag = WindowDrag(window: window)

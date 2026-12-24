@@ -366,11 +366,19 @@ final class AIUndoTests: AITestCase {
     }
 
     func testUndoSettingsKeepsThePersonsChoicesAboutAI() {
-        done("change_settings", ["name": "strip-height", "value": "regular"])
+        done("change_settings", ["name": "auto-collapse-groups", "value": false])
         ok("settings", "set", "ai-sees-titles", "on")
         done("undo")
-        XCTAssertFalse(host.desk.workspaces.settings.usesTallStrip)
+        XCTAssertTrue(host.desk.workspaces.settings.autoCollapsesGroups)
         XCTAssertTrue(host.desk.workspaces.settings.sharesTitlesWithAI)
+    }
+
+    func testAnAIAppThatStillSetsTheStripHeightIsToldItIsAlwaysCompact() {
+        let answer = use("change_settings", ["name": "strip-height", "value": "regular"])
+        XCTAssertNil(answer.error)
+        XCTAssertEqual(answer.result?["changed"], false)
+        XCTAssertEqual(answer.result?["message"], "strip-height is no longer a setting, because the strip is always compact. Nothing was changed.")
+        XCTAssertEqual(host.aiChanges.all.count, 0)
     }
 
     func testUndoOpenAtLoginAndSharingTitles() {

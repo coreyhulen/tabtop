@@ -540,7 +540,7 @@ final class PreferencesTests: DeskTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)), Preferences())
 
         desk.changeSettings {
-            $0.usesTallStrip = true
+            $0.autoCollapsesGroups = false
             $0.defaultLayout = .grid
             $0.shortcuts.clear(.float)
         }
@@ -567,18 +567,13 @@ final class PreferencesTests: DeskTestCase {
         XCTAssertEqual(desk.workspaces.layout(of: desk.other()).kind, .free)
     }
 
-    func testStripHeightMovesWindowsBothWays() {
-        let mac = FakeMac([external])
-        mac.add(1, "a", small)
-        var desk = start(mac, [external])
-        desk.setLayout(.even, of: desk.active())
-        mac.run(&desk, now: 1)
-        for (tall, top) in [(true, CGFloat(57)), (false, 51)] {
-            desk.changeSettings { $0.usesTallStrip = tall }
-            mac.run(&desk, focusing: false, now: 2)
-            XCTAssertEqual(mac.frames[1], CGRect(x: 0, y: top, width: 2560, height: 1440 - top))
-        }
-        XCTAssertEqual(desk.displays, [external])
+    func testSetupsSavedWithATallStripLoad() throws {
+        var desk = Desk(displays: [external])
+        desk.changeSettings { $0.defaultGap = 8 }
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(desk.workspaces.settings)) as? [String: Any])
+        XCTAssertNil(json["usesTallStrip"])
+        json["usesTallStrip"] = true
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONSerialization.data(withJSONObject: json)), desk.workspaces.settings)
     }
 
     func testSwitchingToOpenedAppsCanBeTurnedOff() {

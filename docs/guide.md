@@ -144,6 +144,7 @@ Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has 
 tabs. The line goes up and around the tab you are in, as in Chrome. A new group gets a random emoji
 as its icon. Pick another, or No Icon, in its right-click menu. Without a name or an icon it shows a dot.
 
+- The chip shows the whole name when the strip has room. With many tabs open, the longest names are shortened first.
 - Click the chip to open the group and go to its first tab, or run `tabtop group select`. Click it again on the first tab
   to close the group. Closing the group you are in goes to the nearest tab outside it. If there is none, the group stays
   open.
