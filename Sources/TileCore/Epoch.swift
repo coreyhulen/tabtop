@@ -12,9 +12,11 @@ public final class Epoch {
         return number
     }
 
-    public func advance() {
+    @discardableResult
+    public func advance() -> Int {
         lock.lock()
         defer { lock.unlock() }
         number += 1
+        return number
     }
 }

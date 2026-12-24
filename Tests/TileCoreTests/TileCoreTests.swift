@@ -34,6 +34,46 @@ final class ParkingTests: XCTestCase {
         XCTAssertEqual(Parking.visibleSize(offScreen, [main]), .zero)
     }
 
+    private func sliver(_ window: CGRect, _ displays: [CGRect]) -> CGFloat {
+        var landed = Parking.origin(for: window, displays: displays)
+        landed.y += 1 - Parking.tallestSliver
+        return Parking.visibleArea(CGRect(origin: landed, size: window.size), displays)
+    }
+
+    func testShowsOneSliverInEveryArrangement() {
+        let external = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let laptop = CGSize(width: 1512, height: 982)
+        let arrangements: [String: CGPoint] = [
+            "right, top": CGPoint(x: 2560, y: 0),
+            "right, bottom": CGPoint(x: 2560, y: 458),
+            "right, lower": CGPoint(x: 2560, y: 900),
+            "left, top": CGPoint(x: -1512, y: 0),
+            "left, bottom": CGPoint(x: -1512, y: 458),
+            "above": CGPoint(x: 500, y: -982),
+            "below": CGPoint(x: 500, y: 1440),
+            "below, left edges aligned": CGPoint(x: 0, y: 1440),
+        ]
+        for (name, origin) in arrangements {
+            let displays = [external, CGRect(origin: origin, size: laptop)]
+            for home in displays {
+                let window = CGRect(x: home.minX + 50, y: home.minY + 60, width: 1200, height: 800)
+                XCTAssertLessThanOrEqual(sliver(window, displays), 41, name)
+            }
+        }
+    }
+
+    func testSingleDisplayExpectsOneSliver() {
+        XCTAssertEqual(sliver(window, [main]), 41)
+    }
+
+    func testRecognizesParkedWindows() {
+        let landed = CGRect(x: 1511, y: 942, width: 800, height: 600)
+        XCTAssertTrue(Parking.isParked(landed, displays: [main]))
+        XCTAssertTrue(Parking.isParked(landed.offsetBy(dx: -2310, dy: 12), displays: [main]))
+        XCTAssertFalse(Parking.isParked(window, displays: [main]))
+        XCTAssertFalse(Parking.isParked(landed.offsetBy(dx: -100, dy: 0), displays: [main]))
+    }
+
     func testNoDisplaysLeavesWindowAlone() {
         XCTAssertEqual(Parking.origin(for: window, displays: []), window.origin)
     }
@@ -62,6 +102,18 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(try Journal.load(from: url), journal)
         try Journal.remove(at: url)
         XCTAssertNil(try Journal.load(from: url))
+    }
+
+    func testReadsJournalWithoutSizes() throws {
+        let old = Data(#"{"entries":[{"pid":1,"windowID":2,"x":3,"y":4}]}"#.utf8)
+        let entry = try JSONDecoder().decode(Journal.self, from: old).entries[0]
+        XCTAssertEqual(entry.frame(currentSize: CGSize(width: 5, height: 6)), CGRect(x: 3, y: 4, width: 5, height: 6))
+    }
+
+    func testDropsEntriesWhoseWindowIsGoneOrReused() {
+        let entries = [1, 2, 3].map { Journal.Entry(pid: 10, windowID: $0, origin: .zero) }
+        let kept = Journal(entries: entries).keeping(windowsOwnedBy: [1: 10, 2: 99])
+        XCTAssertEqual(kept.entries.map(\.windowID), [1])
     }
 }
 

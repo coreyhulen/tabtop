@@ -1,21 +1,37 @@
 import CoreGraphics
 
-/// Finds where to park a window so that only a 1-point sliver stays on screen.
-/// All rectangles use the global top-left origin that Accessibility uses.
 public enum Parking {
+    public static let tallestSliver: CGFloat = 41
+
     public static func origin(for window: CGRect, displays: [CGRect]) -> CGPoint {
         guard let home = homeDisplay(for: window, displays: displays) else { return window.origin }
-        let bottomRight = CGPoint(x: home.maxX - 1, y: home.maxY - 1)
-        let bottomLeft = CGPoint(x: home.minX + 1 - window.width, y: home.maxY - 1)
-
-        // With several displays, a corner can spill onto a neighbor. Use the one that shows least.
-        let rightArea = visibleArea(CGRect(origin: bottomRight, size: window.size), displays)
-        let leftArea = visibleArea(CGRect(origin: bottomLeft, size: window.size), displays)
-        return rightArea <= leftArea ? bottomRight : bottomLeft
+        let ordered = [home] + displays.filter { $0 != home }
+        let candidates = ordered.flatMap { corners(of: $0, width: window.width) }
+        return candidates.enumerated().min { a, b in
+            let areaA = expectedVisibleArea(at: a.element, size: window.size, displays)
+            let areaB = expectedVisibleArea(at: b.element, size: window.size, displays)
+            return areaA == areaB ? a.offset < b.offset : areaA < areaB
+        }!.element
     }
 
-    /// The display showing most of the window, or the first display if none shows it.
-    static func homeDisplay(for window: CGRect, displays: [CGRect]) -> CGRect? {
+    public static func isParked(_ frame: CGRect, displays: [CGRect]) -> Bool {
+        displays.contains { display in
+            frame.minY >= display.maxY - tallestSliver - 20 && frame.minY <= display.maxY + 2
+                && corners(of: display, width: frame.width).contains { abs($0.x - frame.minX) <= 2 }
+        }
+    }
+
+    private static func corners(of display: CGRect, width: CGFloat) -> [CGPoint] {
+        [CGPoint(x: display.maxX - 1, y: display.maxY - 1),
+         CGPoint(x: display.minX + 1 - width, y: display.maxY - 1)]
+    }
+
+    private static func expectedVisibleArea(at corner: CGPoint, size: CGSize, _ displays: [CGRect]) -> CGFloat {
+        let landed = CGRect(x: corner.x, y: corner.y + 1 - tallestSliver, width: size.width, height: size.height)
+        return visibleArea(landed, displays)
+    }
+
+    public static func homeDisplay(for window: CGRect, displays: [CGRect]) -> CGRect? {
         let best = displays.max { area($0.intersection(window)) < area($1.intersection(window)) }
         guard let best, area(best.intersection(window)) > 0 else { return displays.first }
         return best

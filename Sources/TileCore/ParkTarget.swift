@@ -1,12 +1,21 @@
 import CoreGraphics
 
 public struct DisplayArea: Equatable {
+    public let id: DisplayID
     public let bounds: CGRect
     public let usable: CGRect
 
-    public init(bounds: CGRect, usable: CGRect) {
+    public init(id: DisplayID = "", bounds: CGRect, usable: CGRect) {
+        self.id = id
         self.bounds = bounds
         self.usable = usable
+    }
+
+    public func reservingStrip() -> DisplayArea {
+        let height = StripLayout.height
+        return DisplayArea(id: id, bounds: bounds,
+                           usable: CGRect(x: usable.minX, y: usable.minY + height,
+                                          width: usable.width, height: usable.height - height))
     }
 
     public static func topLeftOrigin(fromAppKit rect: CGRect, primaryHeight: CGFloat) -> CGRect {
