@@ -60,6 +60,30 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(four[3]?.origin, CGPoint(x: 0, y: 745))
     }
 
+    func testSplitLayoutsFromOneToEightWindows() {
+        let expected: [[CGFloat]] = [[2560], [1280, 1280]] + Array(repeating: [853, 854, 853], count: 6)
+        for kind in [LayoutKind.splitRight, .splitLeft] {
+            for count in 1...8 {
+                let frames = frames(layout(kind, WindowID(count)))
+                XCTAssertEqual(widths(frames), expected[count - 1], "\(kind) \(count)")
+                XCTAssertEqual(Set(frames.values.map { "\($0)" }).count, min(count, 4))
+                if count < 4 { XCTAssertTrue(frames.values.allSatisfy { $0.height == area.height }) }
+            }
+        }
+    }
+
+    func testResizingTheSplitColumnChangesOnlyItsOwnHeights() {
+        for (kind, upper, lower) in [(LayoutKind.splitRight, WindowID(3), WindowID(4)), (.splitLeft, 1, 2)] {
+            var layout = layout(kind, 4)
+            let before = frames(layout)
+            layout.resize(upper, from: before[upper]!, edges: [.down: 100], in: area, setup: "s", present: { _ in true }, minimum: { _ in .zero })
+            let after = frames(layout)
+            XCTAssertEqual(after[upper]!.height, 795, accuracy: 1)
+            XCTAssertEqual(after[lower]!.height, 595, accuracy: 1)
+            for id in before.keys where id != upper && id != lower { XCTAssertEqual(after[id], before[id]) }
+        }
+    }
+
     func testFreePlacesNothing() {
         XCTAssertTrue(frames(layout(.free, 5)).isEmpty)
     }

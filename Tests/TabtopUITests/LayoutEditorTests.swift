@@ -686,6 +686,12 @@ final class LayoutEditorTests: XCTestCase {
         }
     }
 
+    func testTheEditorDrawsTheSplitLayouts() throws {
+        for kind in [LayoutKind.splitRight, .splitLeft] {
+            for dark in [false, true] { try picture(editor(model(desk(4, kind)), dark: dark), "editor-\(kind)-\(dark ? "dark" : "light")") }
+        }
+    }
+
     func testTheEditorRendersADragAndAFreeLayoutAndRules() throws {
         let dragging = model(desk(4, .grid))
         dragging.put(4, .shelf)

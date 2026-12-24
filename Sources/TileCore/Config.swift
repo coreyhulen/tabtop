@@ -102,6 +102,8 @@ extension LayoutKind {
         case .wideRight: return "25-25-50"
         case .largeLeft: return "large-left"
         case .largeRight: return "large-right"
+        case .splitRight: return "split-right"
+        case .splitLeft: return "split-left"
         case .even, .grid, .rows, .free: return rawValue
         }
     }
@@ -109,7 +111,7 @@ extension LayoutKind {
     public static let explained = """
         even: up to four equal columns. 50-50, 33-67, 67-33 and 33-33-33: columns of those widths. wide-plus-two: 50, 25 and 25. \
         25-50-25 and 25-25-50: the same with the wide one elsewhere. grid: two by two. large-left and large-right: one large, two stacked beside it. \
-        rows: two rows. free: nothing is tiled.
+        split-right and split-left: three equal columns, the one on that side split into top and bottom. rows: two rows. free: nothing is tiled.
         """
 
     public init?(word: String) {

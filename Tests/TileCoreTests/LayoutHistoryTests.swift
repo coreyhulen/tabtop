@@ -54,7 +54,7 @@ final class LayoutHistoryTests: DeskTestCase {
         let tab = desk.workspaces.strips[0].tabs[0].id
         edit(&desk) { $0.choose(.rows, from: $1) }
         mac.add(9, "app9", CGRect(x: 50, y: 200, width: 900, height: 700))
-        settle(&desk)
+        _ = observe(&desk, mac, .opened, now: now)
         desk.moveByHand(9, to: tab)
         settle(&desk)
         XCTAssertTrue(desk.workspaces.windows(in: tab).contains(9))

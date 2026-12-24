@@ -33,7 +33,7 @@ private extension Side {
 }
 
 struct LayoutChoices: View {
-    static let perRow = 7
+    static let perRow = 8
     @ObservedObject var model: LayoutEditorModel
     @FocusState private var isFocused: Bool
 
@@ -41,7 +41,7 @@ struct LayoutChoices: View {
         let kinds = LayoutKind.allCases
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(stride(from: 0, to: kinds.count, by: Self.perRow)), id: \.self) { start in
-                HStack(spacing: 6) { ForEach(kinds[start..<min(start + Self.perRow, kinds.count)], id: \.self, content: button) }
+                HStack(spacing: 5) { ForEach(kinds[start..<min(start + Self.perRow, kinds.count)], id: \.self, content: button) }
             }
         }
         .focusable().focused($isFocused).focusEffectDisabled()
@@ -60,7 +60,7 @@ struct LayoutChoices: View {
                 LayoutPicture(kind: kind, isChosen: isChosen).frame(width: 46, height: 29)
                 Text(kind.caption).font(.system(size: 10)).foregroundStyle(isChosen ? .primary : .secondary).lineLimit(1)
             }
-            .frame(width: 80, height: 50)
+            .frame(width: 74, height: 50)
             .background(isChosen ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7))
             .overlay {
                 if isChosen { RoundedRectangle(cornerRadius: 7).strokeBorder(Color.accentColor, lineWidth: isFocused ? 2.5 : 1) }
