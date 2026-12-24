@@ -63,6 +63,13 @@ public enum Commands {
         if let color, color.custom != nil { try call.act(.rememberColor(color)) }
     }
 
+    private static func style(_ group: GroupID, _ color: TabColor?, _ icon: String?, _ call: Call) throws {
+        if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
+        if let color { try call.act(.colorGroup(group, color)) }
+        try remember(color, call)
+        if call.has("icon") { try call.act(.iconGroup(group, icon)) }
+    }
+
     private static func goTo(_ tab: TabID?, _ call: Call) throws -> Answer {
         guard let tab else { throw ControlError.refused("There is no such tab.") }
         try call.act(.selectTab(tab), asksForFocus: true)
@@ -155,10 +162,18 @@ public enum Commands {
         ], actions: [.newGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor]) { call in
             let (tab, color, icon) = (try call.normalTab(), try call.color(), try call.icon())
             guard let group = try call.act(.newGroup(tab)).group else { throw ControlError.refused("The group could not be made.") }
-            if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
-            if let color { try call.act(.colorGroup(group, color)) }
-            try remember(color, call)
-            if call.has("icon") { try call.act(.iconGroup(group, icon)) }
+            try style(group, color, icon, call)
+            return Answer(result: call.json(group: group), message: "Made a group with tab \(call.label(tab)).")
+        },
+        command("group new-with-tab", "Make a tab in a new group. The group gets a random emoji unless you add --icon.", [
+            .option("name", .text, "The group's name."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."),
+            .option("display", .display, "Where to put it."), select,
+        ], actions: [.newTabInNewGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor, .selectTab]) { call in
+            let (display, color, icon) = (call.has("display") ? try call.display() : nil, try call.color(), try call.icon())
+            let made = try call.act(.newTabInNewGroup(on: display, selects: false))
+            guard let tab = made.tab, let group = made.group else { throw ControlError.refused("The group could not be made.") }
+            try style(group, color, icon, call)
+            if call.has("select") { try call.act(.selectTab(tab), asksForFocus: true) }
             return Answer(result: call.json(group: group), message: "Made a group with tab \(call.label(tab)).")
         },
         command("group add", "Add a tab to a group.", [tab, .argument("group", .group, "A group: its name or id, or current.")], actions: [.joinGroup]) { call in

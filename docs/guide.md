@@ -20,6 +20,12 @@ It has Edit Layout, "Bring to Front" with the tab's windows, and the items for t
 - Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
 - Duplicate, move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
 
+## The strip's right-click menu
+
+Right-click an empty part of the strip for New Tab, New Tab Group and Settings. New Tab Group makes a tab in a new group and
+lets you type the group's name. The command is `tabtop group new-with-tab --select`. To reopen a closed tab, press
+Ctrl-Shift-Cmd-T or run `tabtop tab reopen`. To quit, use the menu bar icon.
+
 ## The layout editor
 
 Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. No window moves until you press
@@ -124,9 +130,9 @@ Tabtop waits about a second after such an app launches, so its windows are match
 
 ## Tab groups
 
-Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has a name, a color and a line under its
-tabs. The line goes up and around the tab you are in, as in Chrome. A new group gets a random emoji
-as its icon. Pick another, or No Icon, in its right-click menu. Without a name or an icon it shows a dot.
+Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the strip for
+New Tab Group. A group has a name, a color and a line under its tabs. The line goes up and around the tab you are in, as in
+Chrome. A new group gets a random emoji as its icon. Pick another, or No Icon, in its right-click menu. Without a name or an icon it shows a dot.
 
 - The chip shows the whole name when the strip has room. With many tabs open, the longest names are shortened first.
 - Click the chip to open the group and go to its first tab, or run `tabtop group select`. Click it again on the first tab
