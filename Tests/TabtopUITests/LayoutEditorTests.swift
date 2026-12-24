@@ -406,7 +406,7 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.tint(2), .gray)
     }
 
-    func testFinderAndMinimizedWindowsCannotBeDragged() {
+    func testMinimizedWindowsCannotBeDraggedAndFinderCan() {
         var desk = desk(2)
         let tab = desk.workspaces.strips[0].tabs[0].id
         _ = desk.observe([WindowInfo(id: 9, pid: 9, bundleID: Workspaces.finder, frame: CGRect(x: 0, y: 100, width: 300, height: 300))], arrival: .opened, versions: [:], now: 0)
@@ -417,10 +417,13 @@ final class LayoutEditorTests: XCTestCase {
         desk.arrange()
         let model = model(desk)
         XCTAssertEqual(model.preview.away, [2])
-        for id: WindowID in [2, 9] {
-            model.drag(id, to: CGPoint(x: 50, y: 50))
-            XCTAssertNil(model.drag, "\(id)")
-        }
+        model.drag(2, to: CGPoint(x: 50, y: 50))
+        XCTAssertNil(model.drag)
+        XCTAssertNotNil(model.preview.tile(of: 9))
+        model.put(9, .shelf)
+        XCTAssertEqual(model.preview.floating, [9])
+        model.pin(9, number: 1)
+        XCTAssertEqual(model.pinType(9), "1st window")
     }
 
     func testDoneHandsOverOneDraftAndCancelNone() {

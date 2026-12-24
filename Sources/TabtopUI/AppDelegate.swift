@@ -213,7 +213,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 self?.giveFocusBack()
             }
             DispatchQueue.global(qos: .userInitiated).async { [weak model] in
-                let apps = InstalledApp.findAll().filter { $0.bundleID != Workspaces.finder && $0.bundleID != Engine.appBundleID }
+                let apps = InstalledApp.findAll().filter { $0.bundleID != Engine.appBundleID }
                 DispatchQueue.main.async { model?.apps = apps }
             }
         }
@@ -568,7 +568,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
             names[id] = url?.deletingPathExtension().lastPathComponent ?? id
         }
-        names[Workspaces.finder] = nil
         return names.map { MenuApp(bundleID: $0.key, name: $0.value) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

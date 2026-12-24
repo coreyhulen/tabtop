@@ -72,8 +72,7 @@ enum AITools {
         ]),
         operations("edit_app_rules", "Choose where apps open", """
             Change the rules that decide which tab an app's windows open in, which area of its layout they take, and whether they float. \
-            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too. \
-            Finder takes no rules.
+            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too.
             """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app unassign", "window always-float"],
                    removesThings: true, shows: [.rules]),
         operations("show_desktop", "Show or hide the desktop", "Show the desktop on a display, or go back to its tab.", ["desktop show", "desktop hide", "desktop toggle"]),

@@ -340,24 +340,18 @@ struct WindowControls: ViewModifier {
     }
 
     @ViewBuilder private var menu: some View {
-        if canChange {
-            Button(model.isFloating(window) ? "Put in the Layout" : "Float") { model.toggleFloating(window) }.disabled(!model.canMove(window))
-            Toggle("Fill Screen", isOn: Binding(get: { model.fillsScreen(window) }, set: { _ in model.toggleFillScreen(window) })).disabled(!model.canFillScreen(window))
-            Divider()
-            Toggle("Always Open This Window Here", isOn: Binding(get: { model.alwaysOpensHere(window) }, set: { _ in model.toggleAlwaysOpensHere(window) }))
-            Toggle("Always Open This Window in This Area", isOn: Binding(get: { model.alwaysOpensInThisArea(window) }, set: { _ in model.toggleAlwaysOpensInThisArea(window) }))
-                .disabled(model.area(of: window) == nil)
-            Toggle("Always Open All \(model.appName(window)) Windows Here", isOn: Binding(get: { model.opensAllHere(window) }, set: { _ in model.toggleAppOpensHere(window) }))
-            if let rule = model.rule(for: window) { SwitchToggle(model: model, rule: rule) }
-            Divider()
-            Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
-            Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
-        } else {
-            Text("Finder always floats")
-        }
+        Button(model.isFloating(window) ? "Put in the Layout" : "Float") { model.toggleFloating(window) }.disabled(!model.canMove(window))
+        Toggle("Fill Screen", isOn: Binding(get: { model.fillsScreen(window) }, set: { _ in model.toggleFillScreen(window) })).disabled(!model.canFillScreen(window))
+        Divider()
+        Toggle("Always Open This Window Here", isOn: Binding(get: { model.alwaysOpensHere(window) }, set: { _ in model.toggleAlwaysOpensHere(window) }))
+        Toggle("Always Open This Window in This Area", isOn: Binding(get: { model.alwaysOpensInThisArea(window) }, set: { _ in model.toggleAlwaysOpensInThisArea(window) }))
+            .disabled(model.area(of: window) == nil)
+        Toggle("Always Open All \(model.appName(window)) Windows Here", isOn: Binding(get: { model.opensAllHere(window) }, set: { _ in model.toggleAppOpensHere(window) }))
+        if let rule = model.rule(for: window) { SwitchToggle(model: model, rule: rule) }
+        Divider()
+        Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
+        Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
     }
-
-    private var canChange: Bool { model.desk.records[window].map { $0.info.bundleID != Workspaces.finder } ?? false }
 }
 
 struct LayoutBoard: View {

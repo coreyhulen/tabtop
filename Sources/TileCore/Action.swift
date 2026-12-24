@@ -224,14 +224,10 @@ extension Desk {
 
     private func needGroup(_ id: GroupID) throws { try need(workspaces.group(id) != nil, "That group is no longer there.") }
     private func needDisplay(_ id: DisplayID) throws { try need(workspaces.strip(on: id) != nil, "That display is not connected.") }
-    private func needApp(_ bundleID: String) throws {
-        try need(bundleID != Workspaces.finder, "Finder always opens in the current tab and floats, so it takes no rules.")
-    }
 
     private func needWindow(_ id: WindowID) throws { try need(records[id] != nil, "Tabtop does not manage that window.") }
 
     private func needRule(_ rule: AppRule) throws {
-        try needApp(rule.bundleID)
         try need(workspaces.rules.contains { $0.rule == rule } || rule == .all(rule.bundleID), "There is no such rule.")
     }
 
@@ -325,7 +321,7 @@ extension Desk {
             if case .newTab(let display, _) = target { try needDisplay(display) }
             if case .dock(let tab, _) = target {
                 try needTab(tab)
-                try need(records[window]?.isFinder == false && records[window]?.info.isResizable == true, "That window cannot be tiled.")
+                try need(records[window]?.info.isResizable == true, "That window cannot be tiled.")
                 try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
             }
             if case .tab(let tab) = target {
@@ -336,7 +332,7 @@ extension Desk {
             return ActionResult(tab: workspaces.windows[window])
         case .floatWindow(let window, let value):
             try needWindow(window)
-            try need(canFloat(window), "That window cannot switch between floating and tiled. Finder always floats, and nothing is tiled in the free layout or in Other.")
+            try need(canFloat(window), "That window cannot switch between floating and tiled. Windows with a fixed size always float, and nothing is tiled in the free layout or in Other.")
             setFloating(window, value, replacing: true)
         case .maximizeWindow(let window, let value):
             try needWindow(window)
@@ -356,7 +352,7 @@ extension Desk {
             try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
             for window in windows {
                 try needWindow(window)
-                try need(!records[window]!.isFinder && records[window]!.info.isResizable, "Window \(window) cannot be tiled. Finder and windows with a fixed size always float.")
+                try need(records[window]!.info.isResizable, "Window \(window) cannot be tiled. Windows with a fixed size always float.")
             }
             order(places, in: tab)
         case .focusSide(let side):
@@ -387,7 +383,6 @@ extension Desk {
             try setShares(sizes, column: column, of: tab)
         case .applyDefaults: applyDefaultsToEveryTab()
         case .assignApp(let bundleID, let tab):
-            try needApp(bundleID)
             try needTab(tab)
             assignApp(bundleID, to: tab)
         case .unassignApp(let bundleID):
@@ -395,12 +390,10 @@ extension Desk {
             assignApp(bundleID, to: nil)
         case .assignWindow(let window, let tab, let number):
             try needWindow(window)
-            try needApp(records[window]!.info.bundleID)
             try needTab(tab)
             try need(number.map(Config.windowNumbers.contains) ?? true, "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
             assignWindow(window, to: tab, number: number)
         case .addWindowRule(let bundleID, let tab, let number):
-            try needApp(bundleID)
             try needTab(tab)
             guard let number else { addWindowRule(bundleID, to: tab); break }
             try need(Config.windowNumbers.contains(number), "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
@@ -415,7 +408,6 @@ extension Desk {
             case .title(let bundleID, let text): setArea(area, ofTitleRule: text, for: bundleID)
             }
         case .addTitleRule(let bundleID, let text, let tab):
-            try needApp(bundleID)
             try needTab(tab)
             try need(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "The title text is empty.")
             workspaces.addTitleRule(bundleID: bundleID, contains: text, tab: tab)
@@ -431,11 +423,9 @@ extension Desk {
             setFloats(rule, value)
         case .alwaysFloatWindow(let window, let value):
             try needWindow(window)
-            try needApp(records[window]!.info.bundleID)
             try need(workspaces.windows[window].map(workspaces.isOther) == false, "Windows in Other take no rules. Send it to a tab first.")
             alwaysFloat(window, value)
         case .switchToApp(let bundleID, let value):
-            try needApp(bundleID)
             workspaces.setStayPut(bundleID, !value)
         case .showDesktop(let display, let value):
             try needDisplay(display)

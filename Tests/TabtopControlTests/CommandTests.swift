@@ -267,12 +267,16 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(ok("tab", "color", name, "red")["number"], 1)
     }
 
+    func testFinderTakesRulesLikeAnyApp() {
+        XCTAssertNil(code(run("app", "assign", "Finder", "1")))
+        XCTAssertTrue(host.desk.workspaces.isAssigned("com.apple.finder"))
+    }
+
     func testRefusals() {
         XCTAssertEqual(code(run("tab", "close")), "refused")
         XCTAssertEqual(code(run("tab", "reopen")), "refused")
         XCTAssertEqual(code(run("tab", "select", "other")), "refused")
         XCTAssertEqual(code(run("tab", "rename", "other", "X")), "refused")
-        XCTAssertEqual(code(run("app", "assign", "Finder", "1")), "refused")
         XCTAssertEqual(code(run("app", "assign", "Nothing Like This", "1")), "not_found")
         XCTAssertEqual(code(run("app", "unassign", "Mail")), "refused")
         XCTAssertEqual(code(run("layout", "gap", "500")), "refused")
@@ -481,7 +485,7 @@ final class ConfigCommandTests: ControlTestCase {
             good.replacingOccurrences(of: "\"grid\"", with: "\"spiral\""), good.replacingOccurrences(of: "🎉", with: "no.such.icon"),
             good.replacingOccurrences(of: "#445566", with: "#44"), good.replacingOccurrences(of: "\"titleContains\" : \"Inbox\"", with: "\"titleContains\" : \" \""),
             good.replacingOccurrences(of: "\"newTabGap\" : 12", with: "\"newTabGap\" : 1200"),
-            good.replacingOccurrences(of: "\"app\" : \"com.apple.mail\"", with: "\"app\" : \"com.apple.finder\""),
+            good.replacingOccurrences(of: "\"app\" : \"com.apple.mail\"", with: "\"app\" : \"\""),
         ]
         let before = host.desk.workspaces
         for text in bad {

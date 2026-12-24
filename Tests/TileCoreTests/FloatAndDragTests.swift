@@ -260,9 +260,11 @@ final class FloatRuleTests: DeskTestCase {
         XCTAssertEqual(floating.raises, [])
     }
 
-    func testFinderComesForwardOnceLikeAnyFloater() {
+    func testAFloatingFinderWindowComesForwardOnce() {
         let (mac, start, tab) = parallels()
         var desk = start
+        desk.assignApp(Workspaces.finder, to: tab)
+        desk.setFloats(.all(Workspaces.finder), true)
         mac.add(9, Workspaces.finder, small)
         _ = observe(&desk, mac, .opened, now: 2)
         mac.run(&desk, now: 2)
@@ -603,7 +605,6 @@ final class PreferencesTests: DeskTestCase {
         XCTAssertEqual(desk.workspaces.slots(for: "iterm").map(\.tab), [second])
         desk.setTab(desk.other(), for: .window("iterm", number: 1))
         XCTAssertEqual(desk.workspaces.slots(for: "iterm").map(\.tab), [second])
-        desk.addWindowRule(Workspaces.finder, to: first)
         desk.removeRule(.window("iterm", number: 1))
         XCTAssertEqual(desk.workspaces.rules, [])
     }

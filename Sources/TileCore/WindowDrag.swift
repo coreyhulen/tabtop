@@ -76,13 +76,12 @@ extension Desk {
     }
 
     private func landing(_ window: WindowID, on tab: TabID, _ strip: Strip) -> DropZone? {
-        if workspaces.isOther(tab) && records[window]?.isFinder == true { return nil }
         return workspaces.windows[window] == tab ? (tab == strip.activeID ? docking(window, on: strip) : nil) : .tab(tab)
     }
 
     private func docking(_ window: WindowID, on strip: Strip) -> DropZone? {
         let tab = strip.activeID
-        guard let record = records[window], record.info.isResizable, !record.isFinder, !workspaces.desktops.contains(strip.display),
+        guard let record = records[window], record.info.isResizable, !workspaces.desktops.contains(strip.display),
               workspaces.layout(of: tab).kind != .free,
               workspaces.windows[window] != tab || record.tile == nil else { return nil }
         return .dock(tab)

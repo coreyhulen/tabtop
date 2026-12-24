@@ -234,9 +234,9 @@ final class OtherTabTests: PlacementTestCase {
         mac.add(2, "a", small)
         let before = mac.frames
         let desk = start(mac, [external], grouped: false)
+        XCTAssertEqual(desk.workspaces.windows[1], desk.other())
         XCTAssertEqual(desk.workspaces.windows[2], desk.other())
         XCTAssertEqual(desk.active(), desk.other())
-        XCTAssertNotEqual(desk.workspaces.windows[1], desk.other())
         XCTAssertEqual(mac.frames, before)
     }
 
@@ -388,9 +388,10 @@ final class OtherTabTests: PlacementTestCase {
 
 final class DesktopTests: PlacementTestCase {
     func testDesktopHidesEverythingOnThatDisplayAndBringsItBack() {
-        let (mac, start, _, _) = twoTabs([external, laptopRight])
+        let (mac, start, first, _) = twoTabs([external, laptopRight])
         var desk = start
         launch(9, "lap app", at: CGRect(x: 2700, y: 700, width: 800, height: 600), mac, &desk)
+        desk.assignApp(finder, to: first)
         launch(3, finder, mac, &desk)
         _ = desk.focusChanged(to: 3, previousIsGone: false, now: 12)
         let before = mac.frames
@@ -454,43 +455,34 @@ final class DesktopTests: PlacementTestCase {
         }
     }
 
-    func testOpeningAFolderKeepsTheDesktopWithTheFinderWindowShown() {
-        let (mac, start, first, second) = twoTabs()
+    func testOpeningAFolderFromTheDesktopGoesToTheTabOfFinder() {
+        let (mac, start, _, second) = twoTabs()
         var desk = start
+        desk.assignApp(finder, to: second)
         desk.toggleDesktop(on: "ext")
         mac.run(&desk, now: 2)
         launch(9, finder, mac, &desk)
-        XCTAssertEqual(desk.workspaces.desktops, ["ext"])
-        XCTAssertEqual(desk.workspaces.windows[9], first)
+        XCTAssertEqual(desk.workspaces.desktops, [])
+        XCTAssertEqual(desk.active(), second)
         XCTAssertTrue(desk.workspaces.isVisible(9))
-        XCTAssertFalse(desk.workspaces.isVisible(1))
-        check(desk, mac)
-        desk.workspaces.select(second)
-        mac.run(&desk, now: 12)
-        XCTAssertFalse(desk.workspaces.isVisible(9))
-        check(desk, mac)
-        desk.workspaces.select(first)
-        mac.run(&desk, now: 13)
-        XCTAssertTrue(desk.workspaces.isVisible(9))
-        desk.toggleDesktop(on: "ext")
-        mac.run(&desk, now: 14)
-        XCTAssertFalse(desk.workspaces.isVisible(9))
         check(desk, mac)
     }
 
-    func testReachingAHiddenFinderWindowKeepsTheDesktop() {
+    func testShowingTheDesktopIsNotUndoneByFinderComingForward() {
         let (mac, start, first, _) = twoTabs()
         var desk = start
+        desk.assignApp(finder, to: first)
         launch(9, finder, mac, &desk)
         desk.toggleDesktop(on: "ext")
         mac.run(&desk, now: 12)
         XCTAssertEqual(desk.focusChanged(to: 9, previousIsGone: false, now: 12.1), Outcome())
         XCTAssertFalse(desk.workspaces.isVisible(9))
+        XCTAssertEqual(desk.workspaces.desktops, ["ext"])
         XCTAssertTrue(desk.focusChanged(to: 9, previousIsGone: false, now: 15).needsPlan)
         mac.run(&desk, now: 15)
         XCTAssertTrue(desk.workspaces.isVisible(9))
-        XCTAssertEqual(desk.workspaces.desktops, ["ext"])
-        XCTAssertEqual(desk.workspaces.windows[9], first)
+        XCTAssertEqual(desk.workspaces.desktops, [])
+        XCTAssertEqual(desk.active(), first)
         check(desk, mac)
     }
 
@@ -552,58 +544,54 @@ final class DesktopTests: PlacementTestCase {
 }
 
 final class FinderTests: PlacementTestCase {
-    func testFinderOpensOnTheCurrentTabAndIsNeverTiled() {
+    func testFinderOpensInOtherWithoutARuleLikeAnyApp() {
+        let (mac, start, _, _) = twoTabs()
+        var desk = start
+        launch(9, finder, mac, &desk)
+        XCTAssertEqual(desk.workspaces.windows[9], desk.other())
+        XCTAssertEqual(desk.active(), desk.other())
+        check(desk, mac)
+    }
+
+    func testFinderIsTiledAndFloatsLikeAnyApp() {
         let (mac, start, _, second) = twoTabs()
         var desk = start
         desk.setLayout(.even, of: second)
         desk.workspaces.select(second)
+        desk.assignApp(finder, to: second)
         launch(9, finder, mac, &desk)
         XCTAssertEqual(desk.workspaces.windows[9], second)
-        XCTAssertEqual(mac.frames[9], small)
-        XCTAssertEqual(mac.frames[2], external.usable)
+        XCTAssertEqual(desk.workspaces.layout(of: second).slots.count, 2)
+        XCTAssertEqual(mac.frames[9]!.width, external.usable.width / 2, accuracy: 1)
         _ = desk.focusChanged(to: 9, previousIsGone: false, now: 12)
         desk.toggleFloating()
-        XCTAssertFalse(desk.workspaces.layout(of: second).floating.contains(9))
-        desk.setLayout(.free, of: second)
+        XCTAssertTrue(desk.workspaces.layout(of: second).floating.contains(9))
+        mac.run(&desk, now: 13)
+        XCTAssertEqual(mac.frames[2], external.usable)
         check(desk, mac)
     }
 
-    func testFinderOverOtherBelongsToTheTabBefore() {
+
+    func testReachingFinderGoesToItsTab() {
         let (mac, start, first, second) = twoTabs()
         var desk = start
-        launch(8, "new", mac, &desk)
-        launch(9, finder, mac, &desk)
-        XCTAssertEqual(desk.active(), desk.other())
-        XCTAssertEqual(desk.workspaces.windows[9], first)
-        XCTAssertTrue(desk.workspaces.isVisible(9))
-        XCTAssertTrue(desk.workspaces.isVisible(8))
-        check(desk, mac)
-        desk.workspaces.select(second)
-        mac.run(&desk, now: 12)
-        XCTAssertFalse(desk.workspaces.isVisible(9))
-        check(desk, mac)
-        desk.workspaces.select(second)
-        launch(8, "new", mac, &desk, now: 13)
-    }
-
-    func testReachingFinderBringsItsWindowHere() {
-        let (mac, start, _, second) = twoTabs()
-        var desk = start
+        desk.assignApp(finder, to: first)
         launch(9, finder, mac, &desk)
         desk.workspaces.select(second)
         mac.run(&desk, now: 12)
         XCTAssertFalse(desk.workspaces.isVisible(9))
         XCTAssertTrue(desk.focusChanged(to: 9, previousIsGone: false, now: 15).needsPlan)
         mac.run(&desk, now: 15)
-        XCTAssertEqual(desk.active(), second)
-        XCTAssertEqual(desk.workspaces.windows[9], second)
+        XCTAssertEqual(desk.active(), first)
+        XCTAssertEqual(desk.workspaces.windows[9], first)
         XCTAssertEqual(mac.focused, 9)
         check(desk, mac)
     }
 
     func testClickingTheDesktopChangesNothing() {
-        let (mac, start, _, second) = twoTabs()
+        let (mac, start, first, second) = twoTabs()
         var desk = start
+        desk.assignApp(finder, to: first)
         launch(9, finder, mac, &desk)
         desk.workspaces.select(second)
         mac.run(&desk, now: 12)
@@ -614,8 +602,9 @@ final class FinderTests: PlacementTestCase {
     }
 
     func testClosingAWindowDoesNotPullFinderOver() {
-        let (mac, start, _, second) = twoTabs()
+        let (mac, start, first, second) = twoTabs()
         var desk = start
+        desk.assignApp(finder, to: first)
         launch(9, finder, mac, &desk)
         desk.workspaces.select(second)
         mac.run(&desk, now: 12)
@@ -623,22 +612,33 @@ final class FinderTests: PlacementTestCase {
         XCTAssertNotEqual(desk.workspaces.windows[9], second)
     }
 
-    func testFinderTakesNoRules() throws {
+    func testFinderTakesEveryKindOfRule() throws {
         let (mac, start, first, second) = twoTabs()
         var desk = start
-        launch(9, finder, mac, &desk)
-        desk.assignApp(finder, to: second)
-        desk.assignWindow(9, to: second)
-        desk.workspaces.addTitleRule(bundleID: finder, contains: "x", tab: second)
-        XCTAssertFalse(desk.workspaces.isAssigned(finder))
-        XCTAssertTrue(desk.workspaces.titleRules.isEmpty)
+        try desk.perform(.assignApp(finder, to: second))
+        launch(9, finder, title: "Downloads", mac, &desk)
+        XCTAssertEqual(desk.workspaces.windows[9], second)
+        XCTAssertEqual(try restart(mac, desk).workspaces.windows[9], second)
+        try desk.perform(.assignWindow(9, to: first))
         XCTAssertEqual(desk.workspaces.windows[9], first)
-        XCTAssertEqual(try restart(mac, desk).workspaces.windows[9], first)
+        XCTAssertEqual(desk.rule(of: 9), .window(finder, number: 1))
+        try desk.perform(.alwaysFloatWindow(9, true))
+        XCTAssertTrue(desk.alwaysFloats(9))
+        try desk.perform(.addTitleRule(finder, contains: "Projects", to: second))
+        launch(10, finder, title: "Projects", mac, &desk)
+        XCTAssertEqual(desk.workspaces.windows[10], second)
+        desk.workspaces.select(second)
+        XCTAssertEqual(desk.pick(finder, now: 12), .openWindow)
+    }
+
+    func testPickingFinderKeepsItInTheCurrentTab() {
+        let (mac, start, _, second) = twoTabs()
+        var desk = start
+        launch(9, finder, mac, &desk)
         desk.workspaces.select(second)
         XCTAssertEqual(desk.pick(finder, now: 12), .moved)
         XCTAssertEqual(desk.workspaces.windows[9], second)
-        desk.workspaces.close(second)
-        XCTAssertEqual(desk.workspaces.windows[9], first)
+        XCTAssertTrue(desk.workspaces.isAssigned(finder))
     }
 }
 
@@ -968,14 +968,15 @@ final class TabNameTests: PlacementTestCase {
         XCTAssertEqual(try restart(mac, desk).apps(in: first), ["a", "0 early name", "b"])
     }
 
-    func testFinderCountsOnlyWhenAloneAndMinimizedWindowsCount() {
+    func testFinderAndMinimizedWindowsCount() {
         let (mac, start, first, second) = twoTabs()
         var desk = start
+        desk.assignApp(finder, to: first)
         launch(9, finder, mac, &desk)
-        XCTAssertEqual(desk.apps(in: first), ["a"])
+        XCTAssertEqual(Set(desk.apps(in: first)), ["a", finder])
         mac.minimized = [1]
         _ = observe(&desk, mac, now: 12)
-        XCTAssertEqual(desk.apps(in: first), ["a"])
+        XCTAssertEqual(Set(desk.apps(in: first)), ["a", finder])
         desk.moveByHand(1, to: second)
         XCTAssertEqual(desk.apps(in: first), [finder])
     }
@@ -1076,9 +1077,8 @@ final class RandomUseTests: PlacementTestCase {
                 _ = observe(&desk, mac, .opened, now: now)
                 mac.run(&desk, now: now, dropping: 0.2)
                 XCTAssertEqual(Set(desk.workspaces.windows.keys), Set(mac.frames.keys))
-                for (id, home) in desk.workspaces.windows {
+                for home in desk.workspaces.windows.values {
                     XCTAssertNotNil(desk.workspaces.tab(home), "\(round) \(step)")
-                    if mac.owners[id]!.bundle == finder { XCTAssertFalse(desk.workspaces.isOther(home)) }
                 }
                 for strip in desk.workspaces.strips { XCTAssertNotNil(desk.workspaces.tab(strip.activeID)) }
                 assertGroupsAreTidy(desk.workspaces)

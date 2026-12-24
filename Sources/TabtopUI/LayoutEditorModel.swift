@@ -504,7 +504,7 @@ final class LayoutEditorModel: ObservableObject {
         setArea(area, for: .window(app, number: slot.number))
     }
 
-    func canPin(_ window: WindowID) -> Bool { desk.records[window].map { $0.info.bundleID != Workspaces.finder } ?? false }
+    func canPin(_ window: WindowID) -> Bool { desk.records[window] != nil }
 
     func pin(of window: WindowID) -> AppRule? {
         guard canPin(window), let info = desk.records[window]?.info else { return nil }

@@ -12,7 +12,7 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
   tab, and the extra ones when you pick a layout with fewer areas. A window with a chosen area stays in the layout.
   Pick a larger layout, and the windows that had no room go back in.
 - Tiling a floating window in a full layout, or dropping it on an area, floats the one that was there.
-- Windows that cannot be resized, dialogs and Finder are never tiled.
+- Dialogs and windows that cannot be resized are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
 ## A tab's right-click menu
@@ -141,7 +141,7 @@ that number, it loses it.
 - A window with an area is tiled even where new windows float. "Always Float" wins over the area.
 - When a window closes, its number is free and the next one that opens takes it. The others stay where they are.
 
-Finder opens on the current tab and floats. Moving a window by hand changes only that window.
+Finder follows the same rules as any other app. Moving a window by hand changes only that window.
 
 Window rules are exact while an app keeps running, even if Tabtop restarts. When the app or the Mac restarts,
 macOS gives windows new numbers, so matching is best effort: same title, then same size and place, then order. The lowest numbers are always filled first, so an app that opens a single

@@ -364,7 +364,7 @@ public struct Workspaces: Codable, Equatable {
 
     @discardableResult
     mutating func addSlot(of bundleID: String, to tab: TabID, number: Int? = nil) -> Int? {
-        guard bundleID != Self.finder, self.tab(tab) != nil, !isOther(tab) else { return nil }
+        guard self.tab(tab) != nil, !isOther(tab) else { return nil }
         return addSlot(of: bundleID, to: tab, window: nil, number: number)
     }
 
@@ -653,7 +653,7 @@ public struct Workspaces: Codable, Equatable {
     }
 
     mutating func setAppRule(_ bundleID: String, tab: TabID?) {
-        if bundleID != Self.finder && !(tab.map(isOther) ?? false) { appRules[bundleID] = tab }
+        if !(tab.map(isOther) ?? false) { appRules[bundleID] = tab }
     }
 
     mutating func setStayPut(_ bundleID: String, _ value: Bool) {
@@ -662,7 +662,7 @@ public struct Workspaces: Codable, Equatable {
 
     mutating func addTitleRule(bundleID: String, contains text: String, tab: TabID) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, bundleID != Self.finder, !isOther(tab) else { return }
+        guard !text.isEmpty, !isOther(tab) else { return }
         func isSame(_ rule: TitleRule) -> Bool { rule.bundleID == bundleID && rule.contains.caseInsensitiveCompare(text) == .orderedSame }
         let old = titleRules.first(where: isSame)
         titleRules.removeAll(where: isSame)
@@ -698,7 +698,6 @@ public struct Workspaces: Codable, Equatable {
     }
 
     mutating func setFloats(_ rule: AppRule, _ value: Bool) {
-        guard rule.bundleID != Self.finder else { return }
         let everyWindow = floats(.all(rule.bundleID))
         switch rule {
         case .all(let bundleID):
@@ -748,12 +747,12 @@ public struct Workspaces: Codable, Equatable {
     }
 
     public func titleRule(for bundleID: String, title: String?) -> TitleRule? {
-        guard let title, bundleID != Self.finder else { return nil }
+        guard let title else { return nil }
         return titleRules.first { $0.bundleID == bundleID && title.range(of: $0.contains, options: .caseInsensitive) != nil }
     }
 
     public func home(for bundleID: String, title: String?) -> TabID? {
-        bundleID == Self.finder ? nil : titleRule(for: bundleID, title: title)?.tab ?? appRules[bundleID]
+        titleRule(for: bundleID, title: title)?.tab ?? appRules[bundleID]
     }
 
     func isClaimed(_ tab: TabID) -> Bool {
