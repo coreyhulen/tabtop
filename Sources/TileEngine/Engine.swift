@@ -87,7 +87,7 @@ public final class Engine {
     }
 
     public static var isAeroSpaceRunning: Bool {
-        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == aeroSpaceBundleID }
+        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == aeroSpaceBundleID && !$0.isTerminated }
     }
 
     public func discover(timeout: Double = 3) {
@@ -150,12 +150,12 @@ public final class Engine {
                     onMoved?(index, succeeded, succeeded && move.size != nil ? worker.currentFrame(move.window) : nil)
                 }
                 if keepingAnimationsOff { worker.resumeEnhancedUI() }
-                timings.add(AppTiming(pid: pid, milliseconds: Self.ms(since: appStart), failures: failures))
+                timings.add(AppTiming(pid: pid, milliseconds: Self.milliseconds(since: appStart), failures: failures))
                 group.leave()
             }
         }
         _ = group.wait(timeout: .now() + limit)
-        let elapsed = Self.ms(since: start)
+        let elapsed = Self.milliseconds(since: start)
         let apps = timings.values
         let answered = Set(apps.map(\.pid))
         return BatchResult(milliseconds: elapsed, apps: apps,
@@ -207,7 +207,7 @@ public final class Engine {
         _ = group.wait(timeout: .now() + 2)
     }
 
-    static func ms(since start: UInt64) -> Double {
+    public static func milliseconds(since start: UInt64) -> Double {
         Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
     }
 }

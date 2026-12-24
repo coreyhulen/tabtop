@@ -18,6 +18,12 @@ public struct DisplayArea: Equatable {
                                           width: usable.width, height: usable.height - height))
     }
 
+    public static func keepingKnownBars(_ new: [DisplayArea], from old: [DisplayArea]) -> [DisplayArea] {
+        new.map { area in
+            old.first { $0.id == area.id && $0.bounds == area.bounds && area.usable.contains($0.usable) } ?? area
+        }
+    }
+
     public static func topLeftOrigin(fromAppKit rect: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }

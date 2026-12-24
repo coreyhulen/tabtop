@@ -35,6 +35,15 @@ final class ParkTargetTests: XCTestCase {
         XCTAssertEqual(ParkComparison.best(totals), [.usableBottomRight])
     }
 
+    func testHiddenMenuBarIsNotADisplayChange() {
+        let fullScreen = DisplayArea(bounds: display.bounds, usable: display.bounds)
+        XCTAssertEqual(DisplayArea.keepingKnownBars([fullScreen], from: [display]), [display])
+        let largerDock = DisplayArea(bounds: display.bounds, usable: CGRect(x: 0, y: 38, width: 1512, height: 700))
+        XCTAssertEqual(DisplayArea.keepingKnownBars([largerDock], from: [display]), [largerDock])
+        let resized = DisplayArea(bounds: CGRect(x: 0, y: 0, width: 1800, height: 1169), usable: display.usable)
+        XCTAssertEqual(DisplayArea.keepingKnownBars([resized], from: [display]), [resized])
+    }
+
     func testReportsTies() {
         let totals = ParkComparison.totals([
             .current: [1: 40], .usableBottomRight: [1: 40], .displayBottomLeft: [1: 60],

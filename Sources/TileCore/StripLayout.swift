@@ -29,14 +29,16 @@ public struct StripLayout: Equatable {
     }
 
     public func showsClose(isActive: Bool, isHovered: Bool) -> Bool {
-        tabWidth >= 100 || tabWidth >= 52 && (isActive || isHovered)
+        tabWidth >= 100 || tabWidth >= 64 && (isActive || isHovered)
     }
 
     public var showsName: Bool { tabWidth >= 64 }
+    public var iconInset: CGFloat { tabWidth >= 100 ? 12 : 8 }
+    public var closeInset: CGFloat { tabWidth >= 100 ? 26 : 21 }
 
     public func closeButton(_ index: Int) -> CGRect {
         let frame = tab(index)
-        return CGRect(x: frame.maxX - 26, y: frame.midY - 9, width: 18, height: 18)
+        return CGRect(x: frame.maxX - closeInset, y: frame.midY - 9, width: 18, height: 18)
     }
 
     public func hit(_ point: CGPoint, activeIndex: Int) -> Hit {

@@ -1,0 +1,428 @@
+import AppKit
+import TileCore
+import TileEngine
+
+final class Session {
+    let app: NSRunningApplication
+    let worker: AppWorker
+    let bundleID: String
+    var observer: AppObserver?
+    var windows: [WindowID: ManagedWindow] = [:]
+    var watched: Set<WindowID> = []
+    var watchesTitles = false
+    var isReading = false
+    var readsAgain = false
+    var arrival = Desk.Arrival.existing
+    var failedReads = 0
+    var settle: DispatchWorkItem?
+
+    init(_ app: NSRunningApplication) {
+        self.app = app
+        worker = AppWorker(app: app)
+        bundleID = app.bundleIdentifier ?? "process:\(app.localizedName ?? "unknown")"
+    }
+}
+
+final class WindowManager {
+    private(set) var desk: Desk
+    var onChange: () -> Void = {}
+    var onEmptyTab: (TabID?) -> Void = { _ in }
+    var onSaveFailure: (Error) -> Void = { _ in }
+    var onDisplaysChanged: () -> Void = {}
+
+    private let engine = Engine()
+    private let store: StateStore
+    private let queue = DispatchQueue(label: "tabtile.switch", qos: .userInteractive, attributes: .concurrent)
+    private let focusEpoch = Epoch()
+    private var sessions: [pid_t: Session] = [:]
+    private var tokens: [NSObjectProtocol] = []
+    private var displaySettle: DispatchWorkItem?
+    private var retries = 0
+    private var isRunning = false
+
+    init(store: StateStore) {
+        self.store = store
+        let journal = (try? Journal.load(from: Journal.defaultURL))?.keeping(windowsOwnedBy: Engine.windowOwners())
+        desk = Desk(displays: Self.currentDisplays(), saved: store.load(), journal: journal)
+    }
+
+    static func currentDisplays() -> [DisplayArea] { Engine.displayAreas.map { $0.reservingStrip() } }
+
+    private func knownDisplays() -> [DisplayArea] {
+        DisplayArea.keepingKnownBars(Self.currentDisplays(), from: desk.displays)
+    }
+
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    func start() {
+        isRunning = true
+        Engine.setAnswerTimeout(0.5)
+        listen()
+        NSWorkspace.shared.runningApplications.forEach { addSession($0, arrival: .existing) }
+        onChange()
+    }
+
+    func stopAndRestoreWindows() {
+        guard isRunning else { return }
+        isRunning = false
+        displaySettle?.cancel()
+        tokens.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0); NotificationCenter.default.removeObserver($0) }
+        tokens = []
+        store.saveNow(desk.saved)
+        _ = focusEpoch.advance()
+        _ = engine.supersedeMoves()
+        if !Self.currentDisplays().isEmpty { desk.displaysChanged(to: Self.currentDisplays()) }
+
+        let moves = desk.restoreOrders().compactMap { move(for: $0) }
+        let stuck = engine.restoreAndVerify(moves, attempts: 3, limit: 2)
+        let restored = Set(moves.map(\.window.id)).subtracting(stuck.map(\.window.id))
+        let left = desk.journal(ofUnrestored: Set(desk.records.keys).subtracting(restored))
+            .keeping(windowsOwnedBy: Engine.windowOwners())
+        do {
+            if left.entries.isEmpty { try Journal.remove(at: Journal.defaultURL) } else { try left.save(to: Journal.defaultURL) }
+        } catch { log.error("Could not update saved positions: \(error.localizedDescription, privacy: .public)") }
+        log.info("Put back \(restored.count) windows, \(left.entries.count) left")
+        sessions.values.forEach { $0.observer?.stop(); $0.settle?.cancel(); $0.worker.stop() }
+        sessions = [:]
+    }
+
+    private func listen() {
+        func on(_ center: NotificationCenter, _ name: Notification.Name, _ body: @escaping (Notification) -> Void) {
+            tokens.append(center.addObserver(forName: name, object: nil, queue: .main, using: body))
+        }
+        func onApp(_ name: Notification.Name, _ body: @escaping (NSRunningApplication) -> Void) {
+            on(NSWorkspace.shared.notificationCenter, name) {
+                if let app = $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { body(app) }
+            }
+        }
+        onApp(NSWorkspace.didLaunchApplicationNotification) { [weak self] in self?.addSession($0, arrival: .opened) }
+        onApp(NSWorkspace.didTerminateApplicationNotification) { [weak self] in self?.removeSession($0.processIdentifier) }
+        onApp(NSWorkspace.didActivateApplicationNotification) { [weak self] app in
+            self?.addSession(app, arrival: .opened)
+            if let session = self?.sessions[app.processIdentifier] { self?.checkFocus(session) }
+        }
+        onApp(NSWorkspace.didHideApplicationNotification) { [weak self] in self?.setHidden($0, true) }
+        onApp(NSWorkspace.didUnhideApplicationNotification) { [weak self] in self?.setHidden($0, false) }
+        on(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] _ in
+            self?.sessions.values.forEach { self?.refresh($0) }
+        }
+        on(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
+        on(NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidWakeNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
+        on(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
+    }
+
+    private func addSession(_ app: NSRunningApplication, arrival: Desk.Arrival) {
+        let pid = app.processIdentifier
+        guard isRunning, sessions[pid] == nil, pid != getpid(), pid > 0, !app.isTerminated,
+              app.activationPolicy == .regular else { return }
+        let session = Session(app)
+        sessions[pid] = session
+        session.observer = AppObserver(worker: session.worker) { [weak self, weak session] event in
+            if let self, let session { self.receive(event, from: session) }
+        }
+        subscribe(session, attempt: 1, arrival: arrival)
+    }
+
+    private func subscribe(_ session: Session, attempt: Int, arrival: Desk.Arrival) {
+        guard let observer = session.observer else { return refresh(session, arrival) }
+        observer.subscribe { [weak self, weak session] succeeded in
+            guard let self, let session, self.isCurrent(session) else { return }
+            self.refresh(session, arrival)
+            if !succeeded && attempt < 10 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * Double(attempt)) {
+                    if self.isCurrent(session) { self.subscribe(session, attempt: attempt + 1, arrival: arrival) }
+                }
+            }
+        }
+    }
+
+    private func isCurrent(_ session: Session) -> Bool { isRunning && sessions[session.worker.pid] === session }
+
+    private func removeSession(_ pid: pid_t) {
+        guard let session = sessions.removeValue(forKey: pid) else { return }
+        session.observer?.stop()
+        session.settle?.cancel()
+        session.worker.stop()
+        handle(desk.remove(desk.ids(pid: pid), now: now), trigger: "app quit")
+    }
+
+    private func setHidden(_ app: NSRunningApplication, _ hidden: Bool) {
+        handle(desk.setHidden(pid: app.processIdentifier, hidden, now: now), trigger: "hide")
+    }
+
+    private func receive(_ event: AppEvent, from session: Session) {
+        guard isCurrent(session) else { return }
+        switch event {
+        case .windowCreated:
+            refresh(session, .opened)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                if let self, self.isCurrent(session) { self.refresh(session, .opened) }
+            }
+        case .focusChanged: checkFocus(session)
+        case .framesChanged: refreshWhenSettled(session)
+        case .stateChanged, .titleChanged: refresh(session)
+        case .destroyed(let element):
+            let gone = session.windows.values.filter { $0.isSameElement(as: element) }.map(\.id)
+            gone.forEach { session.windows[$0] = nil; session.watched.remove($0) }
+            handle(desk.remove(gone, now: now), trigger: "window closed")
+        }
+    }
+
+    private func refreshWhenSettled(_ session: Session) {
+        session.settle?.cancel()
+        let work = DispatchWorkItem { [weak self, weak session] in
+            guard let self, let session, self.isCurrent(session) else { return }
+            if NSEvent.pressedMouseButtons != 0 { self.refreshWhenSettled(session) } else { self.refresh(session) }
+        }
+        session.settle = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    private func refresh(_ session: Session, _ arrival: Desk.Arrival = .existing) {
+        if arrival == .opened { session.arrival = .opened }
+        guard !session.isReading else { return session.readsAgain = true }
+        session.isReading = true
+        let arrival = session.arrival
+        session.arrival = .existing
+        let versions = desk.confirmedVersions(pid: session.worker.pid)
+        let readsTitles = desk.workspaces.titleRules.contains { $0.bundleID == session.bundleID }
+        session.worker.submit { [weak self] in
+            let snapshot = session.worker.snapshot(readingTitles: readsTitles)
+            DispatchQueue.main.async {
+                self?.apply(snapshot, to: session, arrival: arrival, versions: versions, readsTitles: readsTitles)
+            }
+        }
+    }
+
+    private func apply(_ snapshot: [WindowSnapshot]?, to session: Session, arrival: Desk.Arrival,
+                       versions: [WindowID: Int], readsTitles: Bool) {
+        session.isReading = false
+        guard isCurrent(session) else { return }
+        defer {
+            if session.readsAgain {
+                session.readsAgain = false
+                refresh(session)
+            }
+        }
+        guard let snapshot else {
+            session.failedReads += 1
+            if arrival == .opened { session.arrival = .opened }
+            if session.failedReads <= 5 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(session.failedReads)) { [weak self] in
+                    if let self, self.isCurrent(session) { self.refresh(session) }
+                }
+            }
+            return
+        }
+        session.failedReads = 0
+        guard displaySettle == nil, knownDisplays() == desk.displays else { return displaysMayHaveChanged() }
+
+        let known = snapshot.filter { $0.isStandard || desk.records[$0.window.id] != nil }
+        let isNew = known.contains { desk.records[$0.window.id] == nil }
+        for item in known { session.windows[item.window.id] = item.window }
+        for item in known where !session.watched.contains(item.window.id) || readsTitles != session.watchesTitles {
+            session.watched.insert(item.window.id)
+            session.observer?.watch(item.window, title: readsTitles)
+        }
+        session.watchesTitles = readsTitles
+
+        var outcome = desk.observe(known.map {
+            WindowInfo(id: $0.window.id, pid: session.worker.pid, bundleID: session.bundleID, frame: $0.window.frame,
+                       isMinimized: $0.isMinimized, isFullScreen: $0.isFullScreen, title: $0.title)
+        }, arrival: arrival, versions: versions, now: now)
+
+        let missing = Set(desk.ids(pid: session.worker.pid)).subtracting(snapshot.map(\.window.id))
+        if !missing.isEmpty {
+            let owners = Engine.windowOwners()
+            let gone = missing.filter { owners[$0] != session.worker.pid }
+            gone.forEach { session.windows[$0] = nil; session.watched.remove($0) }
+            let removed = desk.remove(gone.sorted(), now: now)
+            outcome = Outcome(needsPlan: outcome.needsPlan || removed.needsPlan, refocus: outcome.refocus || removed.refocus)
+        }
+        if session.app.isHidden { _ = desk.setHidden(pid: session.worker.pid, true, now: now) }
+        handle(outcome, trigger: "windows changed")
+        if isNew { checkFocus(session) }
+    }
+
+    private func checkFocus(_ session: Session) {
+        session.worker.submit { [weak self] in
+            let id = session.worker.focusedWindowID()
+            DispatchQueue.main.async {
+                if let self, let id, self.isCurrent(session) { self.focusMoved(to: id, in: session, mayWait: true) }
+            }
+        }
+    }
+
+    private func focusMoved(to id: WindowID, in session: Session, mayWait: Bool) {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == session.worker.pid else { return }
+        guard desk.records[id] != nil else {
+            if mayWait { refresh(session, .opened) }
+            return
+        }
+        guard !desk.workspaces.isVisible(id), let previous = desk.focused, previous != id else {
+            return handle(desk.focusChanged(to: id, previousIsGone: false, now: now), trigger: "focus")
+        }
+        if mayWait && session.windows[previous] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                if let self, self.isCurrent(session) { self.focusMoved(to: id, in: session, mayWait: false) }
+            }
+            return
+        }
+        let owner = desk.records[previous]?.info.pid
+        let isGone = owner == nil || Engine.windowOwners()[previous] == nil
+            || desk.records[previous]?.info.isMinimized == true
+            || owner.flatMap { sessions[$0] }.map { $0.app.isHidden || $0.app.isTerminated } ?? true
+        handle(desk.focusChanged(to: id, previousIsGone: isGone, now: now), trigger: "focus")
+    }
+
+    private func handle(_ outcome: Outcome, trigger: String) {
+        onChange()
+        if desk.journalChanged {
+            _ = saveJournalIfNeeded()
+            store.save(desk.saved)
+        }
+        if outcome.needsPlan || outcome.refocus { run(focusing: outcome.refocus, trigger: trigger) }
+        if outcome.needsPlan { store.save(desk.saved) }
+        let empty = desk.emptyFocusedTab
+        if empty == nil || outcome.refocus { onEmptyTab(empty) }
+    }
+
+    func act(_ trigger: String, alwaysFocus: Bool = false, _ change: (inout Desk) -> Void) {
+        let started = DispatchTime.now().uptimeNanoseconds
+        let before = desk.workspaces.focusedStrip?.activeID
+        desk.userActed()
+        change(&desk)
+        desk.fitWindowsToTabs()
+        let changed = desk.workspaces.focusedStrip?.activeID != before
+        onChange()
+        retries = 0
+        run(focusing: changed || alwaysFocus, trigger: trigger, started: started)
+        store.save(desk.saved)
+        let empty = desk.emptyFocusedTab
+        if changed || empty == nil { onEmptyTab(empty) }
+    }
+
+    func sendFocusedWindow(toTabAt position: Int) {
+        guard let window = desk.focused, let target = desk.workspaces.tabAt(position: position) else { return }
+        act("send window", alwaysFocus: true) { $0.moveByHand(window, to: target) }
+    }
+
+    func bringHere(bundleID: String) -> Bool {
+        guard let tab = desk.workspaces.focusedStrip?.activeID else { return false }
+        let candidates = desk.records.values.filter { $0.info.bundleID == bundleID && !$0.info.isMinimized }.map(\.info.id)
+        guard let window = desk.workspaces.recent.first(where: candidates.contains) ?? candidates.min() else { return false }
+        act("pick app", alwaysFocus: true) { $0.moveByHand(window, to: tab) }
+        return true
+    }
+
+    func expect(_ bundleID: String) {
+        if let tab = desk.workspaces.focusedStrip?.activeID { desk.expect(bundleID, in: tab, now: now) }
+    }
+
+    func appIcon(for tab: TabID) -> NSImage? {
+        guard let window = desk.workspaces.mostRecent(in: tab), let pid = desk.records[window]?.info.pid else { return nil }
+        return sessions[pid]?.app.icon
+    }
+
+    private func move(for order: MoveOrder) -> Move? {
+        guard let pid = desk.records[order.window]?.info.pid, let session = sessions[pid],
+              let window = session.windows[order.window] else { return nil }
+        return Move(worker: session.worker, window: window, target: order.origin, size: order.size)
+    }
+
+    private func saveJournalIfNeeded() -> Bool {
+        guard desk.journalChanged else { return true }
+        do {
+            try desk.journal().save(to: Journal.defaultURL)
+            return true
+        } catch {
+            desk.journalFailed()
+            log.error("Could not save window positions, so nothing was moved: \(error.localizedDescription, privacy: .public)")
+            onSaveFailure(error)
+            return false
+        }
+    }
+
+    private func run(focusing: Bool, trigger: String, started: UInt64 = DispatchTime.now().uptimeNanoseconds) {
+        guard isRunning, displaySettle == nil, saveJournalIfNeeded() else { return }
+        let plan = desk.plan(focusing: focusing, now: now)
+        guard !plan.isEmpty else { return }
+
+        func batch(_ orders: [MoveOrder]) -> (moves: [Move], orders: [MoveOrder]) {
+            let pairs = orders.compactMap { order in move(for: order).map { ($0, order) } }
+            return (pairs.map(\.0), pairs.map(\.1))
+        }
+        let shows = batch(plan.shows)
+        let parks = batch(plan.parks)
+        let engine = engine
+        let epoch = engine.supersedeMoves()
+        let focus = plan.focus.flatMap { id -> (worker: AppWorker, window: ManagedWindow)? in
+            guard let pid = desk.records[id]?.info.pid, let session = sessions[pid], let window = session.windows[id] else { return nil }
+            return (session.worker, window)
+        }
+        let focusEpoch = focusEpoch
+        let focusTurn = focus == nil ? focusEpoch.current : focusEpoch.advance()
+
+        func confirming(_ orders: [MoveOrder], shown: Bool) -> (Int, Bool, CGRect?) -> Void {
+            { index, succeeded, landed in
+                guard succeeded else { return }
+                DispatchQueue.main.async { [weak self] in
+                    self?.desk.confirm(orders[index], landed: landed, asShown: shown)
+                }
+            }
+        }
+        let onShown = confirming(shows.orders, shown: true)
+        let onParked = confirming(parks.orders, shown: false)
+        let highlighted = Engine.milliseconds(since: started)
+
+        queue.async { [weak self] in
+            let show = engine.perform(shows.moves, limit: 0.1, epoch: epoch, keepingAnimationsOff: true, onMoved: onShown)
+            let shownAfter = Engine.milliseconds(since: started)
+            if let focus {
+                focus.worker.submit {
+                    if focusEpoch.current == focusTurn { focus.worker.focus(focus.window) }
+                }
+            }
+            guard engine.isCurrent(epoch) else { return }
+            let park = engine.perform(parks.moves, limit: 0.1, epoch: epoch, keepingAnimationsOff: true, onMoved: onParked)
+            switchLog.info("""
+                \(trigger, privacy: .public): highlight \(highlighted, format: .fixed(precision: 1)) ms, \
+                shown \(shownAfter, format: .fixed(precision: 1)) ms, \
+                done \(Engine.milliseconds(since: started), format: .fixed(precision: 1)) ms, \
+                \(shows.moves.count) shown, \(parks.moves.count) parked, \(show.late.count + park.late.count) late
+                """)
+            DispatchQueue.main.async { self?.retryIfNeeded(epoch) }
+        }
+    }
+
+    private func retryIfNeeded(_ epoch: Int) {
+        guard engine.isCurrent(epoch) else { return }
+        guard desk.hasUnfinishedMoves else { return retries = 0 }
+        guard retries < 3 else { return }
+        retries += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4 * Double(retries)) { [weak self] in
+            if let self, self.engine.isCurrent(epoch) { self.run(focusing: false, trigger: "retry") }
+        }
+    }
+
+    private func displaysMayHaveChanged() {
+        guard isRunning else { return }
+        displaySettle?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.displaysSettled() }
+        displaySettle = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
+    private func displaysSettled() {
+        displaySettle = nil
+        let displays = knownDisplays()
+        guard !displays.isEmpty else { return }
+        desk.displaysChanged(to: displays)
+        retries = 0
+        onDisplaysChanged()
+        onChange()
+        run(focusing: false, trigger: "displays")
+        store.save(desk.saved)
+        sessions.values.forEach { refresh($0) }
+    }
+}

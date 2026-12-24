@@ -1,0 +1,151 @@
+import AppKit
+import TileCore
+
+final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, checked: Bool = false, enabled: Bool = true, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        state = checked ? .on : .off
+        isEnabled = enabled
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func fire() { run() }
+}
+
+extension NSMenu {
+    static func make(_ title: String = "", _ items: [NSMenuItem]) -> NSMenu {
+        let menu = NSMenu(title: title)
+        menu.autoenablesItems = false
+        items.forEach(menu.addItem)
+        return menu
+    }
+}
+
+func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+    let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    item.submenu = .make(title, items)
+    item.isEnabled = !items.isEmpty
+    return item
+}
+
+struct MenuApp {
+    let bundleID: String
+    let name: String
+}
+
+struct TabMenuBuilder {
+    let workspaces: Workspaces
+    let tab: Tab
+    let displayNames: [(id: DisplayID, name: String)]
+    let currentApp: MenuApp?
+    let apps: [MenuApp]
+    let act: (_ name: String, _ change: @escaping (inout Workspaces) -> Void) -> Void
+    let rename: () -> Void
+    let addTitleRule: () -> Void
+
+    static let icons: [(name: String, symbol: String)] = [
+        ("Star", "star.fill"), ("Home", "house.fill"), ("Work", "briefcase.fill"), ("Code", "chevron.left.forwardslash.chevron.right"),
+        ("Terminal", "terminal.fill"), ("Chat", "bubble.left.and.bubble.right.fill"), ("Mail", "envelope.fill"),
+        ("Calendar", "calendar"), ("Web", "globe"), ("Notes", "note.text"), ("Book", "book.fill"), ("Music", "music.note"),
+        ("Photos", "photo.fill"), ("Video", "play.rectangle.fill"), ("Games", "gamecontroller.fill"), ("Money", "dollarsign.circle.fill"),
+        ("Build", "hammer.fill"), ("3D", "cube.fill"), ("Idea", "lightbulb.fill"), ("Heart", "heart.fill"),
+    ]
+
+    func build() -> NSMenu {
+        let id = tab.id
+        let strip = workspaces.strip(holding: id)
+        let count = strip?.tabs.count ?? 1
+        let index = strip?.index(of: id) ?? 0
+        var items: [NSMenuItem] = [
+            ActionItem("New Tab to the Right") { act("new tab") { $0.addTab(after: id) } },
+            .separator(),
+            ActionItem("Rename…", rename),
+            submenu("Color", colorItems()),
+            submenu("Icon", iconItems()),
+            ActionItem("Duplicate") { act("duplicate") { $0.addTab(after: id, copying: id) } },
+        ]
+        if displayNames.count > 1 {
+            items.append(submenu("Move to Display", displayNames.map { display in
+                ActionItem(display.name, checked: display.id == strip?.display, enabled: display.id != strip?.display) {
+                    act("move to display") { $0.moveTab(id, toDisplay: display.id) }
+                }
+            }))
+        }
+        items += [.separator(), submenu("Assigned Apps", assignmentItems())]
+        if let app = currentApp {
+            let isHere = workspaces.appRules[app.bundleID] == id
+            items.append(ActionItem("Always Open \(app.name) Here", checked: isHere) {
+                act("rule") { $0.setAppRule(app.bundleID, tab: isHere ? nil : id) }
+            })
+        }
+        items += [
+            .separator(),
+            ActionItem("Close Tab", enabled: count > 1) { act("close tab") { $0.close(id) } },
+            ActionItem("Close Other Tabs", enabled: count > 1) { act("close others") { $0.closeOthers(keeping: id) } },
+            ActionItem("Close Tabs to the Right", enabled: index < count - 1) { act("close right") { $0.closeToRight(of: id) } },
+        ]
+        return .make("", items)
+    }
+
+    private func colorItems() -> [NSMenuItem] {
+        let id = tab.id
+        return [ActionItem("None", checked: tab.color == nil) { act("color") { $0.setColor(nil, for: id) } }]
+            + TabColor.allCases.map { color in
+                let item = ActionItem(color.rawValue.capitalized, checked: tab.color == color) {
+                    act("color") { $0.setColor(color, for: id) }
+                }
+                item.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(paletteColors: [color.nsColor]))
+                return item
+            }
+    }
+
+    private func iconItems() -> [NSMenuItem] {
+        let id = tab.id
+        return [ActionItem("Automatic", checked: tab.icon == nil) { act("icon") { $0.setIcon(nil, for: id) } }]
+            + Self.icons.map { icon in
+                let item = ActionItem(icon.name, checked: tab.icon == icon.symbol) {
+                    act("icon") { $0.setIcon(icon.symbol, for: id) }
+                }
+                item.image = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil)
+                return item
+            }
+    }
+
+    private func assignmentItems() -> [NSMenuItem] {
+        let id = tab.id
+        var items: [NSMenuItem] = apps.map { app in
+            let isHere = workspaces.appRules[app.bundleID] == id
+            return ActionItem(app.name, checked: isHere) {
+                act("rule") { $0.setAppRule(app.bundleID, tab: isHere ? nil : id) }
+            }
+        }
+        let assigned = apps.filter { app in
+            workspaces.appRules[app.bundleID] == id
+                || workspaces.titleRules.contains { $0.tab == id && $0.bundleID == app.bundleID }
+        }
+        if !assigned.isEmpty {
+            items.append(.separator())
+            items.append(submenu("Switch Here When They Open", assigned.map { app in
+                let stays = workspaces.stayPut.contains(app.bundleID)
+                return ActionItem(app.name, checked: !stays) { act("rule") { $0.setStayPut(app.bundleID, !stays) } }
+            }))
+        }
+        items.append(.separator())
+        let names = Dictionary(apps.map { ($0.bundleID, $0.name) }) { first, _ in first }
+        for rule in workspaces.titleRules where rule.tab == id {
+            items.append(ActionItem("\(names[rule.bundleID] ?? rule.bundleID): title contains “\(rule.contains)”", checked: true) {
+                act("rule") { $0.removeTitleRule(rule) }
+            })
+        }
+        items.append(ActionItem(currentApp.map { "Add Title Rule for \($0.name)…" } ?? "Add Title Rule…",
+                                enabled: currentApp != nil, addTitleRule))
+        return items
+    }
+}
