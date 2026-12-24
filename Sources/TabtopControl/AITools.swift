@@ -59,7 +59,7 @@ enum AITools {
             "tab close", "tab close-others", "tab close-right", "group close",
         ], removesThings: true, mustName: ["tab", "group"]),
         operations("edit_groups", "Make and change tab groups", "Make a group of tabs, or change one.", [
-            "group new", "group add", "group remove", "group new-tab", "group rename", "group color", "group icon", "group collapse", "group expand", "group move",
+            "group new", "group add", "group remove", "group new-tab", "group rename", "group color", "group icon", "group select", "group collapse", "group expand", "group move",
             "group send", "group ungroup",
         ]),
         operations("edit_windows", "Move and arrange windows", """

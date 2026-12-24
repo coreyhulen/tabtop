@@ -613,6 +613,48 @@ final class WindowsAndGroupsTests: DeskTestCase {
         XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
     }
 
+    func testClickingAGroupGoesToItsFirstTabAndThenCollapsesIt() throws {
+        var desk = Desk(displays: [external])
+        let home = desk.active()
+        let first = desk.workspaces.addTab()!
+        let second = desk.workspaces.addTab()!
+        let group = desk.workspaces.addToNewGroup(first)!
+        desk.workspaces.add(second, to: group)
+        func click() throws { try desk.perform(XCTUnwrap(desk.action(forClickOn: group))) }
+
+        for collapses in [true, false] {
+            try desk.perform(.change(.autoCollapsesGroups(collapses)))
+            try desk.perform(.selectTab(second))
+            try desk.perform(.selectTab(home))
+            XCTAssertEqual(desk.workspaces.group(group)!.isCollapsed, collapses)
+            try click()
+            XCTAssertEqual(desk.active(), first)
+            XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
+            try desk.perform(.selectTab(second))
+            try click()
+            XCTAssertEqual(desk.active(), first)
+            try click()
+            XCTAssertEqual(desk.active(), home)
+            XCTAssertTrue(desk.workspaces.group(group)!.isCollapsed)
+        }
+    }
+
+    func testClickingAGroupLeavesTheDesktopAndTheOtherGroup() throws {
+        var desk = Desk(displays: [external])
+        let first = desk.workspaces.addTab()!
+        let group = desk.workspaces.addToNewGroup(first)!
+        let elsewhere = desk.workspaces.addTab()!
+        let other = desk.workspaces.addToNewGroup(elsewhere)!
+        try desk.perform(XCTUnwrap(desk.action(forClickOn: group)))
+        XCTAssertEqual(desk.active(), first)
+        XCTAssertTrue(desk.workspaces.group(other)!.isCollapsed)
+        try desk.perform(.showDesktop(external.id, true))
+        try desk.perform(XCTUnwrap(desk.action(forClickOn: group)))
+        XCTAssertEqual(desk.active(), first)
+        XCTAssertFalse(desk.workspaces.desktops.contains(external.id))
+        XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
+    }
+
     func testAutoCollapseIsOnForFilesWithoutItAndSetupFilesCarryIt() throws {
         XCTAssertTrue(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).autoCollapsesGroups)
         var desk = Desk(displays: [external])

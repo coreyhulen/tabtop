@@ -90,7 +90,7 @@ final class CoverageTests: ControlTestCase {
         ["tab", "duplicate", "2", "--select"], ["tab", "send", "2", "2"],
         ["group", "new", "3", "--name", "N", "--color", "#111111", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
         ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "icon", "G", "🎉"],
-        ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
+        ["group", "select", "G"], ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
         ["window", "fill", "1"], ["window", "unfill", "1"],
@@ -166,8 +166,18 @@ final class CoverageTests: ControlTestCase {
         XCTAssertEqual(shape(shortcut), shape(host.desk))
     }
 
+    func testGroupSelectGoesToTheFirstTabOfAGroupHoweverOftenItRuns() throws {
+        prepare()
+        let group = try XCTUnwrap(host.desk.workspaces.groups(on: host.desk.workspaces.strips[0].display).first).id
+        for _ in 0..<2 {
+            ok("group", "select", "G")
+            XCTAssertEqual(host.desk.workspaces.strips[0].activeID, host.desk.workspaces.members(of: group).first)
+            XCTAssertEqual(host.desk.workspaces.group(group)?.isCollapsed, false)
+        }
+    }
+
     func testOnlyListedCommandsAskForFocus() throws {
-        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "window focus", "app open", "settings open", "layout edit", "open-link"]
+        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "group select", "window focus", "app open", "settings open", "layout edit", "open-link"]
         for words in Self.samples {
             prepare()
             host.focusAsked = 0

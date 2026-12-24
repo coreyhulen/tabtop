@@ -42,7 +42,7 @@ final class AIToolTests: AITestCase {
         ("edit_groups", ["operation": "new", "tab": 3, "name": "N", "color": "#111111", "icon": "star.fill"]), ("edit_groups", ["operation": "add", "tab": 3, "group": "G"]),
         ("edit_groups", ["operation": "remove", "tab": 2]), ("edit_groups", ["operation": "new_tab", "group": "G", "select": true]),
         ("edit_groups", ["operation": "rename", "group": "G", "name": "H"]), ("edit_groups", ["operation": "color", "group": "G", "color": "red"]),
-        ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "collapse", "group": "G"]),
+        ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "collapse", "group": "G"]),
         ("edit_groups", ["operation": "expand", "group": "G"]), ("edit_groups", ["operation": "move", "group": "G", "position": 1]),
         ("edit_groups", ["operation": "send", "group": "G", "display": 2]), ("edit_groups", ["operation": "ungroup", "group": "G"]),
         ("edit_windows", ["operation": "focus", "window": 1]), ("edit_windows", ["operation": "focus", "window": "left"]), ("edit_windows", ["operation": "swap", "side": "left"]),

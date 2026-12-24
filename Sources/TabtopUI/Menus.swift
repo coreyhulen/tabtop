@@ -166,6 +166,7 @@ struct GroupMenuBuilder {
                 act(.iconGroup(id, icon))
             }),
             ActionItem("New Tab in Group") { act(.newTabInGroup(id)) },
+            ActionItem(group.isCollapsed ? "Expand Group" : "Collapse Group") { act(.collapseGroup(id, !group.isCollapsed)) },
         ]
         if displayNames.count > 1 {
             items.append(submenu("Move Group to Display", displayNames.map { display in

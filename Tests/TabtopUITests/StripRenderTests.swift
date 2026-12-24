@@ -81,9 +81,9 @@ final class StripRenderTests: XCTestCase {
         return model
     }
 
-    private func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+    private func mouse(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 12), modifierFlags: [], timestamp: 0,
-                                         windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                                         windowNumber: 0, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
     }
 
     private func collapseFirstGroup(_ view: StripView) {
@@ -115,7 +115,7 @@ final class StripRenderTests: XCTestCase {
 
         view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
         view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX))
-        XCTAssertEqual(others, 0)
+        XCTAssertEqual(others, 1)
 
         let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
         XCTAssertTrue(view.model.groups[0].group.isCollapsed)
@@ -228,14 +228,14 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
-    func testClickingAChipTogglesItAndDraggingMovesIt() throws {
+    func testClickingAChipOnceOrTwiceActsOnceAndDraggingMovesIt() throws {
         let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
         view.model = grouped(6, named: true, collapsed: false)
         let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
         var actions: [String] = []
         view.onAction = { action in
             switch action {
-            case .toggleGroup(let id): actions.append("toggle \(id == view.model.groups[0].group.id)")
+            case .clickGroup(let id): actions.append("click \(id == view.model.groups[0].group.id)")
             case .moveGroup(_, let index): actions.append("move \(index)")
             case .place(_, let spot): actions.append("place \(spot.index) \(spot.group == nil)")
             case .groupMenu: actions.append("menu")
@@ -245,6 +245,8 @@ final class StripRenderTests: XCTestCase {
         }
         view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
         view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX + 2))
+        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX, clicks: 2))
+        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX, clicks: 2))
         view.rightMouseDown(with: try mouse(.rightMouseDown, layout.chip(0).midX))
         view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
         view.mouseDragged(with: try mouse(.leftMouseDragged, 45))
@@ -252,7 +254,7 @@ final class StripRenderTests: XCTestCase {
         view.mouseDown(with: try mouse(.leftMouseDown, layout.tab(1).midX))
         view.mouseDragged(with: try mouse(.leftMouseDragged, 60))
         view.mouseUp(with: try mouse(.leftMouseUp, 60))
-        XCTAssertEqual(actions, ["toggle true", "menu", "move 0", "place 0 true"])
+        XCTAssertEqual(actions, ["click true", "menu", "move 0", "place 0 true"])
     }
 
     func testOtherActiveRenders() throws {
@@ -366,6 +368,20 @@ final class TabMenuTests: XCTestCase {
     func testOnlyTabCannotBeClosed() {
         for title in ["Close Tab", "Close Other Tabs", "Close Tabs to the Right"] {
             XCTAssertEqual(menu().item(withTitle: title)?.isEnabled, false, title)
+        }
+    }
+
+    func testTheGroupMenuCollapsesAndExpandsWithoutSwitchingTabs() throws {
+        var desk = desk()
+        let grouped = desk.workspaces.strips[0].tabs[0].id
+        let home = try XCTUnwrap(desk.perform(.newTab()).tab)
+        let group = try XCTUnwrap(desk.perform(.newGroup(grouped)).group)
+        for (title, isCollapsed) in [("Collapse Group", true), ("Expand Group", false)] {
+            let menu = GroupMenuBuilder(workspaces: desk.workspaces, group: try XCTUnwrap(desk.workspaces.group(group)), displayNames: [],
+                                        act: { _ = try? desk.perform($0) }, rename: {}, pickColor: {}, pickIcon: {}).build()
+            press(menu.item(withTitle: title))
+            XCTAssertEqual(desk.workspaces.group(group)?.isCollapsed, isCollapsed)
+            XCTAssertEqual(desk.workspaces.strips[0].activeID, home)
         }
     }
 
