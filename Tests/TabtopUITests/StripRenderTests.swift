@@ -319,7 +319,7 @@ final class ShortcutTests: XCTestCase {
     func testEveryStandardShortcutIsUniqueAndRegisters() {
         let keys = HotKeys { _ in }
         keys.register(Shortcuts())
-        XCTAssertEqual(Set(Shortcuts().all.map(\.shortcut)).count, 37)
+        XCTAssertEqual(Set(Shortcuts().all.map(\.shortcut)).count, 38)
         XCTAssertEqual(keys.failed, [])
         let shared = Set(Shortcuts().all.map(\.shortcut)).intersection(HotKeys.usedByMacOS())
         print("Shortcuts macOS also uses: \(shared.map(\.label)) of \(HotKeys.usedByMacOS().count) known")
@@ -400,10 +400,21 @@ final class TabMenuTests: XCTestCase {
         let menu = menu(displays: 2, desk(windows: 2), editLayout: { edited += 1 })
         XCTAssertEqual(menu.items.map(\.title), [
             "Edit Layout…", "", "New Tab to the Right", "Duplicate", "Move to Display", "Add Tab to New Group", "Add Tab to Group", "",
-            "Bring to Front", "Always Open All Mail Windows Here", "", "Close Tab", "Close Other Tabs", "Close Tabs to the Right",
+            "Fill Screen", "Bring to Front", "Always Open All Mail Windows Here", "", "Close Tab", "Close Other Tabs", "Close Tabs to the Right",
         ])
         press(menu.items[0])
         XCTAssertEqual(edited, 1)
+    }
+
+    func testFillScreenIsCheckedWhileItIsOnAndPutsTheWindowBack() {
+        var desk = desk(windows: 1)
+        XCTAssertEqual(menu().item(withTitle: "Fill Screen")?.isEnabled, false)
+        let item = { self.menu(desk, act: { _ = try? desk.perform($0) }).item(withTitle: "Fill Screen")! }
+        press(item())
+        XCTAssertTrue(desk.isFilling(1))
+        XCTAssertEqual(item().state, .on)
+        press(item())
+        XCTAssertFalse(desk.isFilling(1))
     }
 
     func testTitlesAreReadOnlyWhenTheirMenuOpens() {

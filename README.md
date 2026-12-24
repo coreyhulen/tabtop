@@ -106,6 +106,7 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 | Ctrl-Shift-Cmd-PageDown / PageUp | Move tab right / left |
 | Ctrl-Opt-Cmd-1 to 8 | Send the focused window to a tab |
 | Ctrl-Cmd-Return | Maximize the window in the tab, or put it back |
+| Ctrl-Shift-Cmd-Return | Fill the screen with the window and hide the strip, or put it back |
 | Ctrl-Cmd-P | Float the window, or put it back in its slot |
 | Ctrl-Cmd-L | Next layout: even columns, 50/25/25, grid, free |
 | Ctrl-Cmd-E | Even out sizes |
@@ -171,7 +172,7 @@ first, and keeps a copy of the setup it replaces.
 - Windows of other tabs are parked at the edge of the display, because macOS does not let an app hide a single window. A
   line 1 point wide stays visible.
 - Windows on other Spaces and in full screen are not moved. Selecting the tab of a full screen window goes to it, but macOS
-  slides between Spaces, which takes about a second. For fast switching, take the window out of full screen.
+  slides between Spaces, which takes about a second. For fast switching, use Fill Screen instead.
 - Some windows cannot be resized or refuse to get smaller, so a layout can be uneven.
 - After an app or the Mac restarts, rules for one of several windows of the same app are matched as well as possible, not
   exactly.

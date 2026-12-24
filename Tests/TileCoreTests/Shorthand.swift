@@ -9,6 +9,10 @@ extension Desk {
         if let id = focusedWindow { _ = setMaximized(id, !isMaximized(id)) }
     }
 
+    mutating func toggleFilling() {
+        if let id = focusedWindow { _ = setFilling(id, !isFilling(id)) }
+    }
+
     mutating func toggleFloating() {
         if let id = focusedWindow, canFloat(id) { setFloating(id, !isFloating(id)) }
     }

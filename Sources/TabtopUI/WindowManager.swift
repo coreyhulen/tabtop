@@ -39,6 +39,9 @@ final class WindowManager {
     var onDrag: (DropTarget?, CGRect?) -> Void = { _, _ in }
     var isTypingInTabtop: () -> Bool = { false }
 
+    private(set) var fullScreenDisplays: Set<DisplayID> = []
+    private var checkedFullScreen: Set<WindowID> = []
+
     private let engine = Engine()
     private let store: StateStore
     private let queue = DispatchQueue(label: "tabtop.switch", qos: .userInteractive, attributes: .concurrent)
@@ -132,12 +135,28 @@ final class WindowManager {
         onApp(NSWorkspace.didUnhideApplicationNotification) { [weak self] in self?.setHidden($0, false) }
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] _ in
             guard let self else { return }
+            self.spaceChanged()
             self.sessions.values.forEach { self.refresh($0) }
             if let front = self.frontmostPID.flatMap({ self.sessions[$0] }) { self.checkFocus(front) }
         }
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidWakeNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
         on(.default, NSApplication.didChangeScreenParametersNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
+    }
+
+    private func spaceChanged() {
+        checkFullScreen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            if let self, self.isRunning { self.checkFullScreen() }
+        }
+    }
+
+    private func checkFullScreen() {
+        checkedFullScreen = desk.fullScreenWindows
+        let showing = desk.displays(showing: Engine.framesOnScreen(of: checkedFullScreen))
+        guard showing != fullScreenDisplays else { return }
+        fullScreenDisplays = showing
+        onChange()
     }
 
     private func addLaunched(_ app: NSRunningApplication) {
@@ -499,7 +518,7 @@ final class WindowManager {
         return isRecent ? Self.pointer : nil
     }
 
-    private static var pointer: CGPoint {
+    static var pointer: CGPoint {
         let location = NSEvent.mouseLocation
         return CGPoint(x: location.x, y: CGDisplayBounds(CGMainDisplayID()).height - location.y)
     }
@@ -528,6 +547,7 @@ final class WindowManager {
     }
 
     private func handle(_ change: Outcome, trigger: String) {
+        if desk.fullScreenWindows != checkedFullScreen { checkFullScreen() }
         let hasLeft = desk.leaveEmptyOthers()
         let outcome = Outcome(needsPlan: change.needsPlan || hasLeft, refocus: (change.refocus || hasLeft) && !isTypingInTabtop())
         onChange()
@@ -766,7 +786,7 @@ extension Action {
     var focusing: WindowManager.Focusing {
         switch kind {
         case .selectTab: return .whenOutOfView
-        case .focusWindow, .focusSide, .floatWindow, .maximizeWindow: return .always
+        case .focusWindow, .focusSide, .floatWindow, .maximizeWindow, .fillScreen: return .always
         case .change, .setShortcut, .clearShortcut, .resetShortcuts, .applyDefaults, .moveRule, .removeRule, .applyConfig: return .never
         default: return .whenViewChanges
         }

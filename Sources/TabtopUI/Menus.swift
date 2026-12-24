@@ -214,7 +214,7 @@ struct TabMenuBuilder {
             }))
         }
         items += groupItems()
-        items += [.separator(), bringToFront()]
+        items += [.separator(), fillScreen(), bringToFront()]
         if let app = currentApp {
             if let window = app.window {
                 let slot = workspaces.slot(of: window)?.slot
@@ -235,6 +235,14 @@ struct TabMenuBuilder {
             ActionItem("Close Tabs to the Right", enabled: index < count - 1) { act(.closeTabsToRight(id)) },
         ]
         return .make("", items)
+    }
+
+    private func fillScreen() -> NSMenuItem {
+        let shown = desk.focusedWindow.flatMap { workspaces.windows[$0] == tab.id ? $0 : nil }
+        let window = workspaces.layout(of: tab.id).filled ?? shown ?? workspaces.mostRecent(in: tab.id)
+        let isFilled = window.map(desk.isFilling) ?? false
+        let canFill = window.map(desk.canFill) ?? false
+        return ActionItem("Fill Screen", checked: isFilled, enabled: canFill) { if let window { act(.fillScreen(window, !isFilled)) } }
     }
 
     private func bringToFront() -> NSMenuItem {

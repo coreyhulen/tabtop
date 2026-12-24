@@ -9,6 +9,9 @@ import TileEngine
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var manager: WindowManager?
     private var panels: [DisplayID: StripPanel] = [:]
+    private var stripReveal = StripReveal()
+    private var pointerMonitors: [Any] = []
+    private var displayWithOpenMenu: DisplayID?
     private var picker: AppPicker?
     private var settingsWindow: SettingsWindow?
     private var iconPicker: IconPicker?
@@ -385,6 +388,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         colorPicker.close()
         hotKeys = nil
         picker?.orderOut(nil)
+        watchPointer(false)
+        stripReveal = StripReveal()
         panels.values.forEach { $0.orderOut(nil) }
         panels = [:]
         manager.stopAndRestoreWindows()
@@ -425,19 +430,61 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             panels[id] = nil
         }
         for display in displays {
-            let frame = CGRect(x: display.bounds.minX, y: primaryHeight - display.usable.minY,
-                               width: display.bounds.width, height: manager.desk.workspaces.settings.stripHeight)
-            let panel = panels[display.id] ?? StripPanel(frame: frame)
+            let frame = stripReveal.frame(on: display, height: manager.desk.workspaces.settings.stripHeight, isDragging: false)
+            let panel = panels[display.id] ?? StripPanel(frame: DisplayArea.topLeftOrigin(fromAppKit: frame, primaryHeight: primaryHeight))
             panels[display.id] = panel
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
-            panel.setFrame(frame, display: true)
-            panel.orderFrontRegardless()
         }
+        showOrHideStrips()
+        panels.values.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
         if let settingsWindow, let screen = settingsWindow.screen ?? NSScreen.main {
             settingsWindow.keep(in: screen.area(below: manager.desk.workspaces.settings.stripHeight))
         }
         updateStrips()
         placeEditor()
+    }
+
+    private func showOrHideStrips() {
+        guard let manager else { return }
+        let desk = manager.desk
+        let height = desk.workspaces.settings.stripHeight
+        let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+        let covers = desk.filledDisplays.reduce(into: [:]) { $0[$1] = StripCover.filled }
+            .merging(manager.fullScreenDisplays.map { ($0, .fullScreen) }) { $1 }
+        let dragged = Set(desk.displays.map(\.id).filter { display in dropTarget.map { isShown($0, on: display, desk.workspaces) } ?? false })
+        let inUse = dragged.union(panels.filter { $0.value.acceptsKeys }.keys).union(displayWithOpenMenu.map { [$0] } ?? [])
+        stripReveal.update(covers: covers, displays: desk.displays, height: height, pointer: WindowManager.pointer, inUse: inUse)
+        for display in desk.displays {
+            guard let panel = panels[display.id] else { continue }
+            let place = stripReveal.frame(on: display, height: height, isDragging: dragged.contains(display.id))
+            let frame = DisplayArea.topLeftOrigin(fromAppKit: place, primaryHeight: primaryHeight)
+            if panel.frame != frame { panel.setFrame(frame, display: true) }
+            let shows = stripReveal.isShown(on: display.id)
+            if shows != panel.isVisible { if shows { panel.orderFrontRegardless() } else { panel.orderOut(nil) } }
+        }
+        watchPointer(!covers.isEmpty)
+    }
+
+    private func watchPointer(_ watches: Bool) {
+        guard watches == pointerMonitors.isEmpty else { return }
+        pointerMonitors.forEach(NSEvent.removeMonitor)
+        pointerMonitors = []
+        guard watches else { return }
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        pointerMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] _ in self?.showOrHideStrips() },
+            NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
+                self?.showOrHideStrips()
+                return event
+            },
+        ].compactMap { $0 }
+    }
+
+    private func openMenu(_ menu: NSMenu, _ event: NSEvent, for strip: StripView, on display: DisplayID) {
+        displayWithOpenMenu = display
+        NSMenu.popUpContextMenu(menu, with: event, for: strip)
+        displayWithOpenMenu = nil
+        showOrHideStrips()
     }
 
     private func updateStrips() {
@@ -450,6 +497,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display),
                 dropTarget: dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }))
         }
+        showOrHideStrips()
         updateSettings()
         updateEditor()
         CATransaction.flush()
@@ -534,7 +582,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                       let home = desk.workspaces.strip(holding: member)?.display else { return }
                 self?.panels[home]?.strip.beginRenaming(group: group)
             })
-        NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
+        openMenu(builder.build(), event, for: strip, on: display)
     }
 
     private func displayNames(_ desk: Desk) -> [(id: DisplayID, name: String)] {
@@ -554,7 +602,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                                        pickIcon: { [weak self] in
                                            self?.pickIcon(current: group.icon, on: display) { self?.manager?.restyle(.iconGroup(id, $0)) }
                                        })
-        NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
+        openMenu(builder.build(), event, for: strip, on: display)
     }
 
     private func lastFocusedApp(_ desk: Desk) -> MenuApp? {
@@ -570,13 +618,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func showEmptyMenu(_ event: NSEvent, on display: DisplayID) {
         guard let manager, let strip = panels[display]?.strip else { return }
-        NSMenu.popUpContextMenu(.make("", [
+        openMenu(.make("", [
             ActionItem("New Tab") { [weak self] in self?.perform(.newTab(on: display)) },
             ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) },
             .separator(),
             ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
             ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) },
-        ]), with: event, for: strip)
+        ]), event, for: strip, on: display)
     }
 
     private func showPicker(for tab: TabID?) {

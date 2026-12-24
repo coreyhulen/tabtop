@@ -261,7 +261,7 @@ public struct Call {
     func state(of id: WindowID) -> String {
         guard let record = desk.records[id], let tab = workspaces.windows[id] else { return "" }
         let isFree = workspaces.layout(of: tab).kind == .free
-        return record.info.isMinimized ? "minimized" : record.info.isFullScreen ? "full-screen" : desk.isMaximized(id) ? "maximized"
+        return record.info.isMinimized ? "minimized" : record.info.isFullScreen ? "full-screen" : desk.isFilling(id) ? "filling" : desk.isMaximized(id) ? "maximized"
             : workspaces.isOther(tab) || isFree ? "free" : record.tile == nil || desk.isFloating(id) ? "floating" : "tiled"
     }
 

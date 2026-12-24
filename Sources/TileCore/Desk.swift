@@ -866,8 +866,40 @@ public struct Desk {
 
     mutating func setMaximized(_ id: WindowID, _ value: Bool) -> Bool {
         guard let tab = workspaces.windows[id], !workspaces.isOther(tab), records[id]?.info.isResizable == true else { return false }
-        if value || isMaximized(id) { editLayout(of: tab) { $0.maximized = value ? id : nil } }
+        if value || isMaximized(id) {
+            editLayout(of: tab) {
+                $0.maximized = value ? id : nil
+                $0.fillsScreen = nil
+            }
+        }
         return true
+    }
+
+    public func isFilling(_ id: WindowID) -> Bool { workspaces.windows[id].map { workspaces.layout(of: $0).filled == id } ?? false }
+
+    public func canFill(_ id: WindowID) -> Bool {
+        guard let record = records[id], let tab = workspaces.windows[id] else { return false }
+        return record.isPresent && record.info.isResizable && !workspaces.isOther(tab)
+    }
+
+    mutating func setFilling(_ id: WindowID, _ value: Bool) -> Bool {
+        guard value || isFilling(id) else { return records[id] != nil }
+        guard setMaximized(id, value), let tab = workspaces.windows[id] else { return false }
+        if value { editLayout(of: tab) { $0.fillsScreen = true } }
+        return true
+    }
+
+    public var filledDisplays: Set<DisplayID> {
+        Set(workspaces.strips.filter { strip in
+            guard !workspaces.desktops.contains(strip.display), let id = workspaces.layout(of: strip.activeID).filled else { return false }
+            return records[id]?.isPresent == true
+        }.map(\.display))
+    }
+
+    public var fullScreenWindows: Set<WindowID> { Set(records.values.filter(\.info.isFullScreen).map(\.info.id)) }
+
+    public func displays(showing frames: [WindowID: CGRect]) -> Set<DisplayID> {
+        Set(frames.values.compactMap { Fit.display(for: $0, displays)?.id })
     }
 
     public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? {
@@ -988,6 +1020,7 @@ public struct Desk {
 
         var frames = layoutFrames(of: tab)
         if let id = layout.maximized { frames[id] = area }
+        if let id = layout.filled, let display = self.area(of: tab) { frames[id] = display.usableWithoutStrip(workspaces.settings.stripHeight) }
         for id in ids {
             guard var record = records[id], record.isPresent else { continue }
             if let frame = frames[id] {
