@@ -12,7 +12,7 @@ public struct StripGroup: Equatable {
         self.group = group
         self.first = first
         self.count = count
-        width = group.chipWidth(tabs: count)
+        width = group.chipWidth
     }
 
     public var tabs: Range<Int> { first..<(first + count) }

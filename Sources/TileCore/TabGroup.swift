@@ -22,17 +22,12 @@ public struct TabGroup: Codable, Equatable, Identifiable {
     static let widestChip: CGFloat = 110
     public static let iconSpace: CGFloat = 15
 
-    public func chipText(tabs: Int) -> String {
-        [name, isCollapsed ? "\(tabs)" : ""].filter { !$0.isEmpty }.joined(separator: " ")
-    }
-
-    public func chipWidth(tabs: Int) -> CGFloat {
-        let text = chipText(tabs: tabs)
-        if text.isEmpty { return 22 }
+    public var chipWidth: CGFloat {
+        if name.isEmpty { return 22 }
         let space = icon == nil ? 0 : Self.iconSpace
         let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, 11, nil)!
         let line = CTLineCreateWithAttributedString(NSAttributedString(
-            string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+            string: name, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
         return min(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20, Self.widestChip) + space
     }
 }
