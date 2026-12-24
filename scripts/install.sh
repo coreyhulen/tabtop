@@ -56,7 +56,7 @@ install() {
     echo "If you used Tabtop from another folder before:"
     echo "- macOS may ask for the Accessibility permission again."
     echo "- Do the steps in Settings > AI again for each AI app, because they hold the old place."
-    echo "- Press Install Command again in Settings > General, and turn Open Tabtop at login off and on."
+    echo "- If you installed the tabtop command, Settings > General says how to make it use this copy. There, also turn Open Tabtop at login off and on."
 }
 
 remove_links() {
