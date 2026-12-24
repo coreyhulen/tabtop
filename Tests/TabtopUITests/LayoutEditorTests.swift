@@ -16,8 +16,9 @@ final class LayoutEditorTests: XCTestCase {
     private static let wide = CGRect(x: 0, y: 0, width: 2560, height: 1415)
     private static let laptop = CGRect(x: 0, y: 0, width: 1512, height: 944)
 
-    private func desk(_ count: Int, _ kind: LayoutKind = .even, screen: CGRect = wide, gap: CGFloat = 8) -> Desk {
-        var desk = Desk(displays: [DisplayArea(id: "A", bounds: screen, usable: screen).reservingStrip()])
+    private func desk(_ count: Int, _ kind: LayoutKind = .even, screen: CGRect = wide, gap: CGFloat = 8, displays: Int = 1) -> Desk {
+        let second = Self.laptop.offsetBy(dx: screen.maxX, dy: 0)
+        var desk = Desk(displays: Array([DisplayArea(id: "A", bounds: screen, usable: screen), DisplayArea(id: "B", bounds: second, usable: second)][..<displays]).map { $0.reservingStrip() })
         let tab = desk.workspaces.strips[0].tabs[0].id
         for index in 0..<count {
             _ = desk.observe([info(index)], arrival: .opened, versions: [:], now: 0)
@@ -154,6 +155,50 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(finished[0].applied(to: desk).desk.preview(of: model.tab), model.preview)
         model.reset()
         XCTAssertEqual(model.preview.kind, .even)
+    }
+
+    func testAWindowsMenuChoicesWaitForDoneAndKeepOtherEdits() {
+        let desk = desk(3)
+        let model = model(desk)
+        var finished: LayoutDraft?
+        model.onDone = { finished = $0 }
+        model.name = "Garden"
+        model.choose(.rows)
+        model.toggleAlwaysOpensHere(2)
+        XCTAssertTrue(model.alwaysOpensHere(2))
+        model.toggleAlwaysOpensHere(2)
+        XCTAssertFalse(model.alwaysOpensHere(2))
+        model.toggleAlwaysOpensHere(2)
+        XCTAssertTrue(model.canFillScreen(1))
+        model.toggleFillScreen(1)
+        XCTAssertEqual(model.summary, "Notes, Planting calendar will fill the screen.")
+        model.toggleFillScreen(1)
+        XCTAssertFalse(model.fillsScreen(1))
+        model.toggleFillScreen(1)
+        XCTAssertNil(desk.workspaces.slot(of: 2))
+        XCTAssertFalse(desk.isFilling(1))
+        model.saveAndDuplicate()
+        let result = finished!.applied(to: desk).desk
+        XCTAssertTrue(result.isFilling(1))
+        XCTAssertEqual(result.workspaces.slot(of: 2)?.slot.tab, model.tab)
+        XCTAssertEqual(result.workspaces.layout(of: model.tab).kind, .rows)
+        XCTAssertEqual(result.workspaces.strips[0].tabs.map(\.name), ["Garden", "Garden"])
+    }
+
+    func testTheDisplayPickerPreviewsTheOtherDisplay() throws {
+        let desk = desk(3, .largeLeft, displays: 2)
+        let model = model(desk)
+        model.displayName = { $0 == "A" ? "Studio Display" : "Built-in Display" }
+        model.name = "Garden"
+        let before = model.preview.area
+        try picture(editor(model), "editor-displays")
+        model.display = "B"
+        XCTAssertNotEqual(model.preview.area, before)
+        XCTAssertEqual(model.name, "Garden")
+        XCTAssertEqual(desk.workspaces.strip(holding: model.tab)?.display, "A")
+        try picture(editor(model), "editor-displays-moved")
+        model.display = "A"
+        XCTAssertEqual(model.preview.area, before)
     }
 
     func testChangesElsewhereReachTheEditorAndAClosedTabEndsIt() {

@@ -352,28 +352,22 @@ final class TabMenuTests: XCTestCase {
         return desk
     }
 
-    private func menu(displays: Int = 1, _ desk: Desk? = nil, editLayout: @escaping () -> Void = {}, onRead: @escaping () -> Void = {}, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
+    private func menu(_ desk: Desk? = nil, editLayout: @escaping () -> Void = {}, onRead: @escaping () -> Void = {}, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
         let desk = desk ?? self.desk()
         let tab = desk.workspaces.strips[0].tabs[0]
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
-        return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
-                              currentApp: MenuApp(bundleID: "a", name: "Mail"), windows: { onRead(); return windows }, act: act,
+        return TabMenuBuilder(desk: desk, tab: tab, displayNames: [("A", "Display")],
+                              windows: { onRead(); return windows }, act: act,
                               editLayout: editLayout, newGroup: { act(.newGroup(tab.id)) }).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
 
-    func testOnlyTabCannotBeClosed() {
-        for title in ["Close Tab", "Close Other Tabs", "Close Tabs to the Right"] {
-            XCTAssertEqual(menu().item(withTitle: title)?.isEnabled, false, title)
-        }
-    }
-
     func testGroupMenus() {
         var desk = desk()
         let tab = desk.workspaces.strips[0].tabs[0].id
         XCTAssertNil(menu(desk).item(withTitle: "Remove from Group"))
-        XCTAssertEqual(menu(desk).item(withTitle: "Add Tab to Group")?.isEnabled, false)
+        XCTAssertNil(menu(desk).item(withTitle: "Add Tab to Group"))
         press(menu(desk, act: { _ = try? desk.perform($0) }).item(withTitle: "Add Tab to New Group"))
         let group = desk.workspaces.group(of: tab)!
         XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
@@ -390,31 +384,18 @@ final class TabMenuTests: XCTestCase {
         XCTAssertNil(desk.workspaces.group(of: tab))
     }
 
-    func testMoveToDisplayNeedsTwoDisplays() {
-        XCTAssertNil(menu().item(withTitle: "Move to Display"))
-        XCTAssertNotNil(menu(displays: 2).item(withTitle: "Move to Display"))
-    }
-
-    func testEditingTheTabAndItsLayoutHappensInTheEditorOnly() {
+    func testTheMenuHoldsOnlyTheEditorBringToFrontAndTheGroupItemsThatApply() throws {
         var edited = 0
-        let menu = menu(displays: 2, desk(windows: 2), editLayout: { edited += 1 })
-        XCTAssertEqual(menu.items.map(\.title), [
-            "Edit Layout…", "", "New Tab to the Right", "Duplicate", "Move to Display", "Add Tab to New Group", "Add Tab to Group", "",
-            "Fill Screen", "Bring to Front", "Always Open All Mail Windows Here", "", "Close Tab", "Close Other Tabs", "Close Tabs to the Right",
-        ])
-        press(menu.items[0])
+        var desk = desk(windows: 2)
+        let alone = menu(desk, editLayout: { edited += 1 })
+        XCTAssertEqual(alone.items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group"])
+        press(alone.items[0])
         XCTAssertEqual(edited, 1)
-    }
-
-    func testFillScreenIsCheckedWhileItIsOnAndPutsTheWindowBack() {
-        var desk = desk(windows: 1)
-        XCTAssertEqual(menu().item(withTitle: "Fill Screen")?.isEnabled, false)
-        let item = { self.menu(desk, act: { _ = try? desk.perform($0) }).item(withTitle: "Fill Screen")! }
-        press(item())
-        XCTAssertTrue(desk.isFilling(1))
-        XCTAssertEqual(item().state, .on)
-        press(item())
-        XCTAssertFalse(desk.isFilling(1))
+        let other = desk.workspaces.addTab()!
+        try desk.perform(.newGroup(other))
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Add Tab to Group"])
+        try desk.perform(.newGroup(desk.workspaces.strips[0].tabs[0].id))
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Add Tab to Group", "Remove from Group"])
     }
 
     func testTitlesAreReadOnlyWhenTheirMenuOpens() {

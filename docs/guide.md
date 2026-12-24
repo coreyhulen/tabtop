@@ -12,6 +12,14 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
 - Windows that cannot be resized, dialogs and Finder are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
+## A tab's right-click menu
+
+It has Edit Layout, "Bring to Front" with the tab's windows, and the items for tab groups. For the rest:
+
+- New tab: the + on the strip, or Ctrl-Cmd-T.
+- Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
+- Duplicate, move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
+
 ## The layout editor
 
 Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. No window moves until you press
@@ -25,7 +33,9 @@ Done. Cancel or Esc changes nothing.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
 - Extra windows stack where Tabtop will put them. With fewer windows than areas, the windows fill the tab.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
-- Right-click a window there for "Always Float".
+- Right-click a window there for Fill Screen, "Always Open This Window Here" and "Always Float".
+- With more than one display, pick the tab's display below the gaps.
+- "Done and Duplicate" keeps your changes, then makes another tab with the same name, color and icon.
 - At the bottom are the gaps, what new windows do, and the apps that open in this tab.
 - Reset goes back to even columns of equal width.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
@@ -48,7 +58,7 @@ If it belongs to the same app as the window you used last, it stays behind that 
 
 ## Filling the screen
 
-Fill Screen in a tab's right-click menu, Ctrl-Shift-Cmd-Return or `tabtop window fill` gives one window the whole screen and
+Ctrl-Shift-Cmd-Return, Fill Screen on a window in the layout editor, or `tabtop window fill` gives one window the whole screen and
 hides the strip. It does not use macOS full screen, so switching tabs stays instant. Other tabs show the strip as usual.
 
 - Move the pointer to the top edge of the screen to show the strip. It hides again when the pointer moves away.
