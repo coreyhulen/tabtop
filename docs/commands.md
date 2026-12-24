@@ -66,6 +66,8 @@ Change how a tab arranges its windows.
 
 - `tabtop layout get [tab]`: Show a tab's layout.
 - `tabtop layout set [tab] <layout>`: Set a tab's layout.
+- `tabtop layout edit [tab]`: Open the layout editor for a tab.
+- `tabtop layout close-editor`: Close the layout editor without changing anything.
 - `tabtop layout next [tab]`: Switch a tab to the next layout.
 - `tabtop layout even [tab]`: Even out a tab's sizes.
 - `tabtop layout gap [tab] <points>`: Set the gap around a tab's windows.
@@ -175,7 +177,7 @@ What AI apps can use. Several take an `operation`.
 - `export_setup`: Read the whole setup. Same as `tabtop config export`.
 - `import_setup`: Replace the whole setup. Same as `tabtop config import`.
 - `undo_import`: Undo the last import. Same as `tabtop config undo-import`.
-- `open_things`: Open apps, Settings and links. Operations: `app_open`, `settings_open`, `settings_close`, `open_link`. Same as `tabtop app open`, `tabtop settings open`, `tabtop settings close`, `tabtop open-link`.
+- `open_things`: Open apps, Settings, the layout editor and links. Operations: `app_open`, `settings_open`, `settings_close`, `layout_edit`, `layout_close_editor`, `open_link`. Same as `tabtop app open`, `tabtop settings open`, `tabtop settings close`, `tabtop layout edit`, `tabtop layout close-editor`, `tabtop open-link`.
 - `install_command`: Install the tabtop command. Same as `tabtop install-cli`.
 - `quit_tabtop`: Quit Tabtop. Same as `tabtop quit`.
 - `undo`: Undo AI changes. Same as `tabtop ai undo`.

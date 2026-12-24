@@ -4,8 +4,7 @@
 
 ## Layouts
 
-Each tab has its own layout, even columns unless you change it by right-clicking the tab. Free leaves windows
-where you put them.
+Each tab has its own layout, even columns unless you change it. Free leaves windows where you put them.
 
 - Drag a border to resize neighbors. Drag a window onto another to swap them. Anywhere else, it snaps back.
 - Gaps go between windows and around the outside. A maximized window has none.
@@ -13,15 +12,38 @@ where you put them.
 - Windows that cannot be resized, dialogs and Finder are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
+## The layout editor
+
+Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. No window moves until you press
+Done. Cancel or Esc changes nothing.
+
+- The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
+- Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
+  a grid, one large with two beside it, two rows, or free.
+- Below is a small copy of the tab, with its windows where they will really be. Drag one to the middle of another to swap
+  them, or to its edge to stack it there. Drag it to Floating to take it out of the layout, and back to put it in.
+- Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
+- Extra windows stack where Tabtop will put them. With fewer windows than areas, the windows fill the tab.
+- Windows that are minimized, hidden or full screen are dimmed and take no area.
+- Right-click a window there for "Always Float".
+- At the bottom are the gaps, what new windows do, and the apps that open in this tab.
+- Reset goes back to even columns of equal width.
+- If a window opens or closes meanwhile, the copy follows and your edits stay.
+
+With the keyboard: arrows pick a window, Shift-arrows move it, Option-arrows stack it on its neighbor, and F floats it or puts
+it back. Tab goes to the layouts, where arrows pick one. VoiceOver reads each window with its area and offers the same moves.
+
+Window titles are shown in the editor only. There is no shortcut for it until you set one in Settings > Shortcuts.
+`tabtop layout edit` opens it too.
+
 ## Floating windows
 
-Right-click a tab for "Float This Window", or check it under "Float" in the Windows list. "Always Float" is a rule, separate
-from the tab an app is assigned to. It remembers the window's last place and size in that tab. Tiling such a
-window by hand lasts until it closes.
+Drag a window to Floating in the layout editor. "Always Float" is a rule, separate from the tab an app is assigned to.
+It remembers the window's last place and size in that tab. Tiling such a window by hand lasts until it closes.
 
 A floating window takes no space in the layout. The tiled windows fill the tab without it. It comes to the front when
 it opens, when you float it, and once each time its tab is shown. After that it behaves like any other window, so
-clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab menu's Windows list.
+clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab's right-click menu.
 If it belongs to the same app as the window you used last, it stays behind that window when the tab is shown.
 
 ## Dragging windows
@@ -69,7 +91,7 @@ you picked one.
 - Drag tabs in and out, or drag the chip to move the whole group. A group's only tab takes the group with it. Use
   "Remove from Group" to take it out.
 - A window dropped on a closed group goes to the tab you last used in it.
-- Tabs and groups take an icon and a color from their right-click menus. "More Icons…" searches all of Apple's symbols
+- Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
   and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
   stay in the menu. Where a color would be hard to see on the strip, its lines and icons are drawn darker or lighter.
 - Right-click the chip to rename, color, move, ungroup or close the group. Closing moves its windows to the nearest tab

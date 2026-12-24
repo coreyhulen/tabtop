@@ -90,7 +90,27 @@ public struct Config: Codable, Equatable {
 }
 
 extension LayoutKind {
-    public var word: String { self == .widePlusTwo ? "wide-plus-two" : rawValue }
+    public var word: String {
+        switch self {
+        case .halves: return "50-50"
+        case .narrowWide: return "33-67"
+        case .wideNarrow: return "67-33"
+        case .thirds: return "33-33-33"
+        case .widePlusTwo: return "wide-plus-two"
+        case .wideMiddle: return "25-50-25"
+        case .wideRight: return "25-25-50"
+        case .largeLeft: return "large-left"
+        case .largeRight: return "large-right"
+        case .even, .grid, .rows, .free: return rawValue
+        }
+    }
+
+    public static let explained = """
+        even: up to four equal columns. 50-50, 33-67, 67-33 and 33-33-33: columns of those widths. wide-plus-two: 50, 25 and 25. \
+        25-50-25 and 25-25-50: the same with the wide one elsewhere. grid: two by two. large-left and large-right: one large, two stacked beside it. \
+        rows: two rows. free: nothing is tiled.
+        """
+
     public init?(word: String) {
         guard let kind = Self.allCases.first(where: { $0.word == word || $0.rawValue == word }) else { return nil }
         self = kind

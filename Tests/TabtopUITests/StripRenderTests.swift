@@ -351,13 +351,13 @@ final class TabMenuTests: XCTestCase {
         return desk
     }
 
-    private func menu(displays: Int = 1, _ desk: Desk? = nil, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
+    private func menu(displays: Int = 1, _ desk: Desk? = nil, editLayout: @escaping () -> Void = {}, onRead: @escaping () -> Void = {}, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
         let desk = desk ?? self.desk()
         let tab = desk.workspaces.strips[0].tabs[0]
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
         return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
-                              currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              windows: windows, act: act, rename: {}, newGroup: { act(.newGroup(tab.id)) }, addTitleRule: {}, pickColor: {}, pickIcon: {}).build()
+                              currentApp: MenuApp(bundleID: "a", name: "Mail"), windows: { onRead(); return windows }, act: act,
+                              editLayout: editLayout, newGroup: { act(.newGroup(tab.id)) }).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
@@ -373,7 +373,7 @@ final class TabMenuTests: XCTestCase {
         let tab = desk.workspaces.strips[0].tabs[0].id
         XCTAssertNil(menu(desk).item(withTitle: "Remove from Group"))
         XCTAssertEqual(menu(desk).item(withTitle: "Add Tab to Group")?.isEnabled, false)
-        press(menu(desk) { _ = try? desk.perform($0) }.item(withTitle: "Add Tab to New Group"))
+        press(menu(desk, act: { _ = try? desk.perform($0) }).item(withTitle: "Add Tab to New Group"))
         let group = desk.workspaces.group(of: tab)!
         XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
         func groupMenu(_ displays: Int) -> NSMenu {
@@ -394,36 +394,30 @@ final class TabMenuTests: XCTestCase {
         XCTAssertNotNil(menu(displays: 2).item(withTitle: "Move to Display"))
     }
 
-    func testLayoutChoicesThatNeedTilesAreOffInAFreeTab() {
-        for kind in [LayoutKind.even, .free] {
-            let layout = menu(desk(kind)).item(withTitle: "Layout")?.submenu
-            for title in ["Gaps", "Even Out Sizes", "Tile New Windows", "Float New Windows"] {
-                XCTAssertEqual(layout?.item(withTitle: title)?.isEnabled, kind == .even, title)
-            }
-        }
+    func testEditingTheTabAndItsLayoutHappensInTheEditorOnly() {
+        var edited = 0
+        let menu = menu(displays: 2, desk(windows: 2), editLayout: { edited += 1 })
+        XCTAssertEqual(menu.items.map(\.title), [
+            "Edit Layout…", "", "New Tab to the Right", "Duplicate", "Move to Display", "Add Tab to New Group", "Add Tab to Group", "",
+            "Bring to Front", "Always Open All Mail Windows Here", "", "Close Tab", "Close Other Tabs", "Close Tabs to the Right",
+        ])
+        press(menu.items[0])
+        XCTAssertEqual(edited, 1)
     }
 
-    func testFloatItemsListEveryWindowAndChangeOnlyThatWindow() {
+    func testTitlesAreReadOnlyWhenTheirMenuOpens() {
         var desk = desk(windows: 2)
-        let menu = menu(desk) { _ = try? desk.perform($0) }
-        let windows = menu.item(withTitle: "Windows")!.submenu!
-        let names = ["Parallels 1: macOS VM", "Parallels 2"]
-        XCTAssertEqual(windows.items.map(\.title), ["Bring to Front"] + names + ["", "Float"] + names)
-        press(windows.items[1])
+        var reads = 0
+        let menu = menu(desk, onRead: { reads += 1 }, act: { _ = try? desk.perform($0) })
+        let front = menu.item(withTitle: "Bring to Front")!
+        XCTAssertEqual(reads, 0)
+        XCTAssertTrue(front.isEnabled)
+        front.submenu!.delegate!.menuNeedsUpdate!(front.submenu!)
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(front.submenu!.items.map(\.title), ["Parallels 1: macOS VM", "Parallels 2"])
+        press(front.submenu!.items[0])
         XCTAssertEqual(desk.workspaces.recent.first, 1)
-        XCTAssertFalse(desk.isFloating(1))
-        press(windows.items[5])
-        XCTAssertTrue(desk.isFloating(1))
-        XCTAssertFalse(desk.isFloating(2))
-        press(menu.item(withTitle: "Always Float All Parallels Windows"))
-        XCTAssertTrue(desk.workspaces.floats(.all("vm")))
-        XCTAssertTrue(desk.isFloating(2))
-        XCTAssertEqual(self.menu(desk).item(withTitle: "Always Float All Parallels Windows")?.state, .on)
-    }
-
-    func testFloatItemsAreOffInAFreeTabAndAnEmptyTab() {
-        XCTAssertEqual(menu(desk(.free, windows: 1)).item(withTitle: "Float This Parallels Window")?.isEnabled, false)
-        XCTAssertEqual(menu().item(withTitle: "Windows")?.isEnabled, false)
+        XCTAssertEqual(self.menu().item(withTitle: "Bring to Front")?.isEnabled, false)
     }
 
     func testEveryTabIconExists() {

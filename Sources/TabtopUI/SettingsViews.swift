@@ -119,10 +119,10 @@ struct LayoutSettings: View {
         Form {
             Section("New tabs") {
                 Picker("Layout", selection: model.setting(\.defaultLayout, SettingChange.defaultLayout)) {
-                    ForEach(TabMenuBuilder.layoutNames, id: \.kind) { Text($0.name).tag($0.kind) }
+                    ForEach(LayoutKind.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Picker("Gaps", selection: model.setting(\.defaultGap, SettingChange.defaultGap)) {
-                    ForEach(TabLayout.gaps, id: \.self) { Text(TabMenuBuilder.gapName($0)).tag($0) }
+                    ForEach(TabLayout.gaps, id: \.self) { Text(LayoutKind.gapName($0)).tag($0) }
                 }
             }
             Section {

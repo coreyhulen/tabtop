@@ -94,7 +94,7 @@ final class CoverageTests: ControlTestCase {
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
         ["window", "always-float", "1", "on"], ["window", "frame", "4", "--at", "center"], ["layout", "order", "3", "1"],
-        ["layout", "set", "grid"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
+        ["layout", "set", "grid"], ["layout", "edit", "2"], ["layout", "close-editor"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
         ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
         ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
         ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
@@ -166,7 +166,7 @@ final class CoverageTests: ControlTestCase {
     }
 
     func testOnlyListedCommandsAskForFocus() throws {
-        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "window focus", "app open", "settings open", "open-link"]
+        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "window focus", "app open", "settings open", "layout edit", "open-link"]
         for words in Self.samples {
             prepare()
             host.focusAsked = 0

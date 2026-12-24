@@ -564,6 +564,11 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
     }
 
+    func middle(of id: TabID) -> CGFloat {
+        guard let index = index(of: id), layout.isShown(index) else { return bounds.midX }
+        return layout.tab(index).midX
+    }
+
     func beginRenaming(_ id: TabID) {
         guard let index = index(of: id) else { return }
         var frame = layout.showsName ? nameFrame(in: layout.tab(index), showsClose: false) : layout.tab(index)

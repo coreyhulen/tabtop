@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: MIT
+
+import AppKit
+import SwiftUI
+@testable import TileCore
+import XCTest
+@testable import TabtopUI
+
+final class LayoutEditorTests: XCTestCase {
+    private static let windows: [(app: String, title: String, file: String)] = [
+        ("Notes", "Planting calendar", "/System/Applications/Notes.app"), ("Safari", "Seed catalog", "/Applications/Safari.app"),
+        ("Calendar", "Spring", "/System/Applications/Calendar.app"), ("Mail", "Order confirmed", "/System/Applications/Mail.app"),
+        ("Maps", "Garden center", "/System/Applications/Maps.app"), ("Music", "Quiet evening", "/System/Applications/Music.app"),
+        ("Photos", "Garden in May", "/System/Applications/Photos.app"),
+    ]
+    private static let wide = CGRect(x: 0, y: 0, width: 2560, height: 1415)
+    private static let laptop = CGRect(x: 0, y: 0, width: 1512, height: 944)
+
+    private func desk(_ count: Int, _ kind: LayoutKind = .even, screen: CGRect = wide, gap: CGFloat = 8) -> Desk {
+        var desk = Desk(displays: [DisplayArea(id: "A", bounds: screen, usable: screen).reservingStrip()])
+        let tab = desk.workspaces.strips[0].tabs[0].id
+        for index in 0..<count {
+            _ = desk.observe([info(index)], arrival: .opened, versions: [:], now: 0)
+            desk.moveByHand(WindowID(index + 1), to: tab)
+        }
+        desk.setLayout(kind, of: tab)
+        desk.setGap(gap, of: tab)
+        desk.workspaces.select(tab)
+        desk.arrange()
+        return desk
+    }
+
+    private func info(_ index: Int) -> WindowInfo {
+        WindowInfo(id: WindowID(index + 1), pid: Int32(index + 1), bundleID: Self.windows[index].app, frame: CGRect(x: 200 + 60 * index, y: 150 + 40 * index, width: 700, height: 500))
+    }
+
+    private func model(_ desk: Desk) -> LayoutEditorModel {
+        let model = LayoutEditorModel(tab: desk.workspaces.strips[0].tabs[0].id, desk: desk, look: { name in
+            (name, Self.windows.first { $0.app == name }.map { NSWorkspace.shared.icon(forFile: $0.file) })
+        }, tabName: { _ in "Notes / Safari" })!
+        model.readTitles = { [weak model] ids in ids.forEach { model?.setTitle(Int($0) <= Self.windows.count ? Self.windows[Int($0) - 1].title : nil, of: $0) } }
+        model.askForTitles()
+        model.apps = Self.windows.map { MenuApp(bundleID: $0.app, name: $0.app) }
+        return model
+    }
+
+    private func middle(_ model: LayoutEditorModel, _ slot: Int) -> CGPoint {
+        let frame = model.onCanvas(model.preview.tiles[slot].frame)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    func testDraggingShowsATargetAndSnapsOnRelease() {
+        let model = model(desk(3))
+        model.drag(1, to: middle(model, 2))
+        XCTAssertEqual(model.highlight?.word, "Swap")
+        XCTAssertEqual(model.highlight?.frame, model.onCanvas(model.preview.tiles[2].frame))
+        XCTAssertEqual(model.preview.places, [[1], [2], [3]])
+        model.endDrag(at: middle(model, 2))
+        XCTAssertNil(model.drag)
+        XCTAssertEqual(model.preview.places, [[3], [2], [1]])
+
+        let frame = model.onCanvas(model.preview.tiles[1].frame)
+        model.drag(1, to: CGPoint(x: frame.midX, y: frame.maxY - 3))
+        XCTAssertEqual(model.highlight?.word, "Stack")
+        model.endDrag(at: CGPoint(x: frame.midX, y: frame.maxY - 3))
+        XCTAssertEqual(model.preview.places, [[3], [2, 1]])
+
+        let shelf = CGPoint(x: model.canvas.width + 60, y: 40)
+        model.drag(2, to: shelf)
+        XCTAssertEqual(model.drag?.target, .shelf)
+        model.endDrag(at: shelf)
+        XCTAssertEqual(model.preview.floating, [2])
+        model.drag(2, to: middle(model, 0))
+        XCTAssertEqual(model.highlight?.word, "Tile")
+        model.endDrag(at: middle(model, 0))
+        XCTAssertEqual(model.preview.floating, [])
+
+        let before = model.preview
+        model.drag(2, to: CGPoint(x: 100, y: 5000))
+        model.endDrag(at: CGPoint(x: 100, y: 5000))
+        XCTAssertEqual(model.preview, before)
+        model.drag(2, to: shelf)
+        model.cancel()
+        model.drag(2, to: shelf)
+        XCTAssertNil(model.drag)
+        model.endDrag(at: shelf)
+        XCTAssertEqual(model.preview, before)
+        model.drag(2, to: shelf)
+        XCTAssertNotNil(model.drag)
+    }
+
+    func testTheKeyboardPicksAndMovesWindows() {
+        let model = model(desk(3))
+        XCTAssertEqual(model.selected, 1)
+        model.pick(.right)
+        XCTAssertEqual(model.selected, 2)
+        model.move(.right)
+        XCTAssertEqual(model.preview.places, [[1], [3], [2]])
+        XCTAssertEqual(model.selected, 2)
+        XCTAssertEqual(model.status, "Safari is in area 3 of 3.")
+        model.move(.left, stacks: true)
+        XCTAssertEqual(model.preview.places, [[1], [3, 2]])
+        model.pick(.up)
+        XCTAssertEqual(model.selected, 3)
+        model.toggleFloating(3)
+        XCTAssertEqual(model.preview.floating, [3])
+        model.pick(.left)
+        XCTAssertEqual(model.selected, 2)
+        model.pick(.right)
+        XCTAssertEqual(model.selected, 3)
+        model.move(.left)
+        XCTAssertEqual(model.preview.places, [[1], [2], [3]])
+        model.step(.right)
+        XCTAssertEqual(model.preview.kind, .halves)
+        model.step(.left)
+        model.step(.left)
+        XCTAssertEqual(model.preview.kind, .even)
+    }
+
+    func testFinderAndMinimizedWindowsCannotBeDragged() {
+        var desk = desk(2)
+        let tab = desk.workspaces.strips[0].tabs[0].id
+        _ = desk.observe([WindowInfo(id: 9, pid: 9, bundleID: Workspaces.finder, frame: CGRect(x: 0, y: 100, width: 300, height: 300))], arrival: .opened, versions: [:], now: 0)
+        desk.moveByHand(9, to: tab)
+        var gone = info(1)
+        gone.isMinimized = true
+        _ = desk.observe([gone], arrival: .existing, versions: [:], now: 1)
+        desk.arrange()
+        let model = model(desk)
+        XCTAssertEqual(model.preview.away, [2])
+        for id: WindowID in [2, 9] {
+            model.drag(id, to: CGPoint(x: 50, y: 50))
+            XCTAssertNil(model.drag, "\(id)")
+        }
+    }
+
+    func testDoneHandsOverOneDraftAndCancelNone() {
+        let desk = desk(3)
+        let model = model(desk)
+        var finished: [LayoutDraft] = []
+        var cancels = 0
+        model.onDone = { finished.append($0) }
+        model.onCancel = { cancels += 1 }
+        XCTAssertFalse(model.hasChanges)
+        model.choose(.largeLeft)
+        model.name = "Garden"
+        model.setColor(.allCases[1])
+        XCTAssertTrue(model.hasChanges)
+        model.cancel()
+        XCTAssertEqual(finished.count, 0)
+        XCTAssertEqual(cancels, 1)
+        model.done()
+        XCTAssertEqual(finished.count, 1)
+        XCTAssertEqual(finished[0].applied(to: desk).desk.preview(of: model.tab), model.preview)
+        model.reset()
+        XCTAssertEqual(model.preview.kind, .even)
+    }
+
+    func testChangesElsewhereReachTheEditorAndAClosedTabEndsIt() {
+        var desk = desk(2)
+        let model = model(desk)
+        model.choose(.rows)
+        _ = desk.observe([info(2)], arrival: .opened, versions: [:], now: 5)
+        desk.moveByHand(3, to: model.tab)
+        XCTAssertTrue(model.update(to: desk))
+        XCTAssertEqual(model.preview.kind, .rows)
+        XCTAssertEqual(model.preview.places.joined().count, 3)
+        XCTAssertEqual(model.title(3), "Spring")
+        _ = desk.workspaces.addTab()
+        desk.workspaces.close(model.tab)
+        XCTAssertFalse(model.update(to: desk))
+    }
+
+    func testThePanelStaysUnderItsTabAndOnItsScreen() {
+        let laptop = CGRect(x: 2560, y: 0, width: 1280, height: 700)
+        for x: CGFloat in [2560, 2900, 3839] {
+            let frame = LayoutEditor.frame(CGSize(width: 660, height: 668), under: x, in: laptop)
+            XCTAssertTrue(laptop.contains(frame), "\(frame)")
+            XCTAssertEqual(frame.maxY, 696)
+        }
+        XCTAssertEqual(LayoutEditor.frame(CGSize(width: 660, height: 668), under: 3200, in: laptop).midX, 3200)
+        XCTAssertEqual(LayoutEditor.frame(CGSize(width: 660, height: 900), under: 3200, in: laptop).height, 692)
+    }
+
+    private func settle(_ time: TimeInterval = 0.12) { RunLoop.main.run(until: Date().addingTimeInterval(time)) }
+
+    private func editor(_ model: LayoutEditorModel, dark: Bool = false, in screen: CGRect = wide) -> LayoutEditor {
+        let editor = LayoutEditor(model: model) {}
+        editor.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        editor.place(under: 300, in: screen.divided(atDistance: 32, from: .maxYEdge).remainder)
+        settle()
+        return editor
+    }
+
+    private func picture(_ editor: LayoutEditor, _ name: String) throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/strip-previews").standardizedFileURL
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let view = editor.contentView!.superview!
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * 2), pixelsHigh: Int(view.bounds.height * 2), bitsPerSample: 8,
+                                                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private func outside(_ view: NSView, of root: NSView) -> [String] {
+        guard !view.isHidden else { return [] }
+        let frame = view.convert(view.bounds, to: root)
+        let isOut = view is NSControl && !(view is NSScroller) && view.enclosingScrollView == nil && !root.bounds.insetBy(dx: -1, dy: -1).contains(frame)
+        return (isOut ? ["\(type(of: view)) \(frame)"] : []) + view.subviews.flatMap { outside($0, of: root) }
+    }
+
+    func testTheEditorFitsAndRendersWithEveryNumberOfWindows() throws {
+        let kinds: [Int: LayoutKind] = [0: .even, 1: .even, 2: .narrowWide, 3: .largeLeft, 4: .grid, 7: .widePlusTwo]
+        for (name, screen) in [("wide", Self.wide), ("laptop", Self.laptop)] {
+            for dark in [false, true] {
+                for (count, kind) in kinds {
+                    let model = model(desk(count, kind, screen: screen))
+                    let editor = editor(model, dark: dark, in: screen)
+                    XCTAssertTrue(screen.contains(editor.frame))
+                    XCTAssertEqual(outside(editor.contentView!, of: editor.contentView!), [], "\(name) \(count)")
+                    XCTAssertFalse(editor.isVisible)
+                    try picture(editor, "editor-\(name)-\(count)-\(dark ? "dark" : "light")")
+                }
+            }
+        }
+    }
+
+    func testTheEditorRendersADragAndAFreeLayoutAndRules() throws {
+        let dragging = model(desk(4, .grid))
+        dragging.put(4, .shelf)
+        dragging.act(.assignApp("Notes", to: dragging.tab))
+        dragging.act(.addTitleRule("Mail", contains: "Order", to: dragging.tab))
+        dragging.name = "Garden plan"
+        dragging.setIcon("leaf.fill")
+        dragging.setColor(TabColor.allCases[3])
+        dragging.drag(1, to: middle(dragging, 1))
+        try picture(editor(dragging), "editor-drag-light")
+        let free = model(desk(3, .free, screen: Self.laptop))
+        try picture(editor(free, dark: true, in: Self.laptop), "editor-free-dark")
+        let small = CGRect(x: 0, y: 0, width: 1024, height: 600)
+        try picture(editor(model(desk(3, .thirds, screen: small)), in: small), "editor-small-light")
+    }
+
+    private var pressed: NSView?
+
+    private func mouse(_ type: NSEvent.EventType, _ point: CGPoint, in editor: NSWindow) {
+        let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: editor.windowNumber,
+                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        if type == .leftMouseDown { pressed = editor.contentView!.hitTest(point) }
+        switch type {
+        case .leftMouseDown: pressed?.mouseDown(with: event)
+        case .leftMouseDragged: pressed?.mouseDragged(with: event)
+        default: pressed?.mouseUp(with: event)
+        }
+        settle(0.03)
+    }
+
+    private func key(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = [], in editor: NSWindow) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            editor.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: editor.windowNumber,
+                                              context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+        settle(0.03)
+    }
+
+    func testRealMouseAndKeyEventsReachTheBoard() {
+        let model = model(desk(3))
+        let editor = HiddenWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        let content = NSHostingView(rootView: LayoutEditorView(model: model))
+        content.sizingOptions = []
+        editor.contentView = content
+        content.layoutSubtreeIfNeeded()
+        settle()
+        let height = editor.contentView!.bounds.height
+        func inWindow(_ place: CGPoint) -> CGPoint { CGPoint(x: 16 + place.x, y: height - 170 - place.y) }
+        func point(_ slot: Int) -> CGPoint { inWindow(middle(model, slot)) }
+        mouse(.leftMouseDown, point(0), in: editor)
+        for step in 1...6 {
+            let (from, to) = (point(0), point(2))
+            mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * CGFloat(step) / 6, y: from.y), in: editor)
+        }
+        XCTAssertEqual(model.drag?.window, 1)
+        XCTAssertEqual(model.highlight?.word, "Swap")
+        mouse(.leftMouseUp, point(2), in: editor)
+        XCTAssertEqual(model.preview.places, [[3], [2], [1]])
+        key(123, "\u{F702}", [.shift, .function, .numericPad], in: editor)
+        XCTAssertEqual(model.preview.places, [[3], [1], [2]])
+        key(123, "\u{F702}", [.option, .function, .numericPad], in: editor)
+        XCTAssertEqual(model.preview.places, [[3, 1], [2]])
+        key(3, "f", in: editor)
+        XCTAssertEqual(model.preview.floating, [1])
+
+        let line = model.onCanvas(model.preview.borders[0].line)
+        mouse(.leftMouseDown, inWindow(CGPoint(x: line.midX, y: 40)), in: editor)
+        for x in stride(from: line.midX, through: model.canvas.width / 4, by: -20) { mouse(.leftMouseDragged, inWindow(CGPoint(x: x, y: 40)), in: editor) }
+        mouse(.leftMouseDragged, inWindow(CGPoint(x: model.canvas.width * 0.255, y: 40)), in: editor)
+        XCTAssertNotNil(model.movingBorder)
+        mouse(.leftMouseUp, inWindow(CGPoint(x: model.canvas.width * 0.255, y: 40)), in: editor)
+        XCTAssertEqual(model.preview.columns[0], 0.25, accuracy: 0.002)
+        XCTAssertNil(model.movingBorder)
+        XCTAssertFalse(editor.isVisible)
+    }
+
+    func testDrawsTheEditorForTheWebPage() throws {
+        let symbols: [(String, NSColor)] = [("calendar", .systemRed), ("list.bullet", .systemGreen), ("note.text", .systemOrange), ("music.note", .systemPurple)]
+        for dark in [false, true] {
+            let model = model(desk(4, .largeLeft, screen: Self.laptop))
+            model.look = { name in
+                let (symbol, color) = symbols[Self.windows.firstIndex { $0.app == name } ?? 0]
+                return (name, NSImage(size: NSSize(width: 32, height: 32), flipped: false) { area in
+                    color.setFill()
+                    NSBezierPath(roundedRect: area, xRadius: 8, yRadius: 8).fill()
+                    let mark = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 17, weight: .semibold).applying(.init(paletteColors: [.white])))!
+                    mark.draw(in: CGRect(x: area.midX - mark.size.width / 2, y: area.midY - mark.size.height / 2, width: mark.size.width, height: mark.size.height))
+                    return true
+                })
+            }
+            for (index, title) in ["Planting calendar", "Seed list", "Notes", "Playlist"].enumerated() { model.setTitle(title, of: WindowID(index + 1)) }
+            model.toggleFloating(4)
+            model.name = "Garden plan"
+            model.setIcon("leaf.fill")
+            model.setColor(TabColor.allCases[4])
+            model.drag(2, to: middle(model, 2))
+            try picture(editor(model, dark: dark, in: Self.laptop), "page-editor-\(dark ? "dark" : "light")")
+        }
+    }
+
+    func testOpeningIsQuick() {
+        let desk = desk(7)
+        let start = Date()
+        let editor = LayoutEditor(model: model(desk)) {}
+        editor.place(under: 300, in: Self.wide)
+        editor.contentView!.layoutSubtreeIfNeeded()
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.5)
+    }
+}
+
+private final class HiddenWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var isKeyWindow: Bool { true }
+}

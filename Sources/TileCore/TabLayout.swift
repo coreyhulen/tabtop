@@ -5,25 +5,32 @@ import CoreGraphics
 public enum Side: String, CaseIterable { case left, right, up, down }
 
 public enum LayoutKind: String, Codable, CaseIterable {
-    case even, widePlusTwo, grid, free
+    case even, halves, narrowWide, wideNarrow, thirds, widePlusTwo, wideMiddle, wideRight, grid, largeLeft, largeRight, rows, free
+
+    static let cycle: [LayoutKind] = [.even, .widePlusTwo, .grid, .free]
 
     public var next: LayoutKind {
-        let all = Self.allCases
-        return all[(all.firstIndex(of: self)! + 1) % all.count]
+        guard let index = Self.cycle.firstIndex(of: self) else { return .even }
+        return Self.cycle[(index + 1) % Self.cycle.count]
     }
 
-    var capacity: Int {
+    public var capacity: Int {
         switch self {
         case .even, .grid: return 4
-        case .widePlusTwo: return 3
+        case .thirds, .widePlusTwo, .wideMiddle, .wideRight, .largeLeft, .largeRight: return 3
+        case .halves, .narrowWide, .wideNarrow, .rows: return 2
         case .free: return 0
         }
     }
 
     func columns(for count: Int) -> [[Int]] {
-        if self == .grid && count == 3 { return [[0], [1, 2]] }
-        if self == .grid && count >= 4 { return [[0, 2], [1, 3]] }
-        return (0..<count).map { [$0] }
+        switch (self, count) {
+        case (.grid, 3), (.largeLeft, 3): return [[0], [1, 2]]
+        case (.grid, 4...): return [[0, 2], [1, 3]]
+        case (.largeRight, 3): return [[0, 1], [2]]
+        case (.rows, 1...): return [Array(0..<count)]
+        default: return (0..<count).map { [$0] }
+        }
     }
 }
 
@@ -35,8 +42,11 @@ public struct Shares: Codable, Equatable {
         let shape = kind.columns(for: count)
         let columns: [CGFloat]
         switch (kind, count) {
-        case (.widePlusTwo, 2): columns = [2.0 / 3, 1.0 / 3]
+        case (.widePlusTwo, 2), (.wideNarrow, 2), (.largeLeft, 2...3): columns = [2.0 / 3, 1.0 / 3]
+        case (.wideRight, 2), (.narrowWide, 2), (.largeRight, 2...3): columns = [1.0 / 3, 2.0 / 3]
         case (.widePlusTwo, 3): columns = [0.5, 0.25, 0.25]
+        case (.wideMiddle, 3): columns = [0.25, 0.5, 0.25]
+        case (.wideRight, 3): columns = [0.25, 0.25, 0.5]
         default: columns = shape.map { _ in 1 / CGFloat(max(shape.count, 1)) }
         }
         return Shares(columns: columns, rows: shape.map { rows in rows.map { _ in 1 / CGFloat(rows.count) } })
@@ -54,6 +64,7 @@ public struct TabLayout: Codable, Equatable {
     public internal(set) var maximized: WindowID?
     var seats: [WindowID: Int] = [:]
     var shares: [String: Shares] = [:]
+    var keepsStacks: Bool?
 
     public static let gaps: [CGFloat] = [0, 4, 8, 12]
     static let smallest = CGSize(width: 160, height: 100)
@@ -65,6 +76,7 @@ public struct TabLayout: Codable, Equatable {
     mutating func setKind(_ new: LayoutKind, focused: WindowID?) {
         kind = new
         maximized = nil
+        keepsStacks = nil
         if new == .free {
             slots = []
             seats = [:]
@@ -110,8 +122,10 @@ public struct TabLayout: Codable, Equatable {
         }
     }
 
-    mutating func order(_ ids: [WindowID]) {
-        slots = ids.map { [$0] } + slots.map { $0.filter { !ids.contains($0) } }.filter { !$0.isEmpty }
+    mutating func order(_ places: [[WindowID]]) {
+        let ids = places.flatMap { $0 }
+        slots = places + slots.map { $0.filter { !ids.contains($0) } }.filter { !$0.isEmpty }
+        keepsStacks = places.contains { $0.count > 1 } && slots.count < kind.capacity ? true : nil
         floating.subtract(ids)
         maximized = nil
         for id in ids { seats[id] = nil }
@@ -126,7 +140,8 @@ public struct TabLayout: Codable, Equatable {
             let extra = slots.removeLast()
             slots[focused.flatMap(slot(of:)) ?? slots.count - 1] += extra
         }
-        while slots.count < kind.capacity, let deepest = slots.map(\.count).max(), deepest > 1 {
+        if !slots.contains(where: { $0.count > 1 }) { keepsStacks = nil }
+        while keepsStacks != true, slots.count < kind.capacity, let deepest = slots.map(\.count).max(), deepest > 1 {
             let index = slots.lastIndex { $0.count == deepest }!
             slots.insert([slots[index].removeLast()], at: index + 1)
         }

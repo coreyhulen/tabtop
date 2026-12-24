@@ -17,14 +17,22 @@ tab and its windows appear, and the others move out of the way.
 ## What it does
 
 - **Tabs that work as you expect.** Drag them, rename them, color them, group them, close and reopen them.
-- **Layouts.** Each tab arranges its windows in even columns, one wide and two narrow, a grid, or not at all. Drag a border
-  to resize, and drag a window onto another to swap them.
+- **Layouts.** Each tab arranges its windows in columns, a grid, rows, or not at all. Right-click a tab and choose Edit
+  Layout to pick one and drag its windows into place. On the desktop, drag a border to resize, and drag a window onto
+  another to swap them.
 - **Apps open where you want them.** Give an app, or one of its windows, a tab of its own.
 - **Floating windows.** Keep a window out of the layout when it should not be tiled.
 - **A way out.** Apps you have not assigned go to a tab called Other, where windows work as they always did. Quitting
   Tabtop puts every window back where it was.
 - **Command line and AI.** Everything you can do in the app, you can do with the `tabtop` command, and an AI app can do for
   you if you connect one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.png">
+  <img src="docs/images/editor-light.png" alt="The layout editor: pictures of layouts, and a small copy of the tab where a window is being dragged onto another" width="560">
+</picture>
+
+*The layout editor with made-up windows.*
 
 The [guide](docs/guide.md) explains each of these.
 
@@ -58,7 +66,7 @@ again after every rebuild.
 
 1. Your open windows start in Other, at the right end of the strip.
 2. Press + to make a tab. Pick an app there, or drag a window onto the tab.
-3. Right-click a tab to assign an app, choose a layout, or give it a name and a color.
+3. Right-click a tab and choose Edit Layout to pick a layout, assign apps, or give it a name and a color.
 4. The gear at the right end opens Settings.
 5. To stop, choose Quit from the menu bar icon. Every window goes back.
 
@@ -78,13 +86,13 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 | Ctrl-Opt-Cmd-1 to 8 | Send the focused window to a tab |
 | Ctrl-Cmd-Return | Maximize the window in the tab, or put it back |
 | Ctrl-Cmd-P | Float the window, or put it back in its slot |
-| Ctrl-Cmd-L | Next layout: even columns, wide plus two, grid, free |
+| Ctrl-Cmd-L | Next layout: even columns, 50/25/25, grid, free |
 | Ctrl-Cmd-E | Even out sizes |
 | Ctrl-Cmd-arrows | Focus the window on that side; up and down cycle a stack |
 | Ctrl-Shift-Cmd-arrows | Swap with the window on that side |
 | Ctrl-Opt-Cmd-D | Show or hide the desktop |
 
-They act on the display that holds the focused window. Change them in Settings > Shortcuts.
+They act on the display that holds the focused window. Change them in Settings > Shortcuts, where you can also give Edit Layout one.
 
 ## Command line
 

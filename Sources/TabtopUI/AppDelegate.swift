@@ -12,6 +12,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var picker: AppPicker?
     private var settingsWindow: SettingsWindow?
     private var iconPicker: IconPicker?
+    private var layoutEditor: LayoutEditor?
     private let colorPicker = ColorPicker()
     private var isSwitchingPicker = false
     private var controlServer: ControlServer?
@@ -106,7 +107,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
-            return self.settingsWindow?.isKey == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
+            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0) }
@@ -237,6 +238,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         switch action {
         case .openSettings(let section): showSettings(section, on: manager.desk.workspaces.focusedStrip.flatMap { screen(for: $0.display) })
         case .closeSettings: settingsWindow?.close()
+        case .openLayoutEditor(let tab): try editLayout(of: tab, with: manager)
+        case .closeLayoutEditor: layoutEditor?.close()
         case .openApp(let bundleID):
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw ActionError.refused("That app is not installed.") }
             manager.pick(bundleID: bundleID) { Outside.launch(url) }
@@ -256,32 +259,91 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func giveFocusBack() {
-        if NSApp.isActive, settingsWindow == nil, !isSwitchingPicker { manager?.refocus() }
+        if NSApp.isActive, !isSwitchingPicker { layoutEditor?.makeKeyAndOrderFront(nil) }
+        if NSApp.isActive, settingsWindow == nil, layoutEditor == nil, !isSwitchingPicker { manager?.refocus() }
     }
 
     private func replacePicker(_ close: () -> Void) {
+        let wasSwitching = isSwitchingPicker
         isSwitchingPicker = true
         close()
-        isSwitchingPicker = false
+        isSwitchingPicker = wasSwitching
     }
 
-    private func pickIcon(current: String?, on display: DisplayID, set: @escaping (String) -> Action) {
+    private func editLayout(of tab: TabID, with manager: WindowManager) throws {
+        if let layoutEditor, layoutEditor.model.tab == tab { return layoutEditor.show() }
+        let model = LayoutEditorModel(tab: tab, desk: manager.desk, look: { [weak self] in self?.look(of: $0) ?? ($0, nil) }) { [weak self] desk in
+            guard let self, let names = self.manager?.appNames(for: tab).bundleIDs else { return "" }
+            return TabName.full(names.map { TabName.short(self.look(of: $0).name) })
+        }
+        guard let model else { throw ActionError.refused("That tab has no layout to edit.") }
+        replacePicker { layoutEditor?.close() }
+        model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
+        model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
+        model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { _ in } }
+        model.onCancel = { [weak self] in self?.layoutEditor?.close() }
+        model.onDone = { [weak self] in self?.finishEditing($0) }
+        let editor = LayoutEditor(model: model) { [weak self] in
+            guard let self else { return }
+            self.replacePicker {
+                self.iconPicker?.close()
+                self.colorPicker.close()
+            }
+            let closed = self.layoutEditor
+            self.layoutEditor = nil
+            DispatchQueue.main.async { withExtendedLifetime(closed) {} }
+            self.giveFocusBack()
+        }
+        layoutEditor = editor
+        picker?.orderOut(nil)
+        placeEditor()
+        editor.show()
+        DispatchQueue.main.async { [weak self, weak model] in
+            guard let self, let model, let workspaces = self.manager?.desk.workspaces else { return }
+            model.askForTitles()
+            model.apps = self.menuApps(including: workspaces)
+        }
+    }
+
+    private func display(of tab: TabID) -> DisplayID? { manager?.desk.workspaces.strip(holding: tab)?.display }
+
+    private func placeEditor() {
+        guard let layoutEditor, let manager, let display = display(of: layoutEditor.model.tab), let screen = screen(for: display) else { return }
+        let middle = panels[display]?.strip.middle(of: layoutEditor.model.tab) ?? screen.frame.width / 2
+        layoutEditor.place(under: screen.frame.minX + middle, in: screen.area(below: manager.desk.workspaces.settings.stripHeight))
+    }
+
+    private func updateEditor() {
+        guard let layoutEditor, let manager else { return }
+        if !layoutEditor.model.update(to: manager.desk) { layoutEditor.close() }
+    }
+
+    private func finishEditing(_ draft: LayoutDraft) {
+        guard let manager else { return }
+        let (next, actions) = draft.applied(to: manager.desk)
+        if !actions.isEmpty {
+            do {
+                try imports.watching(actions, on: self) {
+                    registeringNewShortcuts(manager) { manager.adopt(next, after: actions, trigger: "edit layout", focusing: .never) }
+                }
+            } catch { log.info("The edited layout was refused") }
+        }
+        layoutEditor?.close()
+    }
+
+    private func pickIcon(current: String?, on display: DisplayID?, pick: @escaping (String) -> Void) {
         replacePicker(colorPicker.close)
         let picker = iconPicker ?? IconPicker()
         iconPicker = picker
-        picker.choose(current: current, on: screen(for: display), onClose: { [weak self] in self?.giveFocusBack() }) { [weak self] icon in
-            self?.manager?.restyle(set(icon))
-        }
+        picker.choose(current: current, on: display.flatMap(screen), onClose: { [weak self] in self?.giveFocusBack() }, pick: pick)
     }
 
-    private func pickColor(current: TabColor?, on display: DisplayID, set: @escaping (TabColor) -> Action) {
+    private func pickColor(current: TabColor?, on display: DisplayID?, change: @escaping (TabColor) -> Void, done: @escaping (TabColor) -> Void) {
         replacePicker { iconPicker?.close() }
         colorPicker.onClose = { [weak self] in self?.giveFocusBack() }
-        colorPicker.begin(from: current, change: { [weak self] color in self?.manager?.restyle(set(color)) }) { [weak self] last in
-            if let last { self?.manager?.restyle(.rememberColor(last)) }
-        }
+        colorPicker.begin(from: current, change: change) { if let last = $0 { done(last) } }
         let height = manager?.desk.workspaces.settings.stripHeight ?? 0
-        colorPicker.show(near: NSEvent.mouseLocation, in: screen(for: display)?.area(below: height))
+        colorPicker.show(near: NSEvent.mouseLocation, in: display.flatMap(screen)?.area(below: height))
     }
 
     static func editingMenu() -> NSMenu {
@@ -308,6 +370,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         self.manager = nil
         if controlServer?.isWatched == true { controlFeed?.changed() }
         settingsWindow?.close()
+        layoutEditor?.close()
         iconPicker?.close()
         colorPicker.close()
         hotKeys = nil
@@ -364,6 +427,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             settingsWindow.keep(in: screen.area(below: manager.desk.workspaces.settings.stripHeight))
         }
         updateStrips()
+        placeEditor()
     }
 
     private func updateStrips() {
@@ -377,6 +441,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 dropTarget: dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }))
         }
         updateSettings()
+        updateEditor()
         CATransaction.flush()
     }
 
@@ -447,22 +512,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func showTabMenu(_ id: TabID, _ event: NSEvent, on display: DisplayID) {
         guard let manager, let tab = manager.desk.workspaces.tab(id), let strip = panels[display]?.strip else { return }
         let desk = manager.desk
-        let current = lastFocusedApp(desk)
         let builder = TabMenuBuilder(
             desk: desk, tab: tab,
             displayNames: displayNames(desk),
-            currentApp: current, apps: menuApps(including: manager.desk.workspaces),
-            windows: manager.menuWindows(in: id),
+            currentApp: lastFocusedApp(desk),
+            windows: { [weak manager] in manager?.menuWindows(in: id) ?? [] },
             act: { [weak self] in self?.perform($0) },
-            rename: { [weak strip] in strip?.beginRenaming(id) },
+            editLayout: { [weak self] in self?.perform(.openLayoutEditor(id)) },
             newGroup: { [weak self] in
                 guard let group = self?.perform(.newGroup(id))?.group, let desk = self?.manager?.desk, let member = desk.workspaces.members(of: group).first,
                       let home = desk.workspaces.strip(holding: member)?.display else { return }
                 self?.panels[home]?.strip.beginRenaming(group: group)
-            },
-            addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } },
-            pickColor: { [weak self] in self?.pickColor(current: tab.color, on: display) { .colorTab(id, $0) } },
-            pickIcon: { [weak self] in self?.pickIcon(current: tab.icon, on: display) { .iconTab(id, $0) } })
+            })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
 
@@ -476,10 +537,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                                        act: { [weak self] in self?.perform($0) },
                                        rename: { [weak strip] in strip?.beginRenaming(group: id) },
                                        pickColor: { [weak self] in
-                                           self?.pickColor(current: group.color, on: display) { .colorGroup(id, $0) }
+                                           self?.pickColor(current: group.color, on: display, change: { self?.manager?.restyle(.colorGroup(id, $0)) }) {
+                                               self?.manager?.restyle(.rememberColor($0))
+                                           }
                                        },
                                        pickIcon: { [weak self] in
-                                           self?.pickIcon(current: group.icon, on: display) { .iconGroup(id, $0) }
+                                           self?.pickIcon(current: group.icon, on: display) { self?.manager?.restyle(.iconGroup(id, $0)) }
                                        })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
@@ -504,21 +567,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
             ActionItem("Quit Tabtop and Put Windows Back") { [weak self] in self?.perform(.quit) },
         ]), with: event, for: strip)
-    }
-
-    private func askForTitleRule(_ app: MenuApp, tab: TabID) {
-        let alert = NSAlert()
-        alert.messageText = "Open \(app.name) windows in this tab when the title contains:"
-        alert.informativeText = "This beats the app's own tab. Matching windows move now, and new ones open here."
-        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 260, height: 24))
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        let answer = alert.runModal()
-        if answer == .alertFirstButtonReturn { perform(.addTitleRule(app.bundleID, contains: field.stringValue, to: tab)) }
-        manager?.refocus()
     }
 
     private func showPicker(for tab: TabID?) {
@@ -610,7 +658,10 @@ extension AppDelegate: ControlHost {
     public var desk: Desk { manager?.desk ?? Desk(displays: [DisplayArea(bounds: .zero, usable: .zero)]) }
 
     public func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult {
-        try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
+        if [.openLayoutEditor, .closeLayoutEditor].contains(action.kind), let model = layoutEditor?.model, model.hasChanges {
+            throw ActionError.refused("The person is editing a layout. Nothing was changed.")
+        }
+        return try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
     }
 
     public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) throws {

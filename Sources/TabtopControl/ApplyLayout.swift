@@ -28,9 +28,11 @@ enum ApplyLayout {
         "color": Schema.value(["string"], "A built-in color, #RRGGBB or none."), "icon": Schema.value(["string"], "One emoji, a symbol name such as star.fill, or none."),
         "group": Schema.value(["string"], "The name or id of its group, which is made if needed, or none."),
         "display": Schema.value(reference, "The display it belongs on: its number, name or id."),
-        "layout": Schema.choice(LayoutKind.allCases.map(\.word), "even: up to four equal columns. wide-plus-two: one wide, two narrow. grid: two by two. free: nothing is tiled."),
+        "layout": Schema.choice(LayoutKind.allCases.map(\.word), LayoutKind.explained),
         "gap": Schema.value(["number"], "Points between windows, 0 to \(Int(Config.gaps.upperBound))."), "new_windows": Schema.choice(["tile", "float"], "What new windows do."),
-        "windows": Schema.list(Schema.value(["integer"]), most: 50, "Window ids to tile, first place first. Not for the free layout."),
+        "windows": Schema.list(place, most: 50, """
+            Window ids to tile, first place first: left to right, then the second row. A list of ids is a stack in one place, such as [12, [34, 56]]. Not for the free layout.
+            """),
         "widths": Schema.list(Schema.value(["number"]), most: 4, "One share per column, such as [60, 40]."),
         "heights": Schema.list(Schema.list(Schema.value(["number"]), most: 4, "One share per row."), most: 4, "For each column, one share per row."),
         "floating": Schema.list(Schema.object([
@@ -42,6 +44,8 @@ enum ApplyLayout {
         "apps": Schema.list(Schema.value(["string"]), most: 50, "Apps whose windows open here from now on. Their open windows without a rule of their own move here too."),
         "show": Schema.value(["boolean"], "Switch to this tab at the end."),
     ])
+
+    private static let place: JSONValue = ["type": ["integer", "array"], "items": ["type": "integer"], "minItems": 1, "maxItems": 50]
 
     private static let group = Schema.object([
         "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "A built-in color or #RRGGBB."),
@@ -58,7 +62,7 @@ enum ApplyLayout {
             run.call(Dictionary(uniqueKeysWithValues: names.compactMap { name in fields[name].map { (name, [$0.plain]) } }))
         }
 
-        let windows = wanted.flatMap { tab in (tab["windows"]?.array ?? []) + (tab["floating"]?.array ?? []).compactMap { $0["window"] } }.map(\.plain)
+        let windows = wanted.flatMap { tab in (tab["windows"]?.array ?? []).flatMap { $0.array ?? [$0] } + (tab["floating"]?.array ?? []).compactMap { $0["window"] } }.map(\.plain)
         let repeated = Dictionary(grouping: windows, by: { $0 })
         if let twice = repeated.first(where: { $0.value.count > 1 }).map(\.key) { throw ControlError.usage("Window \(twice) is listed more than once.") }
 
@@ -140,7 +144,9 @@ enum ApplyLayout {
         if let word = fields["new_windows"]?.string { try call.act(.tileNewWindows(tab, word == "tile")) }
         for app in fields["apps"]?.array ?? [] { try call.act(.assignApp(try run.call(["app": [app.plain]]).app(), to: tab)) }
         if let windows = fields["windows"]?.array {
-            try call.act(.orderWindows(tab, try windows.map { try run.call(["window": [$0.plain]]).window() }))
+            try call.act(.orderWindows(tab, try windows.map { place in
+                try (place.array ?? [place]).map { try run.call(["window": [$0.plain]]).window() }
+            }))
         }
         if let widths = fields["widths"]?.array { try call.act(.setColumns(tab, widths.compactMap(\.number).map { CGFloat($0) })) }
         for (column, heights) in (fields["heights"]?.array ?? []).enumerated() {
