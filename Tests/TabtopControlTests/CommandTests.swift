@@ -103,7 +103,7 @@ final class CoverageTests: ControlTestCase {
         ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
-        ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
+        ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
         ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "apps"], ["settings", "close"],
         ["open-link", "accessibility"], ["update", "check"], ["update", "install"],
     ]
@@ -293,12 +293,12 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("check-for-updates", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+        for (name, value) in [("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("check-for-updates", "off"), ("hide-names-from-viewers", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
                               ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 9)
+        XCTAssertEqual(ok("settings", "list").array!.count, 10)
     }
 
     func testScriptsThatStillSetTheStripHeightAreToldItIsAlwaysCompact() {
