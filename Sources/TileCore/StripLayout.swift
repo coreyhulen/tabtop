@@ -243,7 +243,7 @@ public struct StripLayout: Equatable {
         return Arrangement(layout: StripLayout(width: width, count: count, groups: arranged, hasOther: hasOther, height: height), order: order)
     }
 
-    public func spot(moving index: Int, midX: CGFloat) -> TabSpot {
+    public func spot(moving index: Int, midX: CGFloat, where isAllowed: (TabSpot) -> Bool = { _ in true }) -> TabSpot {
         let own = groupIndex(of: index)
         let movesItsGroup = own.map { groups[$0].count == 1 } ?? false
         let others = (0..<count).filter { $0 != index }
@@ -256,6 +256,7 @@ public struct StripLayout: Equatable {
             choices.removeAll { choice in choice.map { $0 != own && groups[$0].group.isCollapsed } ?? false }
             for choice in choices {
                 let spot = TabSpot(index: place, group: choice.map { groups[$0].group.id })
+                guard isAllowed(spot) else { continue }
                 var x = moving(index, to: spot).layout.tab(place).midX
                 if !isInside, let left, !groups[left].group.isCollapsed {
                     if choice == left && left != own { x -= tabWidth * 0.4 }
