@@ -42,13 +42,13 @@ public enum Action: Equatable {
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
-    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
+    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID, number: Int? = nil), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
     case addTitleRule(String, contains: String, to: TabID), moveRule(AppRule, to: TabID), unassignApp(String), removeRule(AppRule)
     case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool)
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case rememberColor(TabColor), applyConfig(Config)
-    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, openLink(AppLink), installCommand
+    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
     case checkForUpdates, installUpdate
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
@@ -61,7 +61,7 @@ public enum Action: Equatable {
         case assignApp, assignWindow, addWindowRule, setRuleArea, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
-        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
+        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, undoLayoutEdit, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
     }
 
     public var kind: Kind {
@@ -131,6 +131,7 @@ public enum Action: Equatable {
         case .closeSettings: return .closeSettings
         case .openLayoutEditor: return .openLayoutEditor
         case .closeLayoutEditor: return .closeLayoutEditor
+        case .undoLayoutEdit: return .undoLayoutEdit
         case .openLink: return .openLink
         case .installCommand: return .installCommand
         case .checkForUpdates: return .checkForUpdates
@@ -143,7 +144,7 @@ public enum Action: Equatable {
 
     public var titleRuleApp: String? {
         switch self {
-        case .addTitleRule(let bundleID, _, _), .moveRule(.title(let bundleID, _), _): return bundleID
+        case .addTitleRule(let bundleID, _, _), .moveRule(.title(let bundleID, _), _), .setRuleArea(.title(let bundleID, _), _): return bundleID
         default: return nil
         }
     }
@@ -226,14 +227,10 @@ extension Desk {
 
     private func needGroup(_ id: GroupID) throws { try need(workspaces.group(id) != nil, "That group is no longer there.") }
     private func needDisplay(_ id: DisplayID) throws { try need(workspaces.strip(on: id) != nil, "That display is not connected.") }
-    private func needApp(_ bundleID: String) throws {
-        try need(bundleID != Workspaces.finder, "Finder always opens in the current tab and floats, so it takes no rules.")
-    }
 
     private func needWindow(_ id: WindowID) throws { try need(records[id] != nil, "Tabtop does not manage that window.") }
 
     private func needRule(_ rule: AppRule) throws {
-        try needApp(rule.bundleID)
         try need(workspaces.rules.contains { $0.rule == rule } || rule == .all(rule.bundleID), "There is no such rule.")
     }
 
@@ -331,7 +328,7 @@ extension Desk {
             if case .newTab(let display, _) = target { try needDisplay(display) }
             if case .dock(let tab, _) = target {
                 try needTab(tab)
-                try need(records[window]?.isFinder == false && records[window]?.info.isResizable == true, "That window cannot be tiled.")
+                try need(records[window]?.info.isResizable == true, "That window cannot be tiled.")
                 try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
             }
             if case .tab(let tab) = target {
@@ -342,8 +339,8 @@ extension Desk {
             return ActionResult(tab: workspaces.windows[window])
         case .floatWindow(let window, let value):
             try needWindow(window)
-            try need(canFloat(window), "That window cannot switch between floating and tiled. Finder always floats, and nothing is tiled in the free layout or in Other.")
-            setFloating(window, value)
+            try need(canFloat(window), "That window cannot switch between floating and tiled. Windows with a fixed size always float, and nothing is tiled in the free layout or in Other.")
+            setFloating(window, value, replacing: true)
         case .maximizeWindow(let window, let value):
             try needWindow(window)
             try need(setMaximized(window, value), "That window cannot be maximized.")
@@ -357,12 +354,13 @@ extension Desk {
         case .orderWindows(let tab, let places):
             let windows = places.flatMap { $0 }
             try needTab(tab)
-            try need(!places.contains(where: \.isEmpty), "Every place needs a window.")
+            let kind = workspaces.layout(of: tab).kind
+            try need(!places.contains(where: \.isEmpty) || kind.keepsAreas && places.count <= kind.capacity, "Only the areas of a layout can stay empty, and even columns have none.")
             try need(!windows.isEmpty && Set(windows).count == windows.count, "Name each window once.")
             try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
             for window in windows {
                 try needWindow(window)
-                try need(!records[window]!.isFinder && records[window]!.info.isResizable, "Window \(window) cannot be tiled. Finder and windows with a fixed size always float.")
+                try need(records[window]!.info.isResizable, "Window \(window) cannot be tiled. Windows with a fixed size always float.")
             }
             order(places, in: tab)
         case .focusSide(let side):
@@ -393,19 +391,17 @@ extension Desk {
             try setShares(sizes, column: column, of: tab)
         case .applyDefaults: applyDefaultsToEveryTab()
         case .assignApp(let bundleID, let tab):
-            try needApp(bundleID)
             try needTab(tab)
             assignApp(bundleID, to: tab)
         case .unassignApp(let bundleID):
             try need(workspaces.appRules[bundleID] != nil, "That app has no tab for all of its windows.")
             assignApp(bundleID, to: nil)
-        case .assignWindow(let window, let tab):
+        case .assignWindow(let window, let tab, let number):
             try needWindow(window)
-            try needApp(records[window]!.info.bundleID)
             try needTab(tab)
-            assignWindow(window, to: tab)
+            try need(number.map(Config.windowNumbers.contains) ?? true, "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
+            assignWindow(window, to: tab, number: number)
         case .addWindowRule(let bundleID, let tab, let number):
-            try needApp(bundleID)
             try needTab(tab)
             guard let number else { addWindowRule(bundleID, to: tab); break }
             try need(Config.windowNumbers.contains(number), "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
@@ -413,11 +409,13 @@ extension Desk {
             addWindowRule(bundleID, to: tab, number: number)
         case .setRuleArea(let rule, let area):
             try needRule(rule)
-            guard case .window(let bundleID, let number) = rule else { throw ActionError.refused("Only a rule for one window of an app can choose an area.") }
             try need(area.map((1...LayoutKind.mostAreas).contains) ?? true, "Areas go from 1 to \(LayoutKind.mostAreas).")
-            setArea(area, ofWindow: number, of: bundleID)
+            switch rule {
+            case .all: throw ActionError.refused("A rule for all windows of an app cannot choose an area. Use a window number or a title.")
+            case .window(let bundleID, let number): setArea(area, ofWindow: number, of: bundleID)
+            case .title(let bundleID, let text): setArea(area, ofTitleRule: text, for: bundleID)
+            }
         case .addTitleRule(let bundleID, let text, let tab):
-            try needApp(bundleID)
             try needTab(tab)
             try need(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "The title text is empty.")
             workspaces.addTitleRule(bundleID: bundleID, contains: text, tab: tab)
@@ -433,11 +431,9 @@ extension Desk {
             setFloats(rule, value)
         case .alwaysFloatWindow(let window, let value):
             try needWindow(window)
-            try needApp(records[window]!.info.bundleID)
             try need(workspaces.windows[window].map(workspaces.isOther) == false, "Windows in Other take no rules. Send it to a tab first.")
             alwaysFloat(window, value)
         case .switchToApp(let bundleID, let value):
-            try needApp(bundleID)
             workspaces.setStayPut(bundleID, !value)
         case .showDesktop(let display, let value):
             try needDisplay(display)
@@ -467,7 +463,7 @@ extension Desk {
         case .resetShortcuts: changeSettings { $0.shortcuts = Shortcuts() }
         case .rememberColor(let color): workspaces.rememberColor(color)
         case .applyConfig(let config): try apply(config)
-        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: throw ActionError.needsApp
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .undoLayoutEdit, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: throw ActionError.needsApp
         }
         return ActionResult()
     }

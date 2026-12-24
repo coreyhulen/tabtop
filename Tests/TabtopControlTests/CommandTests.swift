@@ -96,11 +96,12 @@ final class CoverageTests: ControlTestCase {
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
         ["window", "fill", "1"], ["window", "unfill", "1"],
         ["window", "always-float", "1", "on"], ["window", "frame", "4", "--at", "center"], ["layout", "order", "3", "1"],
-        ["layout", "set", "grid"], ["layout", "edit", "2"], ["layout", "close-editor"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
+        ["layout", "set", "grid"], ["layout", "edit", "2"], ["layout", "close-editor"], ["layout", "undo"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
         ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
         ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
         ["app", "assign", "Chrome", "2", "--number", "2", "--area", "right"], ["app", "area", "Chrome", "right", "--number", "1"],
-        ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
+        ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "assign-window", "Mail", "2", "--window", "3", "--number", "2"],
+        ["app", "title-rule", "Mail", "Inbox", "2", "--area", "left"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
@@ -279,12 +280,16 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(ok("tab", "color", name, "red")["number"], 1)
     }
 
+    func testFinderTakesRulesLikeAnyApp() {
+        XCTAssertNil(code(run("app", "assign", "Finder", "1")))
+        XCTAssertTrue(host.desk.workspaces.isAssigned("com.apple.finder"))
+    }
+
     func testRefusals() {
         XCTAssertEqual(code(run("tab", "close")), "refused")
         XCTAssertEqual(code(run("tab", "reopen")), "refused")
         XCTAssertEqual(code(run("tab", "select", "other")), "refused")
         XCTAssertEqual(code(run("tab", "rename", "other", "X")), "refused")
-        XCTAssertEqual(code(run("app", "assign", "Finder", "1")), "refused")
         XCTAssertEqual(code(run("app", "assign", "Nothing Like This", "1")), "not_found")
         XCTAssertEqual(code(run("app", "unassign", "Mail")), "refused")
         XCTAssertEqual(code(run("layout", "gap", "500")), "refused")
@@ -440,6 +445,24 @@ final class WindowAreaCommandTests: ControlTestCase {
         XCTAssertEqual(rule(2)?["areaName"], "left")
     }
 
+    func testATitleRuleTakesAnAreaAndAnOpenWindowTakesANumber() {
+        func title() -> JSONValue? { Call(host: host, arguments: [:]).rules.array?.first { $0["titleContains"] == "Inbox" } }
+        ok("layout", "set", "1", "50-50")
+        ok("app", "title-rule", "Mail", "Inbox", "1", "--area", "right")
+        XCTAssertEqual(title()?["areaName"], "right")
+        ok("app", "area", "Mail", "left", "--title", "Inbox")
+        XCTAssertEqual(title()?["areaName"], "left")
+        ok("app", "assign", "Mail", "1", "--title", "Inbox", "--area", "right")
+        XCTAssertEqual(title()?["areaName"], "right")
+        ok("app", "unassign", "Mail", "--title", "Inbox")
+        XCTAssertNil(title())
+        ok("app", "assign-window", "Mail", "1", "--window", "3", "--number", "2", "--area", "left")
+        XCTAssertEqual(rule(2)?["areaName"], "left")
+        XCTAssertEqual(host.desk.workspaces.slot(of: 3)?.slot.number, 2)
+        XCTAssertEqual(code(run("app", "assign-window", "Mail", "1", "--number", "2")), "usage")
+        XCTAssertEqual(code(run("app", "area", "Mail", "left")), "usage")
+    }
+
     func testWrongAreasChangeNothing() {
         ok("tab", "new", "Two")
         ok("layout", "set", "Two", "50-50")
@@ -488,7 +511,7 @@ final class ConfigCommandTests: ControlTestCase {
             good.replacingOccurrences(of: "\"grid\"", with: "\"spiral\""), good.replacingOccurrences(of: "🎉", with: "no.such.icon"),
             good.replacingOccurrences(of: "#445566", with: "#44"), good.replacingOccurrences(of: "\"titleContains\" : \"Inbox\"", with: "\"titleContains\" : \" \""),
             good.replacingOccurrences(of: "\"newTabGap\" : 12", with: "\"newTabGap\" : 1200"),
-            good.replacingOccurrences(of: "\"app\" : \"com.apple.mail\"", with: "\"app\" : \"com.apple.finder\""),
+            good.replacingOccurrences(of: "\"app\" : \"com.apple.mail\"", with: "\"app\" : \"\""),
         ]
         let before = host.desk.workspaces
         for text in bad {

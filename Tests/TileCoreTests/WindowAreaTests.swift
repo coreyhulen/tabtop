@@ -93,18 +93,18 @@ final class WindowAreaTests: PlacementTestCase {
         close(2, mac, &desk)
         XCTAssertEqual(places(desk, second), [[13], [12]])
         launch(14, "c", mac, &desk)
-        XCTAssertEqual(places(desk, second), [[13], [14], [12]])
+        XCTAssertEqual(places(desk, second), [[14], [13], [12]])
         check(desk, mac)
     }
 
-    func testAWindowAloneInItsTabFillsIt() throws {
+    func testAWindowAloneInItsTabStaysInItsArea() throws {
         let (mac, start, _, second) = try planned()
         var desk = start
         close(2, mac, &desk)
         launch(11, "web", mac, &desk)
         launch(12, "web", mac, &desk)
         XCTAssertEqual(places(desk, second), [[12]])
-        XCTAssertEqual(mac.frames[12], external.usable)
+        XCTAssertEqual(mac.frames[12], external.usable.divided(atDistance: external.usable.width / 2, from: .minXEdge).remainder)
     }
 
     func testAWindowReplacesWhatIsInItsAreaWhenEveryAreaIsTakenAndThatFloats() throws {
@@ -112,18 +112,18 @@ final class WindowAreaTests: PlacementTestCase {
         var desk = start
         desk.assignApp("c", to: first)
         launch(5, "c", mac, &desk)
-        XCTAssertEqual(places(desk, first), [[1], [5]])
+        XCTAssertEqual(places(desk, first), [[5], [1]])
         launch(11, "web", mac, &desk)
-        XCTAssertEqual(places(desk, first), [[11], [5]])
-        XCTAssertEqual(desk.preview(of: first)?.floating, [1])
-        XCTAssertTrue(desk.isFloating(1))
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+        XCTAssertEqual(desk.preview(of: first)?.floating, [5])
+        XCTAssertTrue(desk.isFloating(5))
         check(desk, mac)
         let again = try restart(mac, desk)
-        XCTAssertEqual(places(again, first), [[11], [5]])
-        XCTAssertTrue(again.isFloating(1))
-        close(5, mac, &desk)
+        XCTAssertEqual(places(again, first), [[11], [1]])
+        XCTAssertTrue(again.isFloating(5))
+        close(1, mac, &desk)
         XCTAssertEqual(places(desk, first), [[11]])
-        XCTAssertTrue(desk.isFloating(1))
+        XCTAssertTrue(desk.isFloating(5))
         check(desk, mac)
     }
 
@@ -165,7 +165,7 @@ final class WindowAreaTests: PlacementTestCase {
         desk.assignApp("c", to: first)
         try reserve(1, first, 1, &desk)
         launch(11, "web", mac, &desk)
-        try desk.perform(.dropWindow(11, .dock(first, slot: 1)))
+        try desk.perform(.orderWindows(first, [[1], [11]]))
         mac.run(&desk, now: 12)
         XCTAssertEqual(places(desk, first), [[1], [11]])
         launch(5, "c", mac, &desk)
@@ -306,12 +306,151 @@ final class WindowAreaTests: PlacementTestCase {
         }
     }
 
+    private func readTitles(_ mac: FakeMac, _ desk: inout Desk, now: TimeInterval) {
+        _ = desk.observe(mac.infos().filter { $0.bundleID == "web" }, arrival: .existing, versions: [:], sortsTitles: true, now: now)
+        mac.run(&desk, now: now)
+    }
+
+    private func reserveTitle(_ text: String, _ tab: TabID, _ area: Int?, _ desk: inout Desk) throws {
+        try desk.perform(.addTitleRule("web", contains: text, to: tab))
+        try desk.perform(.setRuleArea(.title("web", contains: text), area))
+    }
+
+    func testAWindowWithAPinnedTitleOpensInItsArea() throws {
+        let (mac, start, first, _) = twoTabs()
+        var desk = start
+        desk.setLayout(.halves, of: first)
+        try reserveTitle("Inbox", first, 1, &desk)
+        launch(11, "web", title: "My inbox", mac, &desk)
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+        launch(12, "web", title: "Inbox again", mac, &desk)
+        XCTAssertEqual(places(desk, first).filter { $0.contains(12) }, [[12]])
+        XCTAssertTrue(places(desk, first).allSatisfy { $0.count == 1 })
+        XCTAssertEqual(places(desk, first)[0], [12])
+        check(desk, mac)
+    }
+
+    func testATitleThatComesLateStillTakesItsArea() throws {
+        let (mac, start, first, _) = twoTabs()
+        var desk = start
+        desk.setLayout(.halves, of: first)
+        desk.assignApp("web", to: first)
+        try reserveTitle("Inbox", first, 1, &desk)
+        launch(11, "web", title: "New Tab", mac, &desk)
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+        try desk.perform(.orderWindows(first, [[1], [11]]))
+        mac.run(&desk, now: 11)
+        XCTAssertEqual(places(desk, first), [[1], [11]])
+        mac.titles[11] = "Inbox"
+        _ = observe(&desk, mac, now: 12)
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+        check(desk, mac)
+        mac.titles[11] = "Something else"
+        _ = observe(&desk, mac, now: 13)
+        mac.run(&desk, now: 13)
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+    }
+
+    func testPinningAnOpenWindowByTitleLeavesOthersWithThatTitleAlone() throws {
+        let (mac, start, first, _) = twoTabs()
+        var desk = start
+        desk.setLayout(.thirds, of: first)
+        desk.assignApp("web", to: first)
+        launch(11, "web", title: "Inbox", mac, &desk)
+        launch(12, "web", title: "Inbox", mac, &desk)
+        XCTAssertEqual(places(desk, first), [[1], [11], [12]])
+        try reserveTitle("Inbox", first, 3, &desk)
+        readTitles(mac, &desk, now: 20)
+        XCTAssertEqual(places(desk, first), [[1], [11], [12]])
+        XCTAssertEqual(desk.records[12]!.areaTitle, "Inbox")
+        XCTAssertNil(desk.records[11]!.areaTitle)
+        try desk.perform(.setRuleArea(.title("web", contains: "Inbox"), 1))
+        mac.run(&desk, now: 21)
+        XCTAssertEqual(places(desk, first)[0], [12])
+        check(desk, mac)
+    }
+
+    func testAnOpenWindowMovesToTheAreaOfANewTitleRule() throws {
+        let (mac, start, first, second) = twoTabs()
+        var desk = start
+        desk.setLayout(.halves, of: second)
+        desk.assignApp("web", to: first)
+        launch(11, "web", title: "Inbox", mac, &desk)
+        try reserveTitle("Inbox", second, 1, &desk)
+        readTitles(mac, &desk, now: 20)
+        XCTAssertEqual(places(desk, second), [[11], [2]])
+    }
+
+    func testAnOpenWindowTakesTheChosenNumberAndOneWindowHasOneNumber() throws {
+        let (mac, start, first, second) = try planned()
+        var desk = start
+        launch(11, "web", mac, &desk)
+        launch(12, "web", mac, &desk)
+        try desk.perform(.assignWindow(11, to: first, number: 4))
+        XCTAssertEqual(desk.workspaces.slots(for: "web").map(\.number), [2, 4])
+        XCTAssertEqual(desk.workspaces.slot(of: 11)?.slot.number, 4)
+        try desk.perform(.assignWindow(11, to: first, number: 2))
+        XCTAssertEqual(desk.workspaces.slots(for: "web").map(\.number), [2])
+        XCTAssertEqual(desk.workspaces.slot(of: 11)?.slot.number, 2)
+        XCTAssertEqual(desk.workspaces.slots(for: "web")[0].tab, first)
+        XCTAssertNil(desk.workspaces.slot(of: 12))
+        XCTAssertEqual(desk.workspaces.windows[12], second)
+        XCTAssertThrowsError(try desk.perform(.assignWindow(11, to: first, number: 0)))
+    }
+
+    func testTitleAreasAreSavedAndExportedAndOldTitleRulesLoad() throws {
+        let (mac, start, first, second) = twoTabs()
+        var desk = start
+        try reserveTitle("Inbox", first, 2, &desk)
+        let rule = AppRule.title("web", contains: "Inbox")
+        let config = desk.config
+        XCTAssertEqual(config.rules?.first { $0.titleContains == "Inbox" }?.area, 2)
+        var other = self.start(mac, [external], saved: desk.saved)
+        XCTAssertEqual(other.workspaces.rules.first { $0.rule == rule }?.area, 2)
+        try other.perform(.applyConfig(Config.decode(config.encoded())))
+        XCTAssertEqual(other.config, config)
+        let text = String(decoding: try JSONEncoder().encode(desk.saved), as: UTF8.self)
+        let old = text.replacingOccurrences(of: "\"area\":2,", with: "").replacingOccurrences(of: ",\"area\":2", with: "")
+        XCTAssertFalse(old.contains("\"area\""))
+        let again = self.start(mac, [external], saved: try JSONDecoder().decode(SavedDesk.self, from: Data(old.utf8)))
+        XCTAssertEqual(again.workspaces.rules.first { $0.rule == rule }?.tab, first)
+        XCTAssertNil(again.workspaces.rules.first { $0.rule == rule }?.area)
+        try desk.perform(.addTitleRule("web", contains: "inbox", to: first))
+        XCTAssertEqual(desk.workspaces.titleRules.map(\.area), [2])
+        try desk.perform(.moveRule(.title("web", contains: "inbox"), to: second))
+        XCTAssertEqual(desk.workspaces.titleRules.map(\.area), [nil])
+    }
+
+    func testPinsFollowTheWindowsDraggedInTheEditor() throws {
+        let (mac, start, first, _) = twoTabs()
+        var desk = start
+        desk.setLayout(.thirds, of: first)
+        desk.assignApp("web", to: first)
+        launch(11, "web", mac, &desk)
+        launch(12, "web", mac, &desk)
+        try desk.perform(.assignWindow(11, to: first, number: 1))
+        try desk.perform(.setRuleArea(.window("web", number: 1), 2))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(places(desk, first), [[1], [11], [12]])
+        var draft = LayoutDraft(tab: first)
+        draft.pin(12, "web", title: "Docs", area: 3)
+        draft.tile(12, .replace(1), from: draft.applied(to: desk).desk.preview(of: first)!)
+        let result = draft.applied(to: desk).desk
+        XCTAssertEqual(places(result, first), [[1], [12], [11]])
+        XCTAssertEqual(result.workspaces.slots(for: "web").map(\.area), [3])
+        XCTAssertEqual(result.workspaces.titleRules.map(\.area), [2])
+        var renamed = LayoutDraft(tab: first)
+        renamed.name = "Only a name"
+        XCTAssertEqual(renamed.applied(to: desk).desk.workspaces.slots(for: "web").map(\.area), [2])
+    }
+
     func testDraftKeepsDragsAndReservesAreasTogether() throws {
         let (mac, start, first, _) = try planned(.thirds)
         var desk = start
         launch(11, "web", mac, &desk)
         var draft = LayoutDraft(tab: first)
-        draft.tile(11, .insert(at: 1), from: desk.preview(of: first)!)
+        draft.tile(11, .swap(with: 1), from: desk.preview(of: first)!)
         XCTAssertEqual(places(draft.applied(to: desk).desk, first), [[1], [11]])
         draft.reserve(1, for: .window("web", number: 1), window: 11, from: draft.applied(to: desk).desk.preview(of: first)!)
         XCTAssertEqual(places(draft.applied(to: desk).desk, first), [[11], [1]])

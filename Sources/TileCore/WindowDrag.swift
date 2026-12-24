@@ -76,13 +76,12 @@ extension Desk {
     }
 
     private func landing(_ window: WindowID, on tab: TabID, _ strip: Strip) -> DropZone? {
-        if workspaces.isOther(tab) && records[window]?.isFinder == true { return nil }
         return workspaces.windows[window] == tab ? (tab == strip.activeID ? docking(window, on: strip) : nil) : .tab(tab)
     }
 
     private func docking(_ window: WindowID, on strip: Strip) -> DropZone? {
         let tab = strip.activeID
-        guard let record = records[window], record.info.isResizable, !record.isFinder, !workspaces.desktops.contains(strip.display),
+        guard let record = records[window], record.info.isResizable, !workspaces.desktops.contains(strip.display),
               workspaces.layout(of: tab).kind != .free,
               workspaces.windows[window] != tab || record.tile == nil else { return nil }
         return .dock(tab)
@@ -91,7 +90,8 @@ extension Desk {
     func dockingChoice(for window: WindowID, in tab: TabID, at pointer: CGPoint) -> (slot: Int, frame: CGRect)? {
         let current = workspaces.layout(of: tab)
         let count = current.slots.filter { !$0.allSatisfy { $0 == window } }.count
-        let choices = (0...(count < current.kind.capacity ? count : max(count - 1, 0))).compactMap { slot -> (slot: Int, frame: CGRect)? in
+        let last = current.kind.keepsAreas ? current.kind.capacity - 1 : count < current.kind.capacity ? count : max(count - 1, 0)
+        let choices = (0...last).compactMap { slot -> (slot: Int, frame: CGRect)? in
             var layout = current
             layout.dock(window, at: slot)
             return frames(of: layout, in: tab)[window].map { (slot, $0) }

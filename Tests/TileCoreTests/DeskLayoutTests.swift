@@ -316,10 +316,46 @@ final class DeskLayoutTests: DeskTestCase {
         XCTAssertEqual(mac.frames[2], before[2])
     }
 
-    func testFocusAndSwapByDirectionAndCyclingAStack() {
+    func testDroppingATileOnAnEmptyAreaMovesItThere() {
+        let (mac, start, tab) = tiled(1, .halves)
+        var desk = start
+        let left = mac.frames[1]!
+        XCTAssertEqual(left.width, external.usable.width / 2)
+        mac.frames[1] = left.offsetBy(dx: 1000, dy: 40)
+        _ = observe(&desk, mac, byUser: true, now: 2)
+        mac.run(&desk, focusing: false, now: 2)
+        XCTAssertEqual(mac.frames[1], left.offsetBy(dx: left.width, dy: 0))
+        XCTAssertEqual(desk.workspaces.layout(of: tab).slots, [[], [1]])
+        mac.run(&desk, now: 3)
+        XCTAssertEqual(desk.workspaces.layout(of: tab).slots, [[], [1]])
+    }
+
+    func testSwappingTowardAnEmptyAreaMovesTheWindowThere() {
+        let (mac, start, tab) = tiled(2, .grid)
+        var desk = start
+        focus(1, &desk)
+        desk.swapNeighbor(on: .right)
+        desk.swapNeighbor(on: .down)
+        mac.run(&desk, focusing: false, now: 2)
+        XCTAssertEqual(desk.workspaces.layout(of: tab).slots.flatMap { $0 }.sorted(), [1, 2])
+        XCTAssertEqual(desk.preview(of: tab)?.tile(of: 1)?.area, 4)
+    }
+
+    func testAFloatingWindowLeavesTheAreaItComesFromEmpty() throws {
+        let (mac, start, tab) = tiled(2, .halves)
+        var desk = start
+        let right = mac.frames[2]
+        try desk.perform(.floatWindow(1, true))
+        mac.run(&desk, focusing: false, now: 2)
+        XCTAssertEqual(mac.frames[2], right)
+        XCTAssertEqual(desk.preview(of: tab)?.emptyAreas.map(\.area), [1])
+    }
+
+    func testFocusAndSwapByDirectionAndCyclingAStack() throws {
         let (mac, start, _) = tiled(5)
         var desk = start
-        XCTAssertEqual(desk.workspaces.layout(of: desk.workspaces.strips[0].activeID).slots.map(\.count).max(), 2)
+        try desk.perform(.orderWindows(desk.workspaces.strips[0].activeID, [[1], [2], [3], [4, 5]]))
+        mac.run(&desk, focusing: false, now: 1)
         focus(2, &desk)
         XCTAssertEqual(desk.neighbor(on: .right), 3)
         let stack = desk.workspaces.layout(of: desk.workspaces.strips[0].activeID).slots.first { $0.count == 2 }!

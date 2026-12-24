@@ -299,9 +299,13 @@ public enum Commands {
             try call.act(.openLayoutEditor(tab), asksForFocus: true)
             return Answer(result: .null, message: "Opened the layout editor for tab \(call.label(tab)).")
         },
-        command("layout close-editor", "Close the layout editor without changing anything.", actions: [.closeLayoutEditor]) { call in
+        command("layout close-editor", "Close the layout editor.", actions: [.closeLayoutEditor]) { call in
             try call.act(.closeLayoutEditor)
             return Answer(result: .null, message: "Closed the layout editor.")
+        },
+        command("layout undo", "Undo the last change made in the open layout editor.", actions: [.undoLayoutEdit]) { call in
+            try call.act(.undoLayoutEdit)
+            return Answer(result: .null, message: "Undid the last change in the layout editor.")
         },
         command("layout next", "Switch a tab to the next layout.", [tab], actions: [.setLayout]) { call in
             try onLayout(call) { .setLayout($0, call.workspaces.layout(of: $0).kind.next) }
@@ -310,10 +314,10 @@ public enum Commands {
         command("layout gap", "Set the gap around a tab's windows.", [tab, .argument("points", .number, "0 to \(Int(Config.gaps.upperBound)) points.")], actions: [.setGap]) { call in
             try onLayout(call) { .setGap($0, call.numbers("points")[0]) }
         },
-        command("layout widths", "Set the column widths, for example 50 25 25.", [
+        command("layout widths", "Set the column widths, for example 50 25 25. Give one for each column, also when some areas are empty.", [
             .argument("widths", .number, "One number per column. Only their proportions matter.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.setColumns]) { call in try onLayout(call) { .setColumns($0, call.numbers("widths")) } },
-        command("layout heights", "Set the row heights in one column, for example 60 40.", [
+        command("layout heights", "Set the row heights in one column, for example 60 40. Give one for each row now, or for each row of the full layout.", [
             .argument("heights", .number, "One number per row. Only their proportions matter.", repeats: true),
             .option("column", .number, "The column, counted from 1.", isRequired: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.setRows]) { call in
@@ -321,9 +325,10 @@ public enum Commands {
             return try onLayout(call) { .setRows($0, column: column, call.numbers("heights")) }
         },
         command("layout order", "Tile windows in this order, and bring them to the tab if needed.", [
-            .argument("windows", .window, "Window ids, first place first. Join ids with + to stack them in one place, such as 12 34+56.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
+            .argument("windows", .window, "Window ids, first place first. Join ids with + to stack them in one place, such as 12 34+56. Write empty to leave an area of a layout empty, such as empty 12.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.orderWindows]) { call in
-            let places = try call.arguments["windows"]!.map { word in
+            let places = try call.arguments["windows"]!.map { word -> [WindowID] in
+                if word == "empty" { return [] }
                 let ids = word.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
                 return try (ids.allSatisfy { WindowID($0) != nil } ? ids : [word]).map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
             }
@@ -363,13 +368,20 @@ public enum Commands {
         let slots = call.workspaces.slots(for: app)
         var number: Int?
         switch action {
-        case .assignWindow(let window, _): number = slots.first { $0.window == window }?.number
+        case .assignWindow(let window, _, _): number = slots.first { $0.window == window }?.number
         case .moveRule(.window(_, let moved), _): number = moved
         default: number = slots.map(\.number).first { !old.contains($0) }
         }
         guard let number else { throw ControlError.refused("The rule could not be made.") }
         if call.has("area") { try call.act(.setRuleArea(.window(app, number: number), area)) }
         return Answer(result: call.rules, message: "\(call.host.appName(app)), window \(number), opens in tab \(call.label(tab))\(area.map { ", in area \($0)" } ?? "").")
+    }
+
+    private static func onTitleRule(_ call: Call, _ rule: AppRule, in tab: TabID, _ action: Action, _ message: String) throws -> Answer {
+        let area = try call.area(in: tab)
+        try call.act(action)
+        if call.has("area") { try call.act(.setRuleArea(rule, area)) }
+        return Answer(result: call.rules, message: message + (area.map { ", in area \($0)" } ?? "") + ".")
     }
 
     private static let apps: [Command] = [
@@ -383,32 +395,39 @@ public enum Commands {
                 let isKnown = call.workspaces.slots(for: app).contains { $0.number == number }
                 return try onWindowRule(call, app, in: tab, isKnown ? .moveRule(rule, to: tab) : .addWindowRule(app, to: tab, number: number))
             }
-            if call.has("area") { throw ControlError.usage("--area needs --number, because each window has its own area.") }
-            if case .all(let app) = rule { return try onRules(call, .assignApp(app, to: tab), "\(call.host.appName(app)) opens in tab \(call.label(tab)).") }
-            return try onRules(call, .moveRule(rule, to: tab), "Moved the rule to tab \(call.label(tab)).")
+            if case .all(let app) = rule {
+                if call.has("area") { throw ControlError.usage("--area needs --number or --title, because each window has its own area.") }
+                return try onRules(call, .assignApp(app, to: tab), "\(call.host.appName(app)) opens in tab \(call.label(tab)).")
+            }
+            return try onTitleRule(call, rule, in: tab, .moveRule(rule, to: tab), "Moved the rule to tab \(call.label(tab))")
         },
         command("app assign-window", "Open one window of an app in a tab.", [
-            app, tab, .option("window", .window, "Which open window. Without it, the next one without a rule."), area,
+            app, tab, .option("window", .window, "Which open window. Without it, the next one without a rule."),
+            .option("number", .number, "The number it gets, counted in the order the app opens windows. Without it, the lowest free one. Needs --window."), area,
         ], actions: [.assignWindow, .addWindowRule, .setRuleArea]) { call in
             let (app, tab) = (try call.app(), try call.normalTab())
+            let number = try call.whole("number")
+            if number != nil && !call.has("window") { throw ControlError.usage("--number needs --window. To give a number to a window that is not open yet, use app assign.") }
             guard call.has("window") else { return try onWindowRule(call, app, in: tab, .addWindowRule(app, to: tab)) }
             let window = try call.window()
             guard call.desk.records[window]?.info.bundleID == app else { throw ControlError.refused("Window \(window) does not belong to \(call.host.appName(app)).") }
-            return try onWindowRule(call, app, in: tab, .assignWindow(window, to: tab))
+            return try onWindowRule(call, app, in: tab, .assignWindow(window, to: tab, number: number))
         },
-        command("app area", "Choose the area where one window of an app opens in its tab.", [
-            app, .argument("area", .area, areaHelp), .option("number", .number, "Which window, counted in the order they open.", isRequired: true),
+        command("app area", "Choose the area where one window of an app, or windows with a title, open in their tab.", [
+            app, .argument("area", .area, areaHelp), .option("number", .number, "Which window, counted in the order they open."), title,
         ], actions: [.setRuleArea]) { call in
             let rule = try call.rule()
+            if case .all = rule { throw ControlError.usage("app area needs --number or --title.") }
             guard let tab = call.workspaces.rules.first(where: { $0.rule == rule })?.tab else { throw ControlError.notFound("There is no such rule. Make it with app assign.") }
             let area = try call.area(in: tab)
             return try onRules(call, .setRuleArea(rule, area), area.map { "It opens in area \($0) of tab \(call.label(tab))." } ?? "It opens wherever there is room in tab \(call.label(tab)).")
         },
         command("app title-rule", "Open an app's windows in a tab when their title contains some text.", [
-            app, .argument("text", .text, "Text in the title. Upper and lower case do not matter."), tab,
-        ], actions: [.addTitleRule]) { call in
+            app, .argument("text", .text, "Text in the title. Upper and lower case do not matter."), tab, area,
+        ], actions: [.addTitleRule, .setRuleArea]) { call in
             let tab = try call.normalTab()
-            return try onRules(call, .addTitleRule(try call.app(), contains: call.text("text")!, to: tab), "Matching windows open in tab \(call.label(tab)).")
+            let (app, text) = (try call.app(), call.text("text")!.trimmingCharacters(in: .whitespacesAndNewlines))
+            return try onTitleRule(call, .title(app, contains: text), in: tab, .addTitleRule(app, contains: text, to: tab), "Matching windows open in tab \(call.label(tab))")
         },
         command("app unassign", "Remove an app's rule for all windows, or one rule with --number or --title.", [app, number, title],
                 actions: [.unassignApp, .removeRule]) { call in

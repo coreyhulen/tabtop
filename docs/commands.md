@@ -71,12 +71,13 @@ Change how a tab arranges its windows.
 - `tabtop layout get [tab]`: Show a tab's layout.
 - `tabtop layout set [tab] <layout>`: Set a tab's layout.
 - `tabtop layout edit [tab]`: Open the layout editor for a tab.
-- `tabtop layout close-editor`: Close the layout editor without changing anything.
+- `tabtop layout close-editor`: Close the layout editor.
+- `tabtop layout undo`: Undo the last change made in the open layout editor.
 - `tabtop layout next [tab]`: Switch a tab to the next layout.
 - `tabtop layout even [tab]`: Even out a tab's sizes.
 - `tabtop layout gap [tab] <points>`: Set the gap around a tab's windows.
-- `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25.
-- `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40.
+- `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25. Give one for each column, also when some areas are empty.
+- `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40. Give one for each row now, or for each row of the full layout.
 - `tabtop layout order <windows>... [--tab <tab>]`: Tile windows in this order, and bring them to the tab if needed.
 - `tabtop layout apply <arrangement> [--dry-run]`: Arrange several tabs and windows in one step from JSON, or change nothing. docs/command-line.md shows an example.
 - `tabtop layout new-windows [tab] <value>`: Choose what happens to new windows in a tab.
@@ -88,9 +89,9 @@ Choose where apps open.
 
 - `tabtop app list`: List the rules that decide where apps open.
 - `tabtop app assign <app> [tab] [--number <number>] [--title <title>] [--area <area>]`: Open all of an app's windows in a tab. With --number, only the first, second or later window it opens. With --title, move that rule.
-- `tabtop app assign-window <app> [tab] [--window <window>] [--area <area>]`: Open one window of an app in a tab.
-- `tabtop app area <app> <area> --number <number>`: Choose the area where one window of an app opens in its tab.
-- `tabtop app title-rule <app> <text> [tab]`: Open an app's windows in a tab when their title contains some text.
+- `tabtop app assign-window <app> [tab] [--window <window>] [--number <number>] [--area <area>]`: Open one window of an app in a tab.
+- `tabtop app area <app> <area> [--number <number>] [--title <title>]`: Choose the area where one window of an app, or windows with a title, open in their tab.
+- `tabtop app title-rule <app> <text> [tab] [--area <area>]`: Open an app's windows in a tab when their title contains some text.
 - `tabtop app unassign <app> [--number <number>] [--title <title>]`: Remove an app's rule for all windows, or one rule with --number or --title.
 - `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
 - `tabtop app switch <app> <value>`: Switch to an app's tab when it opens. Off makes it stay put.
@@ -190,6 +191,7 @@ What AI apps can use. Several take an `operation`.
 - `export_setup`: Read the whole setup. Same as `tabtop config export`.
 - `import_setup`: Replace the whole setup. Same as `tabtop config import`.
 - `undo_import`: Undo the last import. Same as `tabtop config undo-import`.
+- `undo_layout_edit`: Undo a change in the layout editor. Same as `tabtop layout undo`.
 - `open_things`: Open apps, Settings, the layout editor and links. Operations: `app_open`, `settings_open`, `settings_close`, `layout_edit`, `layout_close_editor`, `open_link`. Same as `tabtop app open`, `tabtop settings open`, `tabtop settings close`, `tabtop layout edit`, `tabtop layout close-editor`, `tabtop open-link`.
 - `install_command`: Install the tabtop command. Same as `tabtop install-cli`.
 - `check_for_updates`: Check for a new Tabtop. Same as `tabtop update check`.

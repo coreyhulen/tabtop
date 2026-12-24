@@ -6,10 +6,13 @@
 
 Each tab has its own layout, even columns unless you change it. Free leaves windows where you put them.
 
-- Drag a border to resize neighbors. Drag a window onto another to swap them. Anywhere else, it snaps back.
+- Drag a border to resize neighbors. Drag a window onto another to swap them, or onto an empty area to move it there. Anywhere else, it snaps back.
 - Gaps go between windows and around the outside. A maximized window has none.
-- Windows beyond the last slot stack behind one another in the slot you used last.
-- Windows that cannot be resized, dialogs and Finder are never tiled.
+- When every area is taken, the next window floats instead of stacking. That goes for a window that opens, one you drag onto the
+  tab, and the extra ones when you pick a layout with fewer areas. A window with a chosen area stays in the layout.
+  Pick a larger layout, and the windows that had no room go back in.
+- Tiling a floating window in a full layout, or dropping it on an area, floats the one that was there.
+- Dialogs and windows that cannot be resized are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
 ## A tab's right-click menu
@@ -18,7 +21,8 @@ It has Edit Layout, "Bring to Front" with the tab's windows, and the items for t
 
 - New tab: the + on the strip, or Ctrl-Cmd-T.
 - Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
-- Duplicate, move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
+- Move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
+- Duplicate a tab: `tabtop tab duplicate`.
 
 ## The strip's right-click menu
 
@@ -28,27 +32,45 @@ Ctrl-Shift-Cmd-T or run `tabtop tab reopen`. To quit, use the menu bar icon.
 
 ## The layout editor
 
-Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. No window moves until you press
-Done. Cancel or Esc changes nothing.
+Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. Every change is
+saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
+you press Return or leave the field. Press Esc or close the window when you are finished.
+
+Cmd-Z takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
+If something else changed the setup since, such as a command, it does nothing, because it would lose that change too.
 
 - The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
   three equal columns with the right or the left one split into top and bottom,
   a grid, one large with two beside it, two rows, or free.
-- Below is a small copy of the tab, with its windows where they will really be. Drag one to the middle of another to swap
-  them, or to its edge to stack it there. Drag it to Floating to take it out of the layout, and back to put it in.
+- Below is a small copy of the tab. Each app fills the area its window will really take, drawn as a window with the app's icon,
+  name and color, not its contents. Drag one onto another to swap their areas.
+- Areas without a window stay empty in the copy, each with an Add button. Pick an app, or windows with a title, and its next window
+  opens there. If the app has a window open in another tab, that one comes over at once. If not, the area shows the app's icon,
+  faded, until it opens. If the app is already in this tab, its windows here are pinned first and the new area waits for the next one.
+- The screen looks the same. Each window stays in its own area, also when it is the only one, and an empty area stays free for
+  floating windows until a window opens in it. A new window takes an area that does not wait for an app first.
+- Even columns have no empty areas, so the windows you have fill the tab. "Add Column" under the copy adds one.
+- Drop a window on an empty area to put it there. That works on the screen too.
+- Drag a window to Floating to take it out of the layout, and back to put it in. Dropped on another window, it replaces that one, which
+  goes to Floating. In even columns it gets its own column while there is room. Dragging never stacks windows.
+- Floating always has an Add button too. It takes an app's next window, all of its windows, or windows with a title, and they float.
+- "Also open here" lists what opens in the tab without an area, such as all windows of an app. Click a pin to remove it, or
+  right-click for its area, "Always Float" and whether Tabtop switches to the tab when the app opens.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
-- Extra windows stack where Tabtop will put them. With fewer windows than areas, the windows fill the tab.
+- Windows stack only when you ask for it, with Option-arrows or the right-click menu. The front one fills the area, and the
+  others show above it.
+- The pin beside a window's icon makes its app open there. It looks pushed in while the window is pinned. The first click asks which
+  windows: by launch order, such as the 2nd window the app opens, or by title, filled in with the title the window has now.
+  The choice shows under the app's name. Another click unpins it. If you drag a pinned window to another area, the pin follows.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
-- Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area, and "Always Float".
+- Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area or for all windows of the app, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
-- "Done and Duplicate" keeps your changes, then makes another tab with the same name, color and icon.
-- At the bottom are the gaps, what new windows do, and the apps that open in this tab.
-- Reset goes back to even columns of equal width.
+- At the bottom are the gaps and what new windows do.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
 
-With the keyboard: arrows pick a window, Shift-arrows move it, Option-arrows stack it on its neighbor, and F floats it or puts
-it back. Tab goes to the layouts, where arrows pick one. VoiceOver reads each window with its area and offers the same moves.
+With the keyboard: arrows pick a window, Shift-arrows move it, Option-arrows stack it on its neighbor, F floats it or puts it
+back, and P pins or unpins it. Tab goes to the layouts, where arrows pick one. VoiceOver reads each window with its area and offers the same moves.
 
 Window titles are shown in the editor only. There is no shortcut for it until you set one in Settings > Shortcuts.
 `tabtop layout edit` opens it too.
@@ -58,7 +80,7 @@ Window titles are shown in the editor only. There is no shortcut for it until yo
 Drag a window to Floating in the layout editor. "Always Float" is a rule, separate from the tab an app is assigned to.
 It remembers the window's last place and size in that tab. Tiling such a window by hand lasts until it closes.
 
-A floating window takes no space in the layout. The tiled windows fill the tab without it. It comes to the front when
+A floating window takes no space in the layout. The tiled windows stay in their areas, or fill the tab in even columns. It comes to the front when
 it opens, when you float it, and once each time its tab is shown. After that it behaves like any other window, so
 clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab's right-click menu.
 If it belongs to the same app as the window you used last, it stays behind that window when the tab is shown.
@@ -109,13 +131,20 @@ tab's layout. For example, Chrome's first window on the left of tab 1, and its s
     tabtop app assign "Google Chrome" 1 --number 1 --area left
     tabtop app assign "Google Chrome" 2 --number 2 --area right
 
-In the app, open Edit Layout on the tab. Under "Apps that open here", choose Add > Next Window of > Google Chrome, then click
-the new rule and pick its Area. Or put an open window where you want it, right-click it there and choose "Always Open This
+In the app, open Edit Layout on the tab, put the window where you want it and click its pin. Or click Add in an
+empty area and choose Google Chrome. Or put an open window where you want it, right-click it there and choose "Always Open This
 Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop app area` changes only the area.
+
+A title can have an area too. This puts Chrome windows with "Inbox" in the title on the left of tab 1:
+
+    tabtop app title-rule "Google Chrome" Inbox 1 --area left
+
+To give an open window a number, use `tabtop app assign-window "Google Chrome" 1 --window 12 --number 2`. If another window had
+that number, it loses it.
 
 - An area is left, right, top-left and so on, or its number. Each layout has its own. In a layout with fewer areas, the
   last one is used. The free layout has none. Moving a rule to another tab clears its area.
-- Windows fill the tab, so a window alone in its tab gets all of it. It goes to its side once another window is there.
+- A window goes to its area even when it is alone in the tab. Only even columns have no areas to keep, so there it fills the tab.
 - If another window is in the area, that one moves to a free area. When there is none, it floats, and stays floating until you
   put it back.
 - Two windows with the same tab and area do not stack. The one that opened last gets the area.
@@ -123,7 +152,7 @@ Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop
 - A window with an area is tiled even where new windows float. "Always Float" wins over the area.
 - When a window closes, its number is free and the next one that opens takes it. The others stay where they are.
 
-Finder opens on the current tab and floats. Moving a window by hand changes only that window.
+Finder follows the same rules as any other app. Moving a window by hand changes only that window.
 
 Window rules are exact while an app keeps running, even if Tabtop restarts. When the app or the Mac restarts,
 macOS gives windows new numbers, so matching is best effort: same title, then same size and place, then order. The lowest numbers are always filled first, so an app that opens a single

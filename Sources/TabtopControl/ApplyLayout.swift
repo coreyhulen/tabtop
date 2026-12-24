@@ -31,7 +31,7 @@ enum ApplyLayout {
         "layout": Schema.choice(LayoutKind.allCases.map(\.word), LayoutKind.explained),
         "gap": Schema.value(["number"], "Points between windows, 0 to \(Int(Config.gaps.upperBound))."), "new_windows": Schema.choice(["tile", "float"], "What new windows do."),
         "windows": Schema.list(place, most: 50, """
-            Window ids to tile, first place first: left to right, then the second row. A list of ids is a stack in one place, such as [12, [34, 56]]. Not for the free layout.
+            Window ids to tile, first place first: left to right, then the second row. A list of ids is a stack in one place, such as [12, [34, 56]]. An empty list leaves that area empty, such as [[], 12]. Not for the free layout.
             """),
         "widths": Schema.list(Schema.value(["number"]), most: 4, "One share per column, such as [60, 40]."),
         "heights": Schema.list(Schema.list(Schema.value(["number"]), most: 4, "One share per row."), most: 4, "For each column, one share per row."),
@@ -45,7 +45,7 @@ enum ApplyLayout {
         "show": Schema.value(["boolean"], "Switch to this tab at the end."),
     ])
 
-    private static let place: JSONValue = ["type": ["integer", "array"], "items": ["type": "integer"], "minItems": 1, "maxItems": 50]
+    private static let place: JSONValue = ["type": ["integer", "array"], "items": ["type": "integer"], "minItems": 0, "maxItems": 50]
 
     private static let group = Schema.object([
         "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB."),

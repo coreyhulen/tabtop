@@ -5,12 +5,28 @@ import CoreGraphics
 public struct LayoutPreview: Equatable {
     public struct Tile: Equatable, Identifiable {
         public let slot: Int
+        public let area: Int
         public let column: Int
         public let row: Int
         public let frame: CGRect
         public let windows: [WindowID]
         public let front: WindowID
         public var id: Int { slot }
+    }
+
+    public struct EmptyArea: Equatable, Identifiable {
+        public let area: Int
+        public let column: Int
+        public let row: Int
+        public let frame: CGRect
+        public let waiting: AppRule?
+        public var id: Int { area }
+    }
+
+    private struct Cell {
+        let column: Int
+        let row: Int
+        let frame: CGRect
     }
 
     public struct Border: Equatable, Identifiable {
@@ -26,11 +42,13 @@ public struct LayoutPreview: Equatable {
     public let gap: CGFloat
     public let tilesNewWindows: Bool
     public let tiles: [Tile]
+    public let emptyAreas: [EmptyArea]
     public let floating: [WindowID]
     public let away: [WindowID]
     public let maximized: WindowID?
 
     public var places: [[WindowID]] { tiles.map(\.windows) }
+    public var seating: [[WindowID]] { (0..<(kind == .even ? tiles.count : areaCount)).map { slot in tiles.first { $0.slot == slot }?.windows ?? [] } }
     public var isTiled: Bool { kind != .free }
     public var room: Int { max(kind.capacity - tiles.count, 0) }
     public func tile(of window: WindowID) -> Tile? { tiles.first { $0.windows.contains(window) } }
@@ -40,8 +58,27 @@ public struct LayoutPreview: Equatable {
         return TabLayout.neighbor(of: tile.frame, on: side, among: Dictionary(uniqueKeysWithValues: others)).flatMap(self.tile(of:))
     }
 
-    var columnCount: Int { (tiles.map(\.column).max() ?? -1) + 1 }
-    func rows(in column: Int) -> [Tile] { tiles.filter { $0.column == column }.sorted { $0.row < $1.row } }
+    public func emptyArea(at point: CGPoint) -> EmptyArea? {
+        func distance(_ frame: CGRect) -> CGFloat {
+            hypot(max(frame.minX - point.x, point.x - frame.maxX, 0), max(frame.minY - point.y, point.y - frame.maxY, 0))
+        }
+        guard let nearest = emptyAreas.min(by: { distance($0.frame) < distance($1.frame) }) else { return nil }
+        return tiles.contains { distance($0.frame) <= distance(nearest.frame) } ? nil : nearest
+    }
+
+    public func emptyArea(from tile: Tile, on side: Side) -> EmptyArea? {
+        let frames = Dictionary(uniqueKeysWithValues: emptyAreas.map { (WindowID($0.area), $0.frame) }
+            + tiles.filter { $0 != tile }.map { (WindowID($0.area), $0.frame) })
+        let next = TabLayout.neighbor(of: tile.frame, on: side, among: frames)
+        return emptyAreas.first { WindowID($0.area) == next }
+    }
+
+    var areaCount: Int { tiles.count + emptyAreas.count }
+    private var cells: [Cell] {
+        tiles.map { Cell(column: $0.column, row: $0.row, frame: $0.frame) } + emptyAreas.map { Cell(column: $0.column, row: $0.row, frame: $0.frame) }
+    }
+    private var columnCount: Int { (cells.map(\.column).max() ?? -1) + 1 }
+    private func rows(in column: Int) -> [Cell] { cells.filter { $0.column == column }.sorted { $0.row < $1.row } }
 
     public var columns: [CGFloat] { Self.portions((0..<columnCount).map { rows(in: $0)[0].frame.width }) }
     public func heights(in column: Int) -> [CGFloat] { Self.portions(rows(in: column).map(\.frame.height)) }
@@ -69,20 +106,34 @@ extension Desk {
         guard workspaces.tab(tab) != nil, !workspaces.isOther(tab), let area = tabArea(of: tab) else { return nil }
         let layout = workspaces.layout(of: tab)
         let ids = workspaces.windows(in: tab).filter { records[$0] != nil }
-        let frames = frames(of: layout, in: tab)
-        let visible = layout.kind == .free ? [] : layout.slots.map { $0.filter { frames[$0] != nil } }.filter { !$0.isEmpty }
-        let shape = layout.kind.columns(for: visible.count)
+        let areas = areas(of: layout, in: tab)
+        let waiting = areas.contains { $0.windows.isEmpty } ? rulesWaitingForAWindow(in: tab).filter { !$0.floats && $0.area != nil } : []
         var tiles: [LayoutPreview.Tile] = []
-        for (column, slots) in shape.enumerated() {
-            for (row, slot) in slots.enumerated() {
-                let windows = visible[slot]
-                tiles.append(.init(slot: slot, column: column, row: row, frame: frames[windows[0]]!, windows: windows,
-                                   front: workspaces.recent.first(where: windows.contains) ?? windows[0]))
+        var emptyAreas: [LayoutPreview.EmptyArea] = []
+        for (column, places) in layout.kind.columns(for: areas.count).enumerated() {
+            for (row, place) in places.enumerated() {
+                let (windows, frame) = areas[place]
+                if windows.isEmpty {
+                    emptyAreas.append(.init(area: place + 1, column: column, row: row, frame: frame,
+                                            waiting: waiting.first { min($0.area!, areas.count) == place + 1 }?.rule))
+                } else {
+                    tiles.append(.init(slot: place, area: place + 1, column: column, row: row, frame: frame, windows: windows,
+                                       front: workspaces.recent.first(where: windows.contains) ?? windows[0]))
+                }
             }
         }
-        let loose = ids.filter { frames[$0] == nil }.sorted { (workspaces.joinOrder($0), $0) < (workspaces.joinOrder($1), $1) }
+        let tiled = Set(tiles.flatMap(\.windows))
+        let loose = ids.filter { !tiled.contains($0) }.sorted { (workspaces.joinOrder($0), $0) < (workspaces.joinOrder($1), $1) }
         return LayoutPreview(kind: layout.kind, area: area, gap: layout.gap, tilesNewWindows: layout.tilesNewWindows,
-                             tiles: tiles.sorted { $0.slot < $1.slot }, floating: loose.filter { records[$0]!.isPresent },
+                             tiles: tiles.sorted { $0.slot < $1.slot }, emptyAreas: emptyAreas.sorted { $0.area < $1.area }, floating: loose.filter { records[$0]!.isPresent },
                              away: loose.filter { !records[$0]!.isPresent }, maximized: layout.maximized)
+    }
+
+    public func rulesWaitingForAWindow(in tab: TabID) -> [RuleRow] {
+        let present = Set(workspaces.windows(in: tab).compactMap(rule(of:)))
+        return workspaces.rules.filter { row in
+            if case .all = row.rule { return false }
+            return row.tab == tab && !present.contains(row.rule)
+        }
     }
 }

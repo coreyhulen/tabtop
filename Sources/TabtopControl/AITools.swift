@@ -72,8 +72,7 @@ enum AITools {
         ]),
         operations("edit_app_rules", "Choose where apps open", """
             Change the rules that decide which tab an app's windows open in, which area of its layout they take, and whether they float. \
-            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too. \
-            Finder takes no rules.
+            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too.
             """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app unassign", "window always-float"],
                    removesThings: true, shows: [.rules]),
         operations("show_desktop", "Show or hide the desktop", "Show the desktop on a display, or go back to its tab.", ["desktop show", "desktop hide", "desktop toggle"]),
@@ -97,6 +96,8 @@ enum AITools {
         },
         single("undo_import", "Undo the last import", "Go back to the setup from before the last import, whoever did it. Refused if something changed since, unless force is true.", "config undo-import",
                protected: "the whole setup", removesThings: true, shows: [.rules, .settings]),
+        single("undo_layout_edit", "Undo a change in the layout editor", "Undo the last change the person made in the layout editor that is open. Only do this when the person asks.", "layout undo",
+               protected: "what the person did in the layout editor", removesThings: true),
         operations("open_things", "Open apps, Settings, the layout editor and links", """
             Open an app in the current tab, Tabtop's own Settings window, the layout editor for a tab, or a page Tabtop links to. Only do this when the person asks. \
             Accessibility and login-items open System Settings, where only the person can change anything.

@@ -167,7 +167,7 @@ struct AppSettings: View {
                         let layout = model.layout(of: row.tab)
                         Picker("Arrange", selection: Binding(get: { RuleArrangement(row, in: layout) }, set: { model.arrange(row, $0) })) {
                             Text("Tile").tag(RuleArrangement.tile)
-                            if case .window = row.rule {
+                            if case .all = row.rule {} else {
                                 ForEach(layout.areaChoices(keeping: row.area), id: \.area) { Text($0.title).tag(RuleArrangement.area($0.area)) }
                             }
                             Text("Float").tag(RuleArrangement.float)

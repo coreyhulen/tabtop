@@ -180,42 +180,50 @@ final class SettingsTests: XCTestCase {
         }
     }
 
-    func testEveryAIGuideAndTheImportSummaryFit() throws {
+    func testEveryAIGuideFitsTheSmallestWindow() throws { try checkEveryAIGuide(SettingsWindow.smallest) }
+
+    func testEveryAIGuideFitsTheUsualWindow() throws { try checkEveryAIGuide(SettingsWindow.size) }
+
+    func testEveryAIGuideFitsALargeWindow() throws { try checkEveryAIGuide(NSSize(width: 1400, height: 850)) }
+
+    private func picture(_ view: NSView, _ name: String) throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/strip-previews").standardizedFileURL
-        func picture(_ view: NSView, _ name: String) throws {
-            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
-        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private func checkEveryAIGuide(_ size: NSSize) throws {
         let laptop = CGRect(x: 0, y: 0, width: 1512, height: 912)
-        for size in [SettingsWindow.smallest, SettingsWindow.size, NSSize(width: 1400, height: 850)] {
-            for dark in [false, true] {
-                let model = crowdedModel()
-                let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { size }, save: { _ in })) {}
-                settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                settings.place(in: laptop)
-                settings.select(.ai)
-                let tabs = try XCTUnwrap(settings.window.contentViewController as? NSTabViewController)
-                XCTAssertEqual(tabs.tabViewItems[tabs.selectedTabViewItemIndex].label, "AI")
-                for app in AIApp.allCases {
-                    model.aiApp = app
-                    settle()
-                    let view = try XCTUnwrap(tabs.tabViewItems[tabs.selectedTabViewItemIndex].viewController?.view)
-                    XCTAssertEqual(problems(in: view, of: view), [], "\(app.name) \(size) dark \(dark)")
-                    let kind = "\(Int(size.width))-\(dark ? "dark" : "light")"
-                    try picture(settings.window.contentView!.superview!, "ai-\(app.rawValue)-\(kind)")
-                    if let scroll = scrollView(in: view), let document = scroll.documentView {
-                        for part in 1...3 {
-                            document.scroll(CGPoint(x: 0, y: min(CGFloat(part) * scroll.contentView.bounds.height, max(0, document.frame.height - scroll.contentView.bounds.height))))
-                            settle()
-                            if app == .chatGPT || app == .grokBot { try picture(settings.window.contentView!.superview!, "ai-\(app.rawValue)-\(kind)-\(part)") }
-                        }
-                        document.scroll(.zero)
+        for dark in [false, true] {
+            let model = crowdedModel()
+            let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { size }, save: { _ in })) {}
+            settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            settings.place(in: laptop)
+            settings.select(.ai)
+            let tabs = try XCTUnwrap(settings.window.contentViewController as? NSTabViewController)
+            XCTAssertEqual(tabs.tabViewItems[tabs.selectedTabViewItemIndex].label, "AI")
+            for app in AIApp.allCases {
+                model.aiApp = app
+                settle()
+                let view = try XCTUnwrap(tabs.tabViewItems[tabs.selectedTabViewItemIndex].viewController?.view)
+                XCTAssertEqual(problems(in: view, of: view), [], "\(app.name) \(size) dark \(dark)")
+                let kind = "\(Int(size.width))-\(dark ? "dark" : "light")"
+                try picture(settings.window.contentView!.superview!, "ai-\(app.rawValue)-\(kind)")
+                if let scroll = scrollView(in: view), let document = scroll.documentView {
+                    for part in 1...3 {
+                        document.scroll(CGPoint(x: 0, y: min(CGFloat(part) * scroll.contentView.bounds.height, max(0, document.frame.height - scroll.contentView.bounds.height))))
+                        settle()
+                        if app == .chatGPT || app == .grokBot { try picture(settings.window.contentView!.superview!, "ai-\(app.rawValue)-\(kind)-\(part)") }
                     }
+                    document.scroll(.zero)
                 }
             }
         }
+    }
+
+    func testTheImportSummaryFits() throws {
         let long = (1...20).map { "A tab with quite a long name \($0)" }
         let summary = SetupSummary(changes: [.init(what: "Tabs", added: long, changed: long, removed: long), .init(what: "Shortcuts", added: [], changed: ["New tab"], removed: [])],
                                    warnings: ["Not installed on this Mac: \(SetupSummary.listed(long)). Their rules wait until you install them.", "The file turns on access for AI apps. That part is ignored."])

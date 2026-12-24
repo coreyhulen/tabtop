@@ -239,7 +239,8 @@ final class SettingsModel: ObservableObject {
 
     func arrange(_ row: RuleRow, _ choice: RuleArrangement) {
         if row.floats != (choice == .float) { act(.floatRule(row.rule, choice == .float)) }
-        guard case .window = row.rule, choice != .float else { return }
+        if case .all = row.rule { return }
+        guard choice != .float else { return }
         if case .area(let area) = choice { act(.setRuleArea(row.rule, area)) } else if row.area != nil { act(.setRuleArea(row.rule, nil)) }
     }
 

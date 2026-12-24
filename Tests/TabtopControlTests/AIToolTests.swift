@@ -60,13 +60,13 @@ final class AIToolTests: AITestCase {
         ("edit_app_rules", ["operation": "app_assign", "app": "Google Chrome", "tab": 2, "number": 2, "area": "right"]),
         ("edit_app_rules", ["operation": "app_area", "app": "Google Chrome", "number": 1, "area": 2]),
         ("edit_app_rules", ["operation": "app_assign_window", "app": "Google Chrome", "tab": 1]),
-        ("edit_app_rules", ["operation": "app_assign_window", "app": "Mail", "tab": 2, "window": 3]),
-        ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),
+        ("edit_app_rules", ["operation": "app_assign_window", "app": "Mail", "tab": 2, "window": 3, "number": 2]),
+        ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2, "area": 1]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),
         ("edit_app_rules", ["operation": "app_switch", "app": "Mail", "value": false]), ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome", "number": 1]),
         ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome"]), ("edit_app_rules", ["operation": "window_always_float", "window": 1, "value": true]),
         ("show_desktop", ["operation": "show"]), ("show_desktop", ["operation": "hide", "display": 1]), ("show_desktop", ["operation": "toggle"]),
         ("open_things", ["operation": "app_open", "app": "Mail"]), ("open_things", ["operation": "settings_open", "section": "ai"]), ("open_things", ["operation": "settings_close"]),
-        ("open_things", ["operation": "layout_edit", "tab": 2]), ("open_things", ["operation": "layout_close_editor"]),
+        ("open_things", ["operation": "layout_edit", "tab": 2]), ("open_things", ["operation": "layout_close_editor"]), ("undo_layout_edit", .object([:])),
         ("open_things", ["operation": "open_link", "link": "login-items"]), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
         ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "auto-collapse-groups", "value": false]), ("change_settings", ["name": "open-at-login", "value": true]),
         ("change_shortcuts", ["operation": "set", "action": "newTab", "keys": "ctrl+cmd+y"]), ("change_shortcuts", ["operation": "clear", "action": "newTab"]),
@@ -74,7 +74,7 @@ final class AIToolTests: AITestCase {
         ("apply_layout", [
             "tabs": [
                 ["tab": 1, "name": "Main", "color": "#123456", "icon": "star.fill", "group": "New", "layout": "grid", "gap": 4, "new_windows": "float", "windows": [1, 2],
-                 "widths": [60, 40], "heights": [[100]], "floating": [["window": 4, "at": "top-right"]], "apps": ["Mail"], "show": true],
+                 "widths": [60, 40], "heights": [[50, 50]], "floating": [["window": 4, "at": "top-right"]], "apps": ["Mail"], "show": true],
                 ["tab": 2, "group": "none", "floating": [["window": 3]]], ["name": "Third", "display": 2], ["name": "Fifth", "group": "New"], ["tab": 4, "display": 2, "group": "New2"],
             ],
             "groups": [["group": "New", "name": "Newer", "color": "blue", "icon": "none", "collapsed": false]], "close_other_tabs": true,
@@ -189,7 +189,7 @@ final class AIToolTests: AITestCase {
         let tries: [(String, JSONValue)] = [
             ("change_shortcuts", ["operation": "reset"]), ("import_setup", ["setup": setup, "dry_run": true]), ("change_settings", ["name": "open-at-login", "value": true]),
             ("change_settings", ["name": "hide-names-from-viewers", "value": false]),
-            ("change_settings", ["name": "ai-sees-titles", "value": "on"]), ("undo_import", ["force": true]), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
+            ("change_settings", ["name": "ai-sees-titles", "value": "on"]), ("undo_import", ["force": true]), ("undo_layout_edit", .object([:])), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
         ]
         for (name, input) in tries { XCTAssertTrue(refusal(name, input).contains("Let AI apps change these"), name) }
         XCTAssertFalse(host.login)
@@ -243,14 +243,14 @@ final class AIToolTests: AITestCase {
 
 final class ApplyLayoutTests: AITestCase {
     private let arrangement: JSONValue = ["tabs": [
-        ["name": "Mail", "windows": [3], "show": true], ["tab": 1, "layout": "wide-plus-two", "gap": 8, "windows": [2, 1], "widths": [70, 30]],
+        ["name": "Mail", "windows": [3], "show": true], ["tab": 1, "layout": "wide-plus-two", "gap": 8, "windows": [2, 1], "widths": [70, 15, 15]],
     ]]
 
     func testArrangesEverythingAtOnce() {
         done("apply_layout", arrangement)
         XCTAssertEqual(tabNames, ["Mail", "New Tab"])
         XCTAssertEqual(host.desk.workspaces.strips[0].activeID, id(1))
-        XCTAssertEqual(host.desk.workspaces.layout(of: id(2)).slots, [[2], [1]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(2)).slots, [[2], [1], []])
         XCTAssertEqual(host.adopted.count, 1)
         XCTAssertTrue(host.performed.isEmpty)
         XCTAssertGreaterThan(home(2).width, home(1).width * 2)
@@ -291,10 +291,11 @@ final class ApplyLayoutTests: AITestCase {
         XCTAssertEqual(tabNames, ["B", "A"])
     }
 
-    func testMoreWindowsThanPlacesStackInTheLast() {
+    func testMoreWindowsThanPlacesFloat() {
         for number in 4...6 { host.open(WindowID(number), "com.google.Chrome") }
         done("apply_layout", ["tabs": [["tab": 1, "windows": [6, 5, 4, 3, 2, 1]]]])
-        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots.map(Set.init), [[6], [5], [4], [3, 2, 1]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots, [[6], [5], [4], [3]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).floating, [1, 2])
     }
 
     func testFloatingPlaces() {
