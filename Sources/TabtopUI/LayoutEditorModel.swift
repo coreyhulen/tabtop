@@ -52,6 +52,7 @@ final class LayoutEditorModel: ObservableObject {
     @Published private(set) var canUndo = false
     @Published private(set) var typedName: String?
     @Published var apps: [MenuApp] = []
+    @Published var installed: [MenuApp] = []
 
     static let largest = CGSize(width: 470, height: 270)
     static let shelfGap: CGFloat = 12
@@ -62,6 +63,7 @@ final class LayoutEditorModel: ObservableObject {
     private var tabName: (Desk) -> String
     var look: (String) -> (name: String, icon: NSImage?)
     var displayName: (DisplayID) -> String = { _ in "Display" }
+    var tabTitle: (Tab) -> String = { $0.name }
     var readTitles: ([WindowID]) -> Void = { _ in }
     var pickIcon: (String?, @escaping (String) -> Void) -> Void = { _, _ in }
     var pickColor: (TabColor?, @escaping (TabColor) -> Void) -> Void = { _, _ in }
@@ -454,6 +456,27 @@ final class LayoutEditorModel: ObservableObject {
     func rule(for window: WindowID) -> Rule? {
         guard let app = desk.records[window]?.info.bundleID else { return nil }
         return pin(of: window).flatMap(rule) ?? rule(.all(app))
+    }
+
+    var switchesToOpenedApps: Bool { desk.workspaces.settings.switchesToOpenedApps }
+
+    var otherApps: [MenuApp] {
+        let listed = Set(apps.map(\.bundleID))
+        return installed.filter { !listed.contains($0.bundleID) }
+    }
+
+    var otherTabs: [(id: TabID, name: String)] {
+        let several = displays.count > 1
+        return desk.workspaces.strips.flatMap { strip in
+            strip.tabs.enumerated().filter { $1.id != tab }.map { index, other in
+                (other.id, "\(index + 1). \(tabTitle(other).shortened(to: 40))" + (several ? " (\(displayName(strip.display)))" : ""))
+            }
+        }
+    }
+
+    func move(_ rule: AppRule, to other: TabID) {
+        act(.moveRule(rule, to: other))
+        say("\(look(rule.bundleID).name), \(Self.kind(of: rule).shortened(to: 40)), opens in another tab now.")
     }
 
     func act(_ action: Action) { change { $0.change(action) } }

@@ -347,7 +347,10 @@ struct WindowControls: ViewModifier {
         Toggle("Always Open This Window in This Area", isOn: Binding(get: { model.alwaysOpensInThisArea(window) }, set: { _ in model.toggleAlwaysOpensInThisArea(window) }))
             .disabled(model.area(of: window) == nil)
         Toggle("Always Open All \(model.appName(window)) Windows Here", isOn: Binding(get: { model.opensAllHere(window) }, set: { _ in model.toggleAppOpensHere(window) }))
-        if let rule = model.rule(for: window) { SwitchToggle(model: model, rule: rule) }
+        if let rule = model.rule(for: window) {
+            MoveRuleMenu(model: model, rule: rule)
+            SwitchToggle(model: model, rule: rule)
+        }
         Divider()
         Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
         Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
@@ -491,7 +494,20 @@ struct SwitchToggle: View {
     let rule: LayoutEditorModel.Rule
 
     var body: some View {
-        Toggle("Switch Here When \(rule.app) Opens", isOn: Binding(get: { rule.switches }, set: { model.act(.switchToApp(rule.rule.bundleID, $0)) }))
+        Toggle("Switch Here When \(rule.app) Opens", isOn: Binding(get: { rule.switches && model.switchesToOpenedApps }, set: { model.act(.switchToApp(rule.rule.bundleID, $0)) }))
+            .disabled(!model.switchesToOpenedApps)
+    }
+}
+
+struct MoveRuleMenu: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+
+    var body: some View {
+        let tabs = model.otherTabs
+        Menu(rule.takesArea ? "Always Open in Another Tab" : "Always Open All \(rule.app) Windows in Another Tab") {
+            ForEach(tabs, id: \.id) { tab in Button(tab.name) { model.move(rule.rule, to: tab.id) } }
+        }.disabled(tabs.isEmpty)
     }
 }
 
@@ -509,6 +525,7 @@ struct RuleMenu: View {
         }
         SwitchToggle(model: model, rule: rule)
         Toggle("Always Float", isOn: Binding(get: { rule.floats }, set: { _ in model.toggleFloats(rule) }))
+        MoveRuleMenu(model: model, rule: rule)
         Divider()
         Button("Remove") { model.act(.removeRule(rule.rule)) }
     }
@@ -602,7 +619,10 @@ struct AddApp: View {
             ForEach(model.apps, id: \.bundleID) { app in Button(app.name) { model.add(app.bundleID, to: spot) } }
             Divider()
             if spot == .floating {
-                Menu("All Windows of") { ForEach(model.apps, id: \.bundleID) { app in Button(app.name) { model.addAllWindows(of: app.bundleID) } } }
+                Menu("All Windows of") { ForEach(model.apps + model.otherApps, id: \.bundleID) { app in Button(app.name) { model.addAllWindows(of: app.bundleID) } } }
+            }
+            if !model.otherApps.isEmpty {
+                Menu("Other Apps") { ForEach(model.otherApps, id: \.bundleID) { app in Button(app.name) { model.add(app.bundleID, to: spot) } } }
             }
             Button("Windows With a Title…") { asksForTitle = true }
         } label: { Label(title, systemImage: "plus") }
@@ -632,7 +652,7 @@ struct TitleForm: View {
             Text("Windows with a title").font(.headline)
             Picker("App", selection: $app) {
                 Text("Choose an app").tag(String?.none)
-                ForEach(model.apps, id: \.bundleID) { Text($0.name.shortened(to: 40)).tag(String?.some($0.bundleID)) }
+                ForEach(model.apps + model.otherApps, id: \.bundleID) { Text($0.name.shortened(to: 40)).tag(String?.some($0.bundleID)) }
             }.labelsHidden()
             TextField("Text in the title", text: $title).textFieldStyle(.roundedBorder).onSubmit(add)
             HStack {

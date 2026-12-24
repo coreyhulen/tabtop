@@ -27,7 +27,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             switch section {
             case .general: return (section.title, "gearshape", AnyView(GeneralSettings(model: model)))
             case .layout: return (section.title, "rectangle.split.3x1", AnyView(LayoutSettings(model: model)))
-            case .apps: return (section.title, "square.grid.2x2", AnyView(AppSettings(model: model)))
             case .shortcuts: return (section.title, "command", AnyView(ShortcutSettings(model: model)))
             case .ai: return (section.title, "sparkles", AnyView(AISettings(model: model)))
             case .about: return (section.title, "info.circle", AnyView(AboutSettings(model: model)))
