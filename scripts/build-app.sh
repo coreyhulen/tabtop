@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+app="dist/TabTile.app"
+swift build -c release --product TabTileApp
+swift build -c release --product tabtile
+
+staging="$(mktemp -d)/TabTile.app"
+mkdir -p "$staging/Contents/MacOS"
+cp .build/release/TabTileApp "$staging/Contents/MacOS/TabTile"
+cat > "$staging/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>TabTile</string>
+    <key>CFBundleIdentifier</key><string>com.coreyhulen.tabtile</string>
+    <key>CFBundleName</key><string>TabTile</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.2</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+
+identities="$(security find-identity -v -p codesigning)"
+identity="$(grep -m1 '"Developer ID Application:' <<<"$identities" | awk '{print $2}' || true)"
+kind="Developer ID"
+if [ -z "$identity" ]; then
+    identity="$(grep -m1 '"Apple Development:' <<<"$identities" | awk '{print $2}' || true)"
+    kind="Apple Development"
+fi
+if [ -z "$identity" ]; then
+    identity="-"
+    kind="ad hoc (macOS will ask for Accessibility again after every rebuild)"
+fi
+codesign --force --timestamp=none --sign "$identity" "$staging"
+codesign --verify --strict "$staging"
+
+mkdir -p dist
+rm -rf "$app"
+mv "$staging" "$app"
+echo "Signed with: $kind"
+echo "Built: $PWD/$app"
