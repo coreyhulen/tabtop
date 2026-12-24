@@ -85,7 +85,7 @@ final class StripView: NSView, NSTextFieldDelegate {
             let next = order.indices.contains(slot + 1) ? order[slot + 1] : nil
             if next != model.activeIndex && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
                 quietTextColor.withAlphaComponent(0.35).setFill()
-                CGRect(x: layout.tab(slot).maxX - 0.5, y: 12, width: 1, height: 16).fill()
+                CGRect(x: layout.tab(slot).maxX - 0.5, y: 8, width: 1, height: 12).fill()
             }
         }
         if let slot = order.firstIndex(of: model.activeIndex), !isDragged(model.activeIndex) {
@@ -121,12 +121,12 @@ final class StripView: NSView, NSTextFieldDelegate {
             tabShape(frame).fill()
         } else if hovered {
             hoverColor.setFill()
-            NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 3).offsetBy(dx: 0, dy: -1), xRadius: 8, yRadius: 8).fill()
+            NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 2), xRadius: 6, yRadius: 6).fill()
         }
 
         let showsClose = layout.showsClose(isActive: isActive, isHovered: hovered)
         let showsName = layout.showsName
-        let iconSize: CGFloat = 16
+        let iconSize: CGFloat = 14
         let iconX = showsName ? frame.minX + layout.iconInset : frame.midX - iconSize / 2
         drawIcon(item, in: CGRect(x: iconX, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize), isActive: isActive)
         if showsName && editedTab != item.tab.id {
@@ -138,13 +138,13 @@ final class StripView: NSView, NSTextFieldDelegate {
         }
         if let color = item.tab.color {
             color.nsColor.setFill()
-            let line = CGRect(x: frame.minX + 10, y: frame.maxY - 3, width: max(frame.width - 20, 6), height: 3)
-            NSBezierPath(roundedRect: line, xRadius: 1.5, yRadius: 1.5).fill()
+            let line = CGRect(x: frame.minX + 10, y: frame.maxY - 2, width: max(frame.width - 20, 6), height: 2)
+            NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
         }
     }
 
     private func tabShape(_ frame: CGRect) -> NSBezierPath {
-        let r: CGFloat = 8
+        let r: CGFloat = 6
         let path = NSBezierPath()
         path.move(to: CGPoint(x: frame.minX - r, y: frame.maxY))
         path.curve(to: CGPoint(x: frame.minX, y: frame.maxY - r), controlPoint1: CGPoint(x: frame.minX - r / 2, y: frame.maxY),
@@ -163,9 +163,9 @@ final class StripView: NSView, NSTextFieldDelegate {
     }
 
     private func nameFrame(in frame: CGRect, showsClose: Bool) -> CGRect {
-        let left = frame.minX + layout.iconInset + 21
+        let left = frame.minX + layout.iconInset + 19
         let right = frame.maxX - (showsClose ? layout.closeInset + 2 : 8)
-        return CGRect(x: left, y: frame.midY - 8, width: max(right - left, 0), height: 16)
+        return CGRect(x: left, y: frame.midY - 7.5, width: max(right - left, 0), height: 15)
     }
 
     private func drawName(_ name: String, in frame: CGRect, isActive: Bool) {
@@ -173,7 +173,7 @@ final class StripView: NSView, NSTextFieldDelegate {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         NSAttributedString(string: name, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: isActive ? .medium : .regular),
+            .font: NSFont.systemFont(ofSize: 11.5, weight: isActive ? .medium : .regular),
             .foregroundColor: isActive ? textColor : quietTextColor,
             .paragraphStyle: style,
         ]).draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -181,12 +181,12 @@ final class StripView: NSView, NSTextFieldDelegate {
 
     private func drawIcon(_ item: StripModel.Item, in frame: CGRect, isActive: Bool) {
         if let name = item.tab.icon {
-            drawSymbol(name, in: frame, size: 13, color: item.tab.color?.nsColor ?? (isActive ? textColor : quietTextColor))
+            drawSymbol(name, in: frame, size: 11.5, color: item.tab.color?.nsColor ?? (isActive ? textColor : quietTextColor))
         } else if let image = item.image {
             image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: isActive ? 1 : 0.85,
                        respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
         } else {
-            drawSymbol("square.on.square.dashed", in: frame, size: 12, color: isActive ? textColor : quietTextColor)
+            drawSymbol("square.on.square.dashed", in: frame, size: 10.5, color: isActive ? textColor : quietTextColor)
         }
     }
 
@@ -204,7 +204,7 @@ final class StripView: NSView, NSTextFieldDelegate {
             quietTextColor.withAlphaComponent(0.25).setFill()
             NSBezierPath(ovalIn: frame).fill()
         }
-        drawSymbol("xmark", in: frame, size: 8.5, weight: .bold, color: isActive ? textColor : quietTextColor)
+        drawSymbol("xmark", in: frame, size: 7.5, weight: .bold, color: isActive ? textColor : quietTextColor)
     }
 
     private func drawPlus(_ frame: CGRect, isHovered: Bool) {
@@ -212,7 +212,7 @@ final class StripView: NSView, NSTextFieldDelegate {
             quietTextColor.withAlphaComponent(0.2).setFill()
             NSBezierPath(ovalIn: frame).fill()
         }
-        drawSymbol("plus", in: frame, size: 12, weight: .semibold, color: quietTextColor)
+        drawSymbol("plus", in: frame, size: 10.5, weight: .semibold, color: quietTextColor)
     }
 
     override func updateTrackingAreas() {
@@ -289,8 +289,8 @@ final class StripView: NSView, NSTextFieldDelegate {
         frame.size.width = max(frame.width, 110)
         frame.origin.x = min(frame.minX, bounds.width - frame.width - 4)
         let field = NSTextField(string: model.items[index].tab.name)
-        field.frame = frame.insetBy(dx: -4, dy: -2)
-        field.font = .systemFont(ofSize: 12)
+        field.frame = frame.insetBy(dx: -3, dy: -1)
+        field.font = .systemFont(ofSize: 11.5)
         field.isBezeled = false
         field.focusRingType = .default
         field.drawsBackground = true
