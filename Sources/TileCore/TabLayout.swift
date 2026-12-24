@@ -5,7 +5,7 @@ import CoreGraphics
 public enum Side: String, CaseIterable { case left, right, up, down }
 
 public enum LayoutKind: String, Codable, CaseIterable {
-    case even, halves, narrowWide, wideNarrow, thirds, widePlusTwo, wideMiddle, wideRight, grid, largeLeft, largeRight, rows, free
+    case even, halves, narrowWide, wideNarrow, thirds, widePlusTwo, wideMiddle, wideRight, grid, largeLeft, largeRight, splitRight, splitLeft, rows, free
 
     static let cycle: [LayoutKind] = [.even, .widePlusTwo, .grid, .free]
 
@@ -16,7 +16,7 @@ public enum LayoutKind: String, Codable, CaseIterable {
 
     public var capacity: Int {
         switch self {
-        case .even, .grid: return 4
+        case .even, .grid, .splitRight, .splitLeft: return 4
         case .thirds, .widePlusTwo, .wideMiddle, .wideRight, .largeLeft, .largeRight: return 3
         case .halves, .narrowWide, .wideNarrow, .rows: return 2
         case .free: return 0
@@ -33,6 +33,8 @@ public enum LayoutKind: String, Codable, CaseIterable {
         case .grid: return ["top-left", "top-right", "bottom-left", "bottom-right"]
         case .largeLeft: return ["left", "top-right", "bottom-right"]
         case .largeRight: return ["top-left", "bottom-left", "right"]
+        case .splitRight: return ["left", "middle", "top-right", "bottom-right"]
+        case .splitLeft: return ["top-left", "bottom-left", "middle", "right"]
         case .rows: return ["top", "bottom"]
         case .free: return []
         }
@@ -45,6 +47,8 @@ public enum LayoutKind: String, Codable, CaseIterable {
         case (.grid, 3), (.largeLeft, 3): return [[0], [1, 2]]
         case (.grid, 4...): return [[0, 2], [1, 3]]
         case (.largeRight, 3): return [[0, 1], [2]]
+        case (.splitRight, 4): return [[0], [1], [2, 3]]
+        case (.splitLeft, 4): return [[0, 1], [2], [3]]
         case (.rows, 1...): return [Array(0..<count)]
         default: return (0..<count).map { [$0] }
         }

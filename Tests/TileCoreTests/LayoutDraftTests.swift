@@ -330,6 +330,8 @@ final class LayoutDraftTests: DeskTestCase {
             .wideRight: [CGRect(x: 0, y: 0, width: 300, height: 600), CGRect(x: 300, y: 0, width: 300, height: 600), CGRect(x: 600, y: 0, width: 600, height: 600)],
             .largeLeft: [CGRect(x: 0, y: 0, width: 800, height: 600), CGRect(x: 800, y: 0, width: 400, height: 300), CGRect(x: 800, y: 300, width: 400, height: 300)],
             .largeRight: [CGRect(x: 0, y: 0, width: 400, height: 300), CGRect(x: 0, y: 300, width: 400, height: 300), CGRect(x: 400, y: 0, width: 800, height: 600)],
+            .splitRight: [CGRect(x: 0, y: 0, width: 400, height: 600), CGRect(x: 400, y: 0, width: 400, height: 600), CGRect(x: 800, y: 0, width: 400, height: 300), CGRect(x: 800, y: 300, width: 400, height: 300)],
+            .splitLeft: [CGRect(x: 0, y: 0, width: 400, height: 300), CGRect(x: 0, y: 300, width: 400, height: 300), CGRect(x: 400, y: 0, width: 400, height: 600), CGRect(x: 800, y: 0, width: 400, height: 600)],
             .rows: [CGRect(x: 0, y: 0, width: 1200, height: 300), CGRect(x: 0, y: 300, width: 1200, height: 300)],
         ]
         for (kind, frames) in expected { XCTAssertEqual(kind.picture(in: area, gap: 0), frames, "\(kind)") }
