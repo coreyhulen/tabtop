@@ -52,11 +52,6 @@ public final class Engine {
         }
     }
 
-    public static func windowOrder() -> [CGWindowID] {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
-    }
-
     public static var isTrusted: Bool { AXIsProcessTrusted() }
 
     public static var displays: [CGRect] {

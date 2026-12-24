@@ -49,13 +49,14 @@ where you put them.
 
 ## Floating windows
 
-Right-click a tab for "Float This Window", or check it in the Windows list. "Always Float" is a rule, separate
+Right-click a tab for "Float This Window", or check it under "Float" in the Windows list. "Always Float" is a rule, separate
 from the tab an app is assigned to. It remembers the window's last place and size in that tab. Tiling such a
 window by hand lasts until it closes.
 
-Tabtop raises floating windows again after each click or focus change that covers them. macOS has no public way
-to pin another app's window on top, so it can show briefly behind the window you clicked. If raising an app's
-window takes the focus, Tabtop gives the focus back and stops raising that app until Tabtop restarts.
+A floating window takes no space in the layout. The tiled windows fill the tab without it. It comes to the front when
+it opens, when you float it, and once each time its tab is shown. After that it behaves like any other window, so
+clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab menu's Windows list.
+If it belongs to the same app as the window you used last, it stays behind that window when the tab is shown.
 
 ## Dragging windows
 

@@ -157,7 +157,7 @@ final class TabMenuTests: XCTestCase {
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
         return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
                               currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              windows: windows, act: { change($1) }, rename: {}, addTitleRule: {}).build()
+                              windows: windows, act: { change($1) }, bringToFront: { id in change { $0.bringToFront(id) } }, rename: {}, addTitleRule: {}).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
@@ -186,9 +186,12 @@ final class TabMenuTests: XCTestCase {
         var desk = desk(windows: 2)
         let menu = menu(desk) { $0(&desk) }
         let windows = menu.item(withTitle: "Windows")!.submenu!
-        XCTAssertEqual(windows.items.dropFirst().map(\.title), ["Parallels 1: macOS VM", "Parallels 2"])
-        XCTAssertEqual(windows.items.dropFirst().map(\.state), [.off, .off])
+        let names = ["Parallels 1: macOS VM", "Parallels 2"]
+        XCTAssertEqual(windows.items.map(\.title), ["Bring to Front"] + names + ["", "Float"] + names)
         press(windows.items[1])
+        XCTAssertEqual(desk.workspaces.recent.first, 1)
+        XCTAssertFalse(desk.isFloating(1))
+        press(windows.items[5])
         XCTAssertTrue(desk.isFloating(1))
         XCTAssertFalse(desk.isFloating(2))
         press(menu.item(withTitle: "Always Float All Parallels Windows"))

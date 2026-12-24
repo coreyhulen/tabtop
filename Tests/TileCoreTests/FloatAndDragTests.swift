@@ -31,7 +31,6 @@ final class OtherIsUnmanagedTests: DeskTestCase {
         mac.run(&desk, focusing: false, now: 2)
         XCTAssertEqual(desk.workspaces.layout(of: other).kind, .free)
         XCTAssertEqual(mac.moves, moves)
-        XCTAssertEqual(desk.floatersAbove(1), [])
         XCTAssertEqual(desk.workspaces.recent.first, 1)
     }
 
@@ -196,15 +195,100 @@ final class FloatRuleTests: DeskTestCase {
         XCTAssertFalse(again.isFloating(2))
     }
 
-    func testOnlyCoveredFloatersAreRaised() {
-        let (mac, start, _) = parallels()
+    func testTheVMFillsTheTabWhileParallelsFloats() {
+        let (mac, start, tab) = parallels()
         var desk = start
+        desk.setGap(8, of: tab)
         desk.setFloating(2, true)
         mac.run(&desk, now: 2)
-        XCTAssertEqual(desk.coveredFloaters(above: 1, order: [1, 2]), [2])
-        XCTAssertEqual(desk.coveredFloaters(above: 1, order: [2, 1]), [])
-        XCTAssertEqual(desk.coveredFloaters(above: 2, order: [1, 2]), [])
-        XCTAssertEqual(desk.coveredFloaters(above: 1, order: [1]), [])
+        XCTAssertEqual(mac.frames[1], external.usable.insetBy(dx: 8, dy: 8))
+        XCTAssertEqual(desk.workspaces.layout(of: tab).slots.flatMap { $0 }, [1])
+        mac.add(3, "mail", small)
+        _ = observe(&desk, mac, .opened, now: 3)
+        desk.moveByHand(3, to: tab)
+        desk.workspaces.select(tab)
+        mac.run(&desk, now: 4)
+        XCTAssertEqual(mac.frames[1]?.width, 1268)
+        XCTAssertEqual(mac.frames[3]?.width, 1268)
+        XCTAssertEqual(mac.frames[2]?.size, CGSize(width: 540, height: 542))
+    }
+
+    func testAWindowThatRefusesItsSizeStaysAtTheTopLeftOfItsSlot() {
+        let (mac, start, _) = parallels()
+        var desk = start
+        let kept = CGSize(width: 1000, height: 700)
+        mac.frames[1]!.size = kept
+        mac.refusesSizes = [1]
+        desk.setFloating(2, true)
+        mac.run(&desk, now: 2)
+        XCTAssertEqual(mac.frames[1], CGRect(origin: external.usable.origin, size: kept))
+        let moves = mac.moves
+        for time in 3..<8 {
+            _ = observe(&desk, mac, now: Double(time))
+            mac.run(&desk, focusing: false, now: Double(time))
+        }
+        XCTAssertEqual(mac.moves, moves)
+        XCTAssertFalse(desk.hasUnfinishedMoves)
+    }
+
+    func testFloatersComeForwardOnceWhenFloatedAndWhenTheirTabIsShown() {
+        let (mac, start, tab) = parallels()
+        var desk = start
+        XCTAssertEqual(desk.plan(focusing: false, now: 2).raises, [])
+        desk.setFloating(2, true)
+        XCTAssertEqual(desk.plan(focusing: false, now: 2).raises, [2])
+        for time in 3..<6 {
+            _ = desk.focusChanged(to: WindowID(time % 2 + 1), previousIsGone: false, now: Double(time))
+            XCTAssertEqual(desk.plan(focusing: false, now: Double(time)).raises, [])
+            XCTAssertEqual(desk.plan(focusing: true, now: Double(time)).raises, [])
+        }
+        _ = desk.focusChanged(to: 1, previousIsGone: false, now: 7)
+        let away = desk.workspaces.addTab()!
+        XCTAssertEqual(desk.plan(focusing: true, now: 8).raises, [])
+        desk.workspaces.select(tab)
+        let back = desk.plan(focusing: true, now: 9)
+        XCTAssertEqual(back.focus, 1)
+        XCTAssertEqual(back.raises, [2])
+        desk.workspaces.select(away)
+        mac.run(&desk, now: 10)
+        desk.workspaces.select(tab)
+        desk.workspaces.touch(2)
+        let floating = desk.plan(focusing: true, now: 11)
+        XCTAssertEqual(floating.focus, 2)
+        XCTAssertEqual(floating.raises, [])
+    }
+
+    func testFinderComesForwardOnceLikeAnyFloater() {
+        let (mac, start, tab) = parallels()
+        var desk = start
+        mac.add(9, Workspaces.finder, small)
+        _ = observe(&desk, mac, .opened, now: 2)
+        mac.run(&desk, now: 2)
+        _ = desk.focusChanged(to: 9, previousIsGone: false, now: 3)
+        _ = desk.focusChanged(to: 1, previousIsGone: false, now: 4)
+        XCTAssertEqual(desk.plan(focusing: true, now: 5).raises, [])
+        desk.workspaces.addTab()
+        mac.run(&desk, now: 6)
+        desk.workspaces.select(tab)
+        let plan = desk.plan(focusing: true, now: 7)
+        XCTAssertEqual(plan.focus, 1)
+        XCTAssertEqual(plan.raises, [9])
+    }
+
+    func testPickingAWindowShowsItsTabAndFocusesIt() {
+        let (mac, start, tab) = parallels()
+        var desk = start
+        desk.setFloating(2, true)
+        _ = desk.focusChanged(to: 1, previousIsGone: false, now: 2)
+        mac.run(&desk, now: 2)
+        desk.bringToFront(2)
+        XCTAssertEqual(desk.plan(focusing: true, now: 3).focus, 2)
+        desk.workspaces.addTab()
+        mac.run(&desk, now: 4)
+        desk.bringToFront(1)
+        mac.run(&desk, now: 5)
+        XCTAssertEqual(desk.active(), tab)
+        XCTAssertEqual(mac.focused, 1)
     }
 }
 

@@ -50,11 +50,8 @@ final class WindowManager {
     private var isRunning = false
     private var windowDrag: (drag: WindowDrag, session: Session)?
     private var dragMonitor: Any?
-    private var clickMonitor: Any?
     private var hoverCheck: DispatchWorkItem?
-    private var frontCheck = Epoch()
     private var appsThatStealFocus: Set<String> = []
-    private static let frontCheckDelays = [0.02, 0.1, 0.25]
     private static let desktopClickPeriod = 0.5
     private static let newWindowPatience = 2.0
 
@@ -80,7 +77,6 @@ final class WindowManager {
         isRunning = true
         Engine.setAnswerTimeout(0.5)
         listen()
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in self?.keepFloatersInFront() }
         NSWorkspace.shared.runningApplications.forEach { addSession($0, arrival: .existing) }
         onChange()
     }
@@ -95,8 +91,6 @@ final class WindowManager {
         _ = focusEpoch.advance()
         _ = engine.supersedeMoves()
         stopDragging()
-        clickMonitor.map(NSEvent.removeMonitor)
-        clickMonitor = nil
         if !currentDisplays().isEmpty { desk.displaysChanged(to: currentDisplays()) }
 
         let moves = desk.restoreOrders().compactMap { move(for: $0) }
@@ -302,32 +296,16 @@ final class WindowManager {
         onDrag(nil, nil)
     }
 
-    private func keepFloatersInFront() {
-        guard let front = desk.focused, !desk.floatersAbove(front).isEmpty else { return }
-        let turn = frontCheck.advance()
-        for delay in Self.frontCheckDelays {
-            queue.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.frontCheck.current == turn else { return }
-                let order = Engine.windowOrder()
-                DispatchQueue.main.async {
-                    guard self.isRunning, self.frontCheck.current == turn, self.desk.focused == front else { return }
-                    self.raise(self.desk.coveredFloaters(above: front, order: order), above: front)
-                }
-            }
-        }
-    }
-
-    private func raise(_ floaters: [WindowID], above front: WindowID) {
-        let allowed = floaters.filter { !appsThatStealFocus.contains(desk.records[$0]?.info.bundleID ?? "") }
-        guard !allowed.isEmpty else { return }
-        targets(allowed).forEach { target in target.worker.submit { target.worker.raise(target.window) } }
-        let owners = Dictionary(allowed.compactMap { id in desk.records[id].map { ($0.info.pid, $0.info) } }) { first, _ in first }
+    private func returnFocus(to front: WindowID, ifTakenBy raised: [WindowID]) {
+        let owners = Dictionary(raised.compactMap { id in desk.records[id].map { ($0.info.pid, $0.info.bundleID) } }) { first, _ in first }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, self.isRunning, let active = NSWorkspace.shared.frontmostApplication?.processIdentifier, let thief = owners[active],
-                  !allowed.contains(where: { self.desk.records[$0]?.home.contains(Self.pointer) == true }),
+            guard let self, self.isRunning, self.desk.workspaces.isVisible(front),
+                  let active = NSWorkspace.shared.frontmostApplication?.processIdentifier, let thief = owners[active],
+                  self.desk.records[front]?.info.pid != active,
+                  !raised.contains(where: { self.desk.records[$0]?.home.contains(Self.pointer) == true }),
                   let target = self.targets([front]).first else { return }
-            log.info("Raising a window of \(thief.bundleID, privacy: .public) took focus, so its windows are no longer raised")
-            self.appsThatStealFocus.insert(thief.bundleID)
+            log.info("Raising a window of \(thief, privacy: .public) took focus, so its windows are no longer raised")
+            self.appsThatStealFocus.insert(thief)
             target.worker.submit { target.worker.focus(target.window) }
         }
     }
@@ -499,9 +477,7 @@ final class WindowManager {
             return
         }
         guard !desk.workspaces.isVisible(id), let previous = desk.focused, previous != id else {
-            let isNew = desk.focused != id
             handle(desk.focusChanged(to: id, previousIsGone: false, now: now), trigger: "focus")
-            if isNew && desk.focused == id { keepFloatersInFront() }
             return
         }
         if mayWait && session.windows[previous] != nil {
@@ -639,7 +615,10 @@ final class WindowManager {
         let engine = engine
         let epoch = engine.supersedeMoves()
         let focus = plan.focus.flatMap { targets([$0]).first }
-        let raises = targets(plan.raises.filter { !appsThatStealFocus.contains(desk.records[$0]?.info.bundleID ?? "") })
+        let raised = plan.raises.filter { !appsThatStealFocus.contains(desk.records[$0]?.info.bundleID ?? "") }
+        let raises = targets(raised)
+        let focusesFloater = plan.focus.map { desk.records[$0]?.tile == nil } ?? false
+        func raiseFloaters() { raises.forEach { target in target.worker.submit { target.worker.raise(target.window) } } }
         if plan.focusesDesktop, let finder = sessions.values.first(where: { $0.bundleID == Workspaces.finder })?.worker {
             _ = focusEpoch.advance()
             finder.submit { finder.bringToFront() }
@@ -664,12 +643,16 @@ final class WindowManager {
         queue.async { [weak self] in
             let show = engine.perform(shows.moves, limit: 0.1, epoch: epoch, keepingAnimationsOff: true, onMoved: onShown)
             let shownAfter = Engine.milliseconds(since: started)
+            if focus == nil || focusesFloater { raiseFloaters() }
             if let focus {
                 focus.worker.submit {
                     guard focusEpoch.current == focusTurn else { return }
                     focus.worker.focus(focus.window)
-                    raises.forEach { target in target.worker.submit { target.worker.raise(target.window) } }
+                    if !focusesFloater { raiseFloaters() }
                 }
+            }
+            if let front = plan.focus, !raised.isEmpty {
+                DispatchQueue.main.async { self?.returnFocus(to: front, ifTakenBy: raised) }
             }
             guard engine.isCurrent(epoch) else { return }
             let park = engine.perform(parks.moves, limit: 0.1, epoch: epoch, keepingAnimationsOff: true, onMoved: onParked)
@@ -680,10 +663,7 @@ final class WindowManager {
                 done \(Engine.milliseconds(since: started), format: .fixed(precision: 1)) ms, \
                 \(shows.moves.count) shown, \(parks.moves.count) parked, \(show.late.count + park.late.count) late
                 """)
-            DispatchQueue.main.async {
-                self?.retryIfNeeded(epoch)
-                self?.keepFloatersInFront()
-            }
+            DispatchQueue.main.async { self?.retryIfNeeded(epoch) }
         }
     }
 

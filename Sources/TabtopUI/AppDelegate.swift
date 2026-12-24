@@ -347,6 +347,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             currentApp: current, apps: menuApps(including: manager.desk.workspaces),
             windows: manager.menuWindows(in: id),
             act: { name, change in manager.act(name, change) },
+            bringToFront: { id in manager.act("window list", alwaysFocus: true) { $0.bringToFront(id) } },
             rename: { [weak strip] in strip?.beginRenaming(id) },
             addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)

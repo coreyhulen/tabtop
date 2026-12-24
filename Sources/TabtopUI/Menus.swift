@@ -71,6 +71,7 @@ struct TabMenuBuilder {
     let apps: [MenuApp]
     let windows: [MenuWindow]
     let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
+    let bringToFront: (WindowID) -> Void
     let rename: () -> Void
     let addTitleRule: () -> Void
 
@@ -133,12 +134,12 @@ struct TabMenuBuilder {
     }
 
     private func floatItems() -> [NSMenuItem] {
-        let checks = submenu("Windows", windows.isEmpty ? [] : [NSMenuItem.note("Checked windows float")] + windows.map { window in
-            floatItem(window.label, window.id)
-        })
+        let list = submenu("Windows", windows.isEmpty ? [] : [NSMenuItem.note("Bring to Front")] + windows.map { window in
+            ActionItem(window.label) { bringToFront(window.id) }
+        } + [.separator(), .note("Float")] + windows.map { floatItem($0.label, $0.id) })
         guard let last = workspaces.mostRecent(in: tab.id, where: { id in windows.contains { $0.id == id } }),
               let app = windows.first(where: { $0.id == last })?.app, let bundleID = desk.records[last]?.info.bundleID else {
-            return [.separator(), checks]
+            return [.separator(), list]
         }
         let isFinder = bundleID == Workspaces.finder
         let always = desk.alwaysFloats(last)
@@ -152,7 +153,7 @@ struct TabMenuBuilder {
             ActionItem("Always Float All \(app) Windows", checked: every, enabled: !isFinder) {
                 act("rule") { $0.setFloats(.all(bundleID), !every) }
             },
-            checks,
+            list,
         ]
     }
 

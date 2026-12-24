@@ -76,7 +76,7 @@ public struct Plan: Equatable {
     public var focus: WindowID?
     public var raises: [WindowID] = []
     public var focusesDesktop = false
-    public var isEmpty: Bool { shows.isEmpty && parks.isEmpty && focus == nil && !focusesDesktop }
+    public var isEmpty: Bool { shows.isEmpty && parks.isEmpty && focus == nil && raises.isEmpty && !focusesDesktop }
 }
 
 public struct SavedDesk: Codable, Equatable {
@@ -131,6 +131,8 @@ public struct Desk {
     private var settling: [Int32: Settling] = [:]
     private var isStarting = true
     private var tiledInOther: Set<WindowID> = []
+    private var shownTabs: Set<TabID> = []
+    private var justFloated: Set<WindowID> = []
 
     private struct Settling {
         let launched: TimeInterval
@@ -662,6 +664,7 @@ public struct Desk {
             if $0.maximized == id { $0.maximized = nil }
             if value { $0.floating.insert(id) } else { $0.floating.remove(id) }
         }
+        if value { justFloated.insert(id) } else { justFloated.remove(id) }
     }
 
     private func rememberedFloatPlace(of id: WindowID) -> CGRect? {
@@ -1094,7 +1097,6 @@ public struct Desk {
             plan.focus = target
             focused = target
             issuedFocus[target] = now
-            plan.raises = floatersAbove(target)
         } else if focusing {
             focused = nil
             if let display, workspaces.desktops.contains(display) {
@@ -1102,29 +1104,32 @@ public struct Desk {
                 for record in records.values where record.isFinder { issuedFocus[record.info.id] = now }
             }
         }
+        plan.raises = floatersToRaise(focusing: plan.focus)
         return plan
     }
 
-    public func floatersAbove(_ id: WindowID) -> [WindowID] {
-        guard let tab = workspaces.windows[id], let record = records[id], !record.isFinder, !workspaces.isOther(tab) else { return [] }
-        let layout = workspaces.layout(of: tab)
-        let raisesAll = record.tile != nil && layout.kind != .free && layout.maximized == nil
+    private mutating func floatersToRaise(focusing target: WindowID?) -> [WindowID] {
+        let visible = Set(workspaces.strips.filter { !workspaces.desktops.contains($0.display) }.map(\.activeID))
+        let entered = visible.subtracting(shownTabs)
+        let floated = justFloated
+        shownTabs = visible
+        justFloated = []
+        let targetApp = target.flatMap { records[$0]?.info.pid }
         let neverUsed = records.keys.filter { !workspaces.recent.contains($0) }.sorted()
-        return (neverUsed + workspaces.recent.reversed()).filter {
-            guard let other = records[$0], other.isPresent, other.tile == nil, other.info.pid != record.info.pid,
-                  workspaces.isVisible($0), workspaces.display(of: $0) == workspaces.display(of: id) else { return false }
-            return raisesAll || other.isFinder
+        return (neverUsed + workspaces.recent.reversed()).filter { id in
+            guard let record = records[id], record.isPresent, record.tile == nil, id != target, workspaces.isVisible(id),
+                  let tab = visible.first(where: { workspaces.windows[id] == $0 }), !workspaces.isOther(tab) else { return false }
+            if floated.contains(id) { return true }
+            let layout = workspaces.layout(of: tab)
+            return entered.contains(tab) && record.info.pid != targetApp
+                && (record.isFinder || layout.kind != .free && layout.maximized == nil)
         }
     }
 
-    public func coveredFloaters(above id: WindowID, order: [WindowID]) -> [WindowID] {
-        guard let tab = workspaces.windows[id] else { return [] }
-        let depth = Dictionary(order.enumerated().map { ($1, $0) }) { first, _ in first }
-        let tiles = workspaces.windows(in: tab).filter { records[$0]?.tile != nil && workspaces.isVisible($0) }
-        return floatersAbove(id).filter { floater in
-            guard let place = depth[floater], let frame = records[floater]?.home else { return false }
-            return tiles.contains { tile in (depth[tile] ?? .max) < place && records[tile]!.home.intersects(frame) }
-        }
+    public mutating func bringToFront(_ id: WindowID) {
+        guard records[id] != nil, let tab = workspaces.windows[id] else { return }
+        workspaces.select(tab)
+        workspaces.touch(id)
     }
 
     @discardableResult

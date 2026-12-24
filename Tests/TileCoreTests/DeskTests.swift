@@ -9,6 +9,7 @@ final class FakeMac {
     var focused: WindowID?
     var smallest: [WindowID: CGSize] = [:]
     var fixedSize: Set<WindowID> = []
+    var refusesSizes: Set<WindowID> = []
     var moves = 0
     var sizeStep: [WindowID: CGFloat] = [:]
     var titles: [WindowID: String] = [:]
@@ -31,7 +32,7 @@ final class FakeMac {
         var frame = frames[order.window]!
         frame.origin = order.origin
         moves += 1
-        if let size = order.size {
+        if let size = order.size, !refusesSizes.contains(order.window) {
             let least = smallest[order.window] ?? .zero
             frame.size = CGSize(width: max(size.width, least.width), height: max(size.height, least.height))
             if let step = sizeStep[order.window] {

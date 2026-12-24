@@ -402,13 +402,10 @@ final class FinderTests: PlacementTestCase {
         XCTAssertEqual(desk.workspaces.windows[9], second)
         XCTAssertEqual(mac.frames[9], small)
         XCTAssertEqual(mac.frames[2], external.usable)
-        XCTAssertEqual(desk.floatersAbove(2), [9])
         _ = desk.focusChanged(to: 9, previousIsGone: false, now: 12)
         desk.toggleFloating()
         XCTAssertFalse(desk.workspaces.layout(of: second).floating.contains(9))
         desk.setLayout(.free, of: second)
-        XCTAssertEqual(desk.floatersAbove(2), [9])
-        XCTAssertEqual(desk.floatersAbove(9), [])
         check(desk, mac)
     }
 

@@ -199,7 +199,6 @@ final class DeskLayoutTests: DeskTestCase {
         mac.run(&desk, now: 5)
         XCTAssertEqual(mac.frames[2], placed)
         XCTAssertEqual(desk.workspaces.layout(of: tab).floating, [2])
-        XCTAssertEqual(desk.floatersAbove(1), [2])
     }
 
     func testNewWindowFloatsCenteredAndCanBeSetToFloat() {
