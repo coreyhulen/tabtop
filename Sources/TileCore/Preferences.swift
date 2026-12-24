@@ -5,6 +5,7 @@ import CoreGraphics
 public struct Preferences: Codable, Equatable {
     public var switchesToOpenedApps = true
     public var autoCollapsesGroups = true
+    public var flashesShortcuts = true
     public var checksForUpdates = true
     public var includesPrereleases = false
     public var hidesNamesFromViewers = true
@@ -47,6 +48,7 @@ public struct Preferences: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         switchesToOpenedApps = try values.decodeIfPresent(Bool.self, forKey: .switchesToOpenedApps) ?? switchesToOpenedApps
         autoCollapsesGroups = try values.decodeIfPresent(Bool.self, forKey: .autoCollapsesGroups) ?? autoCollapsesGroups
+        flashesShortcuts = try values.decodeIfPresent(Bool.self, forKey: .flashesShortcuts) ?? flashesShortcuts
         checksForUpdates = try values.decodeIfPresent(Bool.self, forKey: .checksForUpdates) ?? checksForUpdates
         includesPrereleases = try values.decodeIfPresent(Bool.self, forKey: .includesPrereleases) ?? includesPrereleases
         hidesNamesFromViewers = try values.decodeIfPresent(Bool.self, forKey: .hidesNamesFromViewers) ?? hidesNamesFromViewers

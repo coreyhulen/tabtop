@@ -68,7 +68,7 @@ final class AIToolTests: AITestCase {
         ("open_things", ["operation": "app_open", "app": "Mail"]), ("open_things", ["operation": "settings_open", "section": "ai"]), ("open_things", ["operation": "settings_close"]),
         ("open_things", ["operation": "layout_edit", "tab": 2]), ("open_things", ["operation": "layout_close_editor"]), ("undo_layout_edit", .object([:])),
         ("open_things", ["operation": "open_link", "link": "login-items"]), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
-        ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "auto-collapse-groups", "value": false]), ("change_settings", ["name": "open-at-login", "value": true]),
+        ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "auto-collapse-groups", "value": false]), ("change_settings", ["name": "flash-shortcuts", "value": false]), ("change_settings", ["name": "open-at-login", "value": true]),
         ("change_shortcuts", ["operation": "set", "action": "newTab", "keys": "ctrl+cmd+y"]), ("change_shortcuts", ["operation": "clear", "action": "newTab"]),
         ("change_shortcuts", ["operation": "reset"]),
         ("apply_layout", [

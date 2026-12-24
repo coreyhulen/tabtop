@@ -206,6 +206,19 @@ numbers go to other tabs in the same group. Let go of Option to start over. Any 
 - A setup file saved by an older Tabtop brings its old keys, Ctrl-Cmd-1 to 8, back with it.
 - In Terminal, use `tabtop group select Work --number 2`.
 
+### Learning the shortcuts
+
+When you click a tab, the shortcut that goes to it shows under it for about a second and a half. A click on a group's chip
+shows the group's number. It never takes the keyboard or blocks a click, and it goes away early if you switch again.
+
+- It shows your own shortcuts from Settings > Shortcuts. Other, or the last tab, shows the shortcut for that.
+- Nothing shows when no shortcut goes there, such as past number 9, after you cleared it, or on a display you are not using,
+  because the numbers count on the display in use.
+- Switching with the keyboard, the `tabtop` command or an AI app shows nothing.
+- With Reduce Motion on in macOS, it appears and disappears without fading.
+- It holds no names, so it stays visible in recordings and shared screens.
+- Turn off "Flash keyboard shortcuts" in Settings > Shortcuts, or run `tabtop settings set flash-shortcuts off`.
+
 ## Settings
 
 The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts, AI and About.

@@ -72,7 +72,7 @@ final class WindowHider {
     deinit { stop() }
 
     static func showsNames(_ window: NSWindow) -> Bool {
-        !(window is StripPanel || window is DockPreview || window is NSSavePanel) && window.level != .statusBar
+        !(window is StripPanel || window is DockPreview || window is ShortcutFlash || window is NSSavePanel) && window.level != .statusBar
     }
 
     private func start() {
