@@ -107,35 +107,55 @@ final class WindowAreaTests: PlacementTestCase {
         XCTAssertEqual(mac.frames[12], external.usable)
     }
 
-    func testATakenAreaIsSharedOnlyWhenEveryAreaIsTaken() throws {
+    func testAWindowReplacesWhatIsInItsAreaWhenEveryAreaIsTakenAndThatFloats() throws {
         let (mac, start, first, _) = try planned()
         var desk = start
         desk.assignApp("c", to: first)
         launch(5, "c", mac, &desk)
         XCTAssertEqual(places(desk, first), [[1], [5]])
         launch(11, "web", mac, &desk)
-        XCTAssertEqual(places(desk, first), [[1, 11], [5]])
-        _ = desk.focusChanged(to: 11, previousIsGone: false, now: 11)
-        XCTAssertEqual(desk.preview(of: first)?.tiles[0].front, 11)
+        XCTAssertEqual(places(desk, first), [[11], [5]])
+        XCTAssertEqual(desk.preview(of: first)?.floating, [1])
+        XCTAssertTrue(desk.isFloating(1))
+        check(desk, mac)
+        let again = try restart(mac, desk)
+        XCTAssertEqual(places(again, first), [[11], [5]])
+        XCTAssertTrue(again.isFloating(1))
         close(5, mac, &desk)
-        XCTAssertEqual(places(desk, first), [[11], [1]])
+        XCTAssertEqual(places(desk, first), [[11]])
+        XCTAssertTrue(desk.isFloating(1))
         check(desk, mac)
     }
 
-    func testTwoWindowsWithTheSameAreaStackThere() throws {
+    func testAWholeStackFloatsWhenItsAreaIsTakenOver() throws {
+        let (mac, start, first, _) = try planned()
+        var desk = start
+        desk.assignApp("c", to: first)
+        for id in [5, 6] as [WindowID] { launch(id, "c", mac, &desk) }
+        desk.editLayout(of: first) { $0.order([[1, 6], [5]]) }
+        mac.run(&desk, now: 11)
+        launch(11, "web", mac, &desk)
+        XCTAssertEqual(places(desk, first), [[11], [5]])
+        XCTAssertTrue(desk.isFloating(1) && desk.isFloating(6))
+        check(desk, mac)
+    }
+
+    func testTheNewestOfTwoWindowsWithTheSameAreaGetsItAndNeitherStacks() throws {
         let (mac, start, first, _) = twoTabs()
         var desk = start
         desk.setLayout(.thirds, of: first)
-        try reserve(1, first, 2, &desk)
-        try reserve(2, first, 2, &desk)
+        try reserve(1, first, 3, &desk)
+        try reserve(2, first, 3, &desk)
         launch(11, "web", mac, &desk)
         launch(12, "web", mac, &desk)
-        XCTAssertEqual(places(desk, first), [[1], [11, 12]])
+        XCTAssertEqual(places(desk, first), [[1], [11], [12]])
         mac.run(&desk, now: 20)
-        XCTAssertEqual(places(desk, first), [[1], [11, 12]])
-        desk.setLayout(.grid, of: first)
-        mac.run(&desk, now: 21)
-        XCTAssertEqual(places(desk, first), [[1], [11, 12]])
+        XCTAssertEqual(places(desk, first), [[1], [11], [12]])
+        try reserve(3, first, 3, &desk)
+        launch(13, "web", mac, &desk)
+        XCTAssertEqual(places(desk, first), [[1], [11], [13]])
+        XCTAssertTrue(desk.isFloating(12))
+        check(desk, mac)
     }
 
     func testMovingItByHandLastsUntilItCloses() throws {

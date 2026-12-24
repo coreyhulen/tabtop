@@ -1041,6 +1041,7 @@ public struct Desk {
         layout.sync(present: tiled, pending: Set(remembered.keys), belongs: belonging.contains,
                     focused: workspaces.recent.first { tiled.contains($0) && known.contains($0) }, areas: workspaces.areas(in: tab))
         layout.floating.formIntersection(belonging)
+        justFloated.formUnion(layout.floating.subtracting(workspaces.layout(of: tab).floating))
         if let id = layout.maximized, !belonging.contains(id) || records[id]?.isPresent == false { layout.maximized = nil }
         if layout != workspaces.layout(of: tab) { workspaces.setLayout(layout, of: tab) }
 

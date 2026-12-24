@@ -108,8 +108,9 @@ Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop
 - An area is left, right, top-left and so on, or its number. Each layout has its own. In a layout with fewer areas, the
   last one is used. The free layout has none. Moving a rule to another tab clears its area.
 - Windows fill the tab, so a window alone in its tab gets all of it. It goes to its side once another window is there.
-- If another window is in the area, that one moves over. When every area is taken, the two share it as a stack.
-- Two rules with the same tab and area always stack.
+- If another window is in the area, that one moves to a free area. When there is none, it floats, and stays floating until you
+  put it back.
+- Two windows with the same tab and area do not stack. The one that opened last gets the area.
 - Moving the window by hand lasts until it closes. The next window with that number uses the area again.
 - A window with an area is tiled even where new windows float. "Always Float" wins over the area.
 - When a window closes, its number is free and the next one that opens takes it. The others stay where they are.
