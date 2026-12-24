@@ -19,7 +19,6 @@ public struct TabGroup: Codable, Equatable, Identifiable {
         self.color = color
     }
 
-    static let widestChip: CGFloat = 110
     public static let iconSpace: CGFloat = 15
 
     public var chipWidth: CGFloat {
@@ -28,7 +27,7 @@ public struct TabGroup: Codable, Equatable, Identifiable {
         let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, 11, nil)!
         let line = CTLineCreateWithAttributedString(NSAttributedString(
             string: name, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
-        return min(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20, Self.widestChip) + space
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20 + space
     }
 }
 
