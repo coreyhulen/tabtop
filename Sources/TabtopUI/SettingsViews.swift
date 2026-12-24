@@ -38,6 +38,12 @@ struct GeneralSettings: View {
                 SectionNote("Switching to a tab outside the group closes it up behind its label. Click the label to open it again.")
             }
             Section {
+                Toggle("Hide tab and group names in recordings and shared screens",
+                       isOn: model.setting(\.hidesNamesFromViewers, SettingChange.hidesNamesFromViewers))
+            } footer: {
+                SectionNote("You still see them. Viewers see gray boxes instead, also in screenshots, and do not see Tabtop's menus, hover text or windows. App icons stay visible. Try a short recording before you rely on it.")
+            }
+            Section {
                 LabeledContent("Use “tabtop” in Terminal") {
                     Button("Install Command", action: model.installCommand)
                 }

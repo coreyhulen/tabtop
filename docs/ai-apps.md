@@ -24,8 +24,9 @@ remove it. It also shows when each app last connected. `tabtop ai setup <app>` p
   titles with AI apps”. It never sees what is in a window.
 - It can open apps, Settings, the layout editor and the pages Tabtop links to. It cannot quit other apps, close windows, type, run commands or
   change macOS settings.
-- Shortcuts, open at login, sharing titles, replacing the whole setup, installing the command, quitting Tabtop, undoing
-  past your own changes and undoing what you did in the layout editor are refused until you turn on “Let AI apps change these”. An AI app can never change that switch, or
+- Shortcuts, open at login, sharing titles, showing names in recordings, replacing the whole setup, installing the command,
+  quitting Tabtop, undoing past your own changes and undoing what you did in the layout editor are refused until you turn on
+  “Let AI apps change these”. An AI app can never change that switch, or
   the one that turns AI access on.
 - Settings > AI lists recent changes, each with Undo. `tabtop ai changes` and `tabtop ai undo` do the same. Undo stops if
   you changed something since, so that it does not lose that.

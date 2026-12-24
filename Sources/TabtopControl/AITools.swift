@@ -119,10 +119,10 @@ enum AITools {
     private static func command(_ name: String) -> Command { Commands.all.first { $0.name == name }! }
 
     private static let changeSettings: AITool = {
-        let protected = ["open-at-login", "check-for-updates", "ai-sees-titles"]
+        let protected = ["open-at-login", "check-for-updates", "hide-names-from-viewers", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
-            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. auto-collapse-groups collapses a tab group when the person switches to a tab outside it. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
+            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. auto-collapse-groups collapses a tab group when the person switches to a tab outside it. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
             """, isRepeatable: true,
                       input: Schema.object(["name": Schema.choice(Call.settingNames, "The setting."), "value": Schema.value(["string", "number", "boolean"], "The new value.")], required: ["name", "value"]),
                       actions: [.change, .openAtLogin], commands: ["settings set"], shows: [.settings]) { run in
