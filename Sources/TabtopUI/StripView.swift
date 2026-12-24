@@ -57,6 +57,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             guard model != oldValue else { return }
             updateToolTips()
             if let drag, !exists(drag.item) { self.drag = nil }
+            followDraggedTab()
             needsDisplay = true
         }
     }
@@ -69,16 +70,19 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     private struct Drag {
         let item: Item
-        let grabOffset: CGFloat
+        var grabOffset: CGFloat
         let startX: CGFloat
         var x: CGFloat
         var isMoving = false
+        var tabWidth: CGFloat = 0
+        var path = TabDrag()
     }
     private static let groupLine: CGFloat = 2
     private var drag: Drag?
     private var pressedClose: TabID?
     private var groupsHeldOpen: Set<GroupID> = []
     private var pendingRelease: DispatchWorkItem?
+    private var pendingHoldCheck: DispatchWorkItem?
     private var editor: NSTextField?
     private var edited: Item?
 
@@ -108,6 +112,28 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         groupsHeldOpen = []
         updateToolTips()
         needsDisplay = true
+    }
+
+    private func followDraggedTab() {
+        pendingHoldCheck?.cancel()
+        guard var current = drag, current.isMoving, case .tab(let id) = current.item, let index = index(of: id) else { return }
+        let layout = layout
+        current.grabOffset *= layout.tabWidth / current.tabWidth
+        current.tabWidth = layout.tabWidth
+        let now = ProcessInfo.processInfo.systemUptime
+        let opened = current.path.update(moving: index, midX: current.x - current.grabOffset + layout.tabWidth / 2,
+                                         pointer: current.x, in: layout, now: now)
+        drag = current
+        needsDisplay = true
+        if let opened {
+            groupsHeldOpen.insert(opened)
+            updateToolTips()
+            return followDraggedTab()
+        }
+        guard let next = current.path.nextCheck else { return }
+        let check = DispatchWorkItem { [weak self] in self?.followDraggedTab() }
+        pendingHoldCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(next - now, 0), execute: check)
     }
 
     private func index(of tab: TabID) -> Int? { model.items.firstIndex { $0.tab.id == tab } }
@@ -331,7 +357,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if let drag, drag.isMoving {
             switch drag.item {
             case .tab(let id):
-                if let from = index(of: id) { return layout.moving(from, to: spot(of: drag, movingTab: from, layout)) }
+                if let from = index(of: id), let spot = drag.path.spot { return layout.moving(from, to: spot) }
             case .group(let id):
                 if let from = index(ofGroup: id) {
                     return layout.movingGroup(from, to: layout.spot(movingGroup: from, minX: drag.x - drag.grabOffset))
@@ -339,10 +365,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             }
         }
         return layout.arrangement
-    }
-
-    private func spot(of drag: Drag, movingTab index: Int, _ layout: StripLayout) -> TabSpot {
-        layout.spot(moving: index, midX: drag.x - drag.grabOffset + layout.tabWidth / 2)
     }
 
     private func drawTab(_ index: Int, in frame: CGRect, layout: StripLayout, hit: StripLayout.Hit?, groupColor: TabColor?) {
@@ -498,7 +520,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .tab(let index):
             let id = model.items[index].tab.id
             if event.clickCount == 2 { return beginRenaming(id) }
-            drag = Drag(item: .tab(id), grabOffset: point.x - layout.tab(index).minX, startX: point.x, x: point.x)
+            drag = Drag(item: .tab(id), grabOffset: point.x - layout.tab(index).minX, startX: point.x, x: point.x,
+                        tabWidth: layout.tabWidth)
             holdOpenGroups()
             onAction(.select(id))
         }
@@ -509,6 +532,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         current.x = point(event).x
         if abs(current.x - current.startX) > 5 { current.isMoving = true }
         drag = current
+        followDraggedTab()
         hoverPoint = nil
     }
 
@@ -520,9 +544,10 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if let drag {
             let layout = layout
             self.drag = nil
+            pendingHoldCheck?.cancel()
             switch drag.item {
             case .tab(let id):
-                if drag.isMoving, let index = index(of: id) { onAction(.place(id, spot(of: drag, movingTab: index, layout))) }
+                if drag.isMoving, let spot = drag.path.spot { onAction(.place(id, spot)) }
             case .group(let id):
                 guard let index = index(ofGroup: id) else { break }
                 if drag.isMoving {

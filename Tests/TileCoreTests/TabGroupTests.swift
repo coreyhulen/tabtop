@@ -460,7 +460,7 @@ final class LookTests: XCTestCase {
     }
 }
 
-final class GroupedStripTests: XCTestCase {
+final class GroupedStripTests: DeskTestCase {
     private func strip(_ count: Int, _ groups: [(first: Int, count: Int, collapsed: Bool)], width: CGFloat = 1512) -> StripLayout {
         StripLayout(width: width, count: count, groups: groups.map {
             var group = TabGroup(color: .steel)
@@ -663,6 +663,108 @@ final class GroupedStripTests: XCTestCase {
             XCTAssertNil(spot.group)
             XCTAssertFalse([2, 3].contains(spot.index), "\(x)")
         }
+    }
+
+    private struct Dragging {
+        var layout: StripLayout
+        let tab: Int
+        let grab: CGFloat
+        var drag = TabDrag()
+
+        init(_ layout: StripLayout, tab: Int, grab: CGFloat) {
+            self.layout = layout
+            self.tab = tab
+            self.grab = grab * layout.tabWidth
+        }
+
+        @discardableResult
+        mutating func move(to pointer: CGFloat, at now: TimeInterval) -> GroupID? {
+            drag.update(moving: tab, midX: pointer - grab + layout.tabWidth / 2, pointer: pointer, in: layout, now: now)
+        }
+
+        var shown: StripLayout { layout.moving(tab, to: drag.spot!).layout }
+    }
+
+    func testAFoldedGroupOpensWhereverTheTabIsGrabbed() {
+        for (tab, count) in [(0, 6), (5, 6), (0, 20), (19, 20)] {
+            for grab: CGFloat in [0.05, 0.5, 0.95] {
+                let layout = strip(count, [(2, 3, true)])
+                let group = layout.groups[0].group.id
+                var dragging = Dragging(layout, tab: tab, grab: grab)
+                var pointer = layout.tab(tab).minX + dragging.grab
+                dragging.move(to: pointer, at: 0)
+                for _ in 0..<2000 where !(dragging.shown.chip(0).minX..<dragging.shown.chip(0).maxX).contains(pointer) {
+                    pointer += pointer < dragging.shown.chip(0).midX ? 2 : -2
+                    dragging.move(to: pointer, at: 0)
+                }
+                XCTAssertTrue((dragging.shown.chip(0).minX..<dragging.shown.chip(0).maxX).contains(pointer), "\(tab) of \(count) at \(grab)")
+                XCTAssertNil(dragging.move(to: pointer, at: 0.2))
+                XCTAssertEqual(dragging.move(to: pointer, at: 0.4), group, "\(tab) of \(count) at \(grab)")
+                XCTAssertEqual(dragging.drag.spot, TabSpot(index: tab == 0 ? 1 : 2, group: group))
+            }
+        }
+    }
+
+    func testMovingPastAFoldedGroupDoesNotOpenIt() {
+        let layout = strip(6, [(2, 3, true)])
+        var dragging = Dragging(layout, tab: 0, grab: 0.5)
+        var now: TimeInterval = 0
+        for x in stride(from: layout.tab(0).midX, to: layout.tab(5).maxX, by: 10) {
+            XCTAssertNil(dragging.move(to: x, at: now))
+            now += 0.05
+        }
+        XCTAssertNil(dragging.drag.nextCheck)
+        XCTAssertEqual(dragging.drag.spot, TabSpot(index: 5))
+    }
+
+    func testAnOpenedGroupTakesTheTabAtAnyPlaceAndLetsItGo() {
+        for tab in [0, 5] {
+            let folded = strip(6, [(2, 3, true)])
+            let id = folded.groups[0].group.id
+            var dragging = Dragging(folded, tab: tab, grab: 0.5)
+            let chip = folded.chip(0).midX
+            dragging.move(to: chip, at: 0)
+            XCTAssertEqual(dragging.move(to: chip, at: 1), id)
+            dragging.layout = StripLayout(width: folded.width, count: 6, groups: folded.groups.map(\.expanded), hasOther: true)
+            var places: [TabSpot] = []
+            for x in stride(from: chip, to: 1400, by: 4) {
+                XCTAssertNil(dragging.move(to: x, at: 2))
+                if places.last != dragging.drag.spot { places.append(dragging.drag.spot!) }
+            }
+            let first = tab == 0 ? 1 : 2
+            let inside = (first...(first + 3)).map { TabSpot(index: $0, group: id) }
+            XCTAssertEqual(Array(places.prefix(4)), inside)
+            XCTAssertNil(places.last?.group)
+            for x in stride(from: CGFloat(1400), to: 38, by: -4) { dragging.move(to: x, at: 3) }
+            XCTAssertEqual(dragging.drag.spot, TabSpot(index: 0))
+        }
+    }
+
+    func testATabCanSitBetweenAnOpenGroupItLeavesAndAFoldedOne() {
+        let layout = strip(6, [(0, 2, false), (2, 2, true)])
+        var dragging = Dragging(layout, tab: 1, grab: 0.5)
+        var spots: [TabSpot] = []
+        for x in stride(from: layout.tab(1).midX, to: 1200, by: 2) {
+            dragging.move(to: x, at: 0)
+            if spots.last != dragging.drag.spot { spots.append(dragging.drag.spot!) }
+        }
+        XCTAssertTrue(spots.contains(TabSpot(index: 1)))
+        XCTAssertEqual(spots.last, TabSpot(index: 5))
+    }
+
+    func testPlacingTheCurrentTabInAFoldedGroupLeavesTheGroupOpen() throws {
+        var desk = start(FakeMac([external]), [external])
+        let first = desk.workspaces.addTab()!
+        let second = desk.workspaces.addTab()!
+        let dragged = desk.workspaces.addTab()!
+        let group = desk.workspaces.addToNewGroup(first)!
+        desk.workspaces.add(second, to: group)
+        desk.workspaces.select(dragged)
+        desk.workspaces.setCollapsed(true, group)
+        let index = desk.workspaces.strips[0].index(of: second)!
+        _ = try desk.perform(.placeTab(dragged, TabSpot(index: index, group: group)))
+        XCTAssertEqual(desk.workspaces.members(of: group), [first, dragged, second])
+        XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
     }
 
     func testDraggingAGroupLandsOnlyBetweenGroups() {

@@ -167,6 +167,45 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
+    func testHoldingATabOverAFoldedGroupOpensItAndPlacesTheTabInside() throws {
+        for dark in [false, true] {
+            let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+            view.model = grouped(6, named: true, collapsed: true)
+            view.model.activeIndex = 3
+            let group = view.model.groups[1].group.id
+            var placed: [TabSpot] = []
+            view.onAction = { if case .place(_, let spot) = $0 { placed.append(spot) } }
+            let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+            let start = folded.tab(3).midX
+            let over = folded.chip(1).midX
+            func hold(_ time: TimeInterval) {
+                let held = expectation(description: "hold")
+                DispatchQueue.main.asyncAfter(deadline: .now() + time) { held.fulfill() }
+                wait(for: [held], timeout: time + 2)
+            }
+
+            view.mouseDown(with: try mouse(.leftMouseDown, start))
+            view.mouseDragged(with: try mouse(.leftMouseDragged, over))
+            _ = try render(view, dark: dark, to: "tab-over-folded-group-\(dark ? "dark" : "light")")
+            view.mouseUp(with: try mouse(.leftMouseUp, over))
+            XCTAssertEqual(placed.last, TabSpot(index: 3))
+
+            view.mouseDown(with: try mouse(.leftMouseDown, start))
+            view.mouseDragged(with: try mouse(.leftMouseDragged, over))
+            hold(WindowDrag.hoverPeriod + 0.15)
+            _ = try render(view, dark: dark, to: "tab-opened-group-\(dark ? "dark" : "light")")
+            let open = StripLayout(width: 1512, count: 6, groups: view.model.groups.map(\.expanded), hasOther: true)
+            view.mouseDragged(with: try mouse(.leftMouseDragged, open.tab(4).midX))
+            _ = try render(view, dark: dark, to: "tab-inside-opened-group-\(dark ? "dark" : "light")")
+            view.mouseUp(with: try mouse(.leftMouseUp, open.tab(4).midX))
+            XCTAssertEqual(placed.last, TabSpot(index: 4, group: group))
+
+            hold(NSEvent.doubleClickInterval + 0.1)
+            view.mouseDown(with: try mouse(.leftMouseDown, folded.chip(1).midX))
+            XCTAssertEqual(view.middle(of: view.model.items[4].tab.id), view.bounds.midX)
+        }
+    }
+
     func testLongGroupNamesRender() throws {
         for dark in [false, true] {
             for (count, name) in [(6, "Tabtop Development"), (20, "Tabtop Development"), (20, String(repeating: "Tabtop Development ", count: 9))] {

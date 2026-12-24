@@ -176,6 +176,9 @@ Chrome. A new group gets a random emoji as its icon. Pick another, or No Icon, i
   or run `tabtop settings set auto-collapse-groups off`.
 - Drag tabs in and out, or drag the chip to move the whole group. A group's only tab takes the group with it. Use
   "Remove from Group" to take it out.
+- Hold a tab over a closed group for a third of a second and the group opens, so you can place the tab where you want in it.
+  Dragging past a closed group leaves it closed. An opened group stays open until you let go, and then closes again if you did
+  not put the tab in it.
 - A window dropped on a closed group goes to the tab you last used in it.
 - Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
   and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
