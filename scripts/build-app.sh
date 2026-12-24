@@ -3,13 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app="dist/Tabtop.app"
+commit="$(git rev-parse --short HEAD)"
+if [ -n "$(git status --porcelain)" ]; then commit="$commit with local changes"; fi
 swift build -c release --product TabtopApp
 swift build -c release --product tabtop
 
 staging="$(mktemp -d)/Tabtop.app"
 mkdir -p "$staging/Contents/MacOS"
 cp .build/release/TabtopApp "$staging/Contents/MacOS/Tabtop"
-cat > "$staging/Contents/Info.plist" <<'PLIST'
+cat > "$staging/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -18,8 +20,9 @@ cat > "$staging/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key><string>com.coreyhulen.tabtop</string>
     <key>CFBundleName</key><string>Tabtop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.2</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>0.3</string>
+    <key>CFBundleVersion</key><string>3</string>
+    <key>TabtopCommit</key><string>$commit</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>

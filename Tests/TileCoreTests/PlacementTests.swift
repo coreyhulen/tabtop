@@ -862,7 +862,7 @@ final class RandomUseTests: PlacementTestCase {
                 let now = Double(step) * 3
                 let window = mac.frames.keys.randomElement()!
                 let tab = desk.workspaces.strips.flatMap(\.tabs).randomElement()!.id
-                switch Int.random(in: 0..<14) {
+                switch Int.random(in: 0..<21) {
                 case 0: desk.workspaces.select(desk.workspaces.allTabs.filter { !desk.workspaces.isOther($0) || !desk.workspaces.windows(in: $0).isEmpty }.randomElement()!)
                 case 1: desk.workspaces.addTab()
                 case 2: desk.workspaces.close(tab)
@@ -876,11 +876,23 @@ final class RandomUseTests: PlacementTestCase {
                 case 10:
                     let setup = setups.randomElement()!
                     mac.displays = setup.map(\.bounds)
-                    desk.displaysChanged(to: setup)
+                    desk.displaysChanged(to: desk.workspaces.settings.usesTallStrip ? setup.map { $0.reservingStrip(6) } : setup)
                 case 11:
                     mac.frames[window] = nil
                     _ = desk.remove([window], now: now)
                 case 12: desk.setLayout(LayoutKind.allCases.randomElement()!, of: tab)
+                case 13: desk.setFloating(window, Bool.random())
+                case 14: if let rule = desk.rule(of: window) { desk.setFloats(rule, Bool.random()) }
+                case 15: desk.alwaysFloat(window, Bool.random())
+                case 16: desk.changeSettings { $0.usesTallStrip.toggle() }
+                case 17: if let rule = desk.workspaces.rules.randomElement()?.rule { desk.removeRule(rule) }
+                case 18, 19:
+                    var drag = WindowDrag(window: window)
+                    let area = desk.displays.randomElement()!
+                    let point = CGPoint(x: .random(in: area.bounds.minX..<area.bounds.maxX), y: area.usable.minY + .random(in: -20..<20))
+                    drag.update(pointer: point, desk: desk, now: now)
+                    drag.update(pointer: point, desk: desk, now: now + 1)
+                    if let target = drag.target { desk.drop(window, on: target) }
                 default: break
                 }
                 if mac.frames.count < 9 {

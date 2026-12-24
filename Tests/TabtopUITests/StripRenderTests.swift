@@ -38,7 +38,7 @@ final class StripRenderTests: XCTestCase {
         for width in [1512, 2560] {
             for count in [1, 5, 20] {
                 for dark in [false, true] {
-                    let view = StripView(frame: CGRect(x: 0, y: 0, width: width, height: Int(StripLayout.height)))
+                    let view = StripView(frame: CGRect(x: 0, y: 0, width: width, height: Int(StripLayout.compactHeight)))
                     view.model = model(count)
                     if count == 5 {
                         let layout = StripLayout(width: CGFloat(width), count: count, hasOther: true)
@@ -48,7 +48,7 @@ final class StripRenderTests: XCTestCase {
                     let layout = StripLayout(width: CGFloat(width), count: count, hasOther: count > 1)
                     let active = layout.tab(view.model.activeIndex!)
                     let inside = try XCTUnwrap(bitmap.colorAt(x: Int(active.minX + 6) * 2, y: Int(active.midY) * 2))
-                    let outside = try XCTUnwrap(bitmap.colorAt(x: 4 * 2, y: Int(StripLayout.height)))
+                    let outside = try XCTUnwrap(bitmap.colorAt(x: Int(layout.settingsArea.minX) * 2, y: 4))
                     XCTAssertGreaterThan(abs(inside.brightnessComponent - outside.brightnessComponent), 0.05)
                 }
             }
@@ -57,12 +57,42 @@ final class StripRenderTests: XCTestCase {
 
     func testOtherActiveRenders() throws {
         for dark in [false, true] {
-            let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.height)))
+            let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
             view.model = model(20)
             view.model.activeIndex = nil
             view.model.isOtherActive = true
             _ = try render(view, dark: dark, to: "other-active-\(dark ? "dark" : "light")")
         }
+    }
+
+    func testDropTargetsTallStripAndPreviewRender() throws {
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            for (name, count) in [("tab", 5), ("tab", 20), ("plus", 5), ("other", 5)] {
+                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.tallHeight)))
+                view.model = model(count)
+                view.model.showsDesktop = false
+                view.model.dropTarget = name == "plus" ? .newTab("A") : .tab(name == "other" ? view.model.other!.tab.id : view.model.items[3].tab.id)
+                _ = try render(view, dark: dark, to: "drop-\(name)-\(count)-\(look)")
+            }
+            _ = try render(DockPreviewView(frame: CGRect(x: 0, y: 0, width: 400, height: 260)), dark: dark, to: "dock-\(look)")
+        }
+    }
+
+    func testRightClickingOtherDoesNothing() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+        view.model = model(5)
+        var actions = 0
+        view.onAction = { _ in actions += 1 }
+        let layout = StripLayout(width: 1512, count: 5, hasOther: true)
+        func click(_ x: CGFloat) throws {
+            view.rightMouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: x, y: 12), modifierFlags: [],
+                                                                       timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        try click(layout.other!.midX)
+        XCTAssertEqual(actions, 0)
+        try click(layout.tab(0).midX)
+        XCTAssertEqual(actions, 1)
     }
 
     func testTipsListEveryApp() {
@@ -72,7 +102,7 @@ final class StripRenderTests: XCTestCase {
     }
 
     func testRedrawIsFast() {
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 2560, height: Int(StripLayout.height)))
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 2560, height: Int(StripLayout.compactHeight)))
         view.model = model(20)
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
@@ -85,11 +115,13 @@ final class StripRenderTests: XCTestCase {
 }
 
 final class ShortcutTests: XCTestCase {
-    func testEveryShortcutIsUniqueAndRegisters() {
-        let combinations = HotKey.all.map { "\($0.keyCode)-\($0.modifiers)" }
-        XCTAssertEqual(Set(combinations).count, HotKey.all.count)
-        XCTAssertEqual(HotKey.all.count, 37)
-        XCTAssertEqual(HotKeys { _ in }.failed, [])
+    func testEveryStandardShortcutIsUniqueAndRegisters() {
+        let keys = HotKeys { _ in }
+        keys.register(Shortcuts())
+        XCTAssertEqual(Set(Shortcuts().all.map(\.shortcut)).count, 37)
+        XCTAssertEqual(keys.failed, [])
+        let shared = Set(Shortcuts().all.map(\.shortcut)).intersection(HotKeys.usedByMacOS())
+        print("Shortcuts macOS also uses: \(shared.map(\.label)) of \(HotKeys.usedByMacOS().count) known")
     }
 }
 
@@ -105,44 +137,69 @@ final class AppPickerTests: XCTestCase {
 }
 
 final class TabMenuTests: XCTestCase {
-    private func menu(displays: Int, other: Bool = false, workspaces: Workspaces = Workspaces(displays: ["A"])) -> NSMenu {
-        return TabMenuBuilder(workspaces: workspaces, tab: other ? workspaces.other(on: "A")! : workspaces.strips[0].tabs[0],
-                              displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
-                              currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              tabNames: [(workspaces.strips[0].tabs[0].id, "One")], otherApps: [MenuApp(bundleID: "a", name: "Mail", window: 3)],
-                              act: { _, _ in }, rename: {}, addTitleRule: {}).build()
+    private func desk(_ kind: LayoutKind = .even, windows: Int = 0) -> Desk {
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
+        let tab = desk.workspaces.strips[0].activeID
+        desk.setLayout(kind, of: tab)
+        for id in 0..<windows {
+            let info = WindowInfo(id: UInt32(id + 1), pid: 7, bundleID: "vm", frame: CGRect(x: 100, y: 100, width: 300, height: 300))
+            _ = desk.observe([info], arrival: .opened, versions: [:], now: 0)
+            desk.moveByHand(info.id, to: tab)
+        }
+        _ = desk.plan(focusing: false, now: 0)
+        return desk
     }
+
+    private func menu(displays: Int = 1, _ desk: Desk? = nil, change: @escaping (@escaping (inout Desk) -> Void) -> Void = { _ in }) -> NSMenu {
+        let desk = desk ?? self.desk()
+        let tab = desk.workspaces.strips[0].tabs[0]
+        let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
+        return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
+                              currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
+                              windows: windows, act: { change($1) }, rename: {}, addTitleRule: {}).build()
+    }
+
+    private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
 
     func testOnlyTabCannotBeClosed() {
         for title in ["Close Tab", "Close Other Tabs", "Close Tabs to the Right"] {
-            XCTAssertEqual(menu(displays: 1).item(withTitle: title)?.isEnabled, false, title)
+            XCTAssertEqual(menu().item(withTitle: title)?.isEnabled, false, title)
         }
     }
 
     func testMoveToDisplayNeedsTwoDisplays() {
-        XCTAssertNil(menu(displays: 1).item(withTitle: "Move to Display"))
+        XCTAssertNil(menu().item(withTitle: "Move to Display"))
         XCTAssertNotNil(menu(displays: 2).item(withTitle: "Move to Display"))
     }
 
     func testLayoutChoicesThatNeedTilesAreOffInAFreeTab() {
         for kind in [LayoutKind.even, .free] {
-            var desk = Desk(displays: [DisplayArea(id: "A", bounds: .zero, usable: .zero)])
-            desk.setLayout(kind, of: desk.workspaces.strips[0].activeID)
-            let layout = menu(displays: 1, workspaces: desk.workspaces).item(withTitle: "Layout")?.submenu
+            let layout = menu(desk(kind)).item(withTitle: "Layout")?.submenu
             for title in ["Gaps", "Even Out Sizes", "Tile New Windows", "Float New Windows"] {
                 XCTAssertEqual(layout?.item(withTitle: title)?.isEnabled, kind == .even, title)
             }
         }
     }
 
-    func testOtherMenuOffersBothChoicesPerApp() {
-        let menu = menu(displays: 1, other: true)
-        XCTAssertNil(menu.item(withTitle: "Close Tab"))
-        XCTAssertNil(menu.item(withTitle: "Duplicate"))
-        XCTAssertNotNil(menu.item(withTitle: "Layout"))
-        let app = menu.item(withTitle: "Mail")?.submenu
-        XCTAssertEqual(app?.item(withTitle: "Always Open This Window In")?.submenu?.items.map(\.title), ["One"])
-        XCTAssertEqual(app?.item(withTitle: "Always Open All Windows In")?.submenu?.items.map(\.title), ["One"])
+    func testFloatItemsListEveryWindowAndChangeOnlyThatWindow() {
+        var desk = desk(windows: 2)
+        let menu = menu(desk) { $0(&desk) }
+        let windows = menu.item(withTitle: "Windows")!.submenu!
+        XCTAssertEqual(windows.items.dropFirst().map(\.title), ["Parallels 1: macOS VM", "Parallels 2"])
+        XCTAssertEqual(windows.items.dropFirst().map(\.state), [.off, .off])
+        press(windows.items[1])
+        XCTAssertTrue(desk.isFloating(1))
+        XCTAssertFalse(desk.isFloating(2))
+        press(menu.item(withTitle: "Always Float All Parallels Windows"))
+        XCTAssertTrue(desk.workspaces.floats(.all("vm")))
+        XCTAssertTrue(desk.isFloating(2))
+        XCTAssertEqual(self.menu(desk).item(withTitle: "Always Float All Parallels Windows")?.state, .on)
+    }
+
+    func testFloatItemsAreOffInAFreeTabAndAnEmptyTab() {
+        XCTAssertEqual(menu(desk(.free, windows: 1)).item(withTitle: "Float This Parallels Window")?.isEnabled, false)
+        XCTAssertEqual(menu().item(withTitle: "Windows")?.isEnabled, false)
     }
 
     func testEveryTabIconExists() {

@@ -268,7 +268,8 @@ final class StripLayoutTests: XCTestCase {
         XCTAssertEqual(layout.hit(CGPoint(x: layout.closeButton(2).midX, y: 20), activeIndex: 0), .close(2))
         XCTAssertEqual(layout.hit(CGPoint(x: layout.plus.midX, y: 20), activeIndex: 0), .plus)
         XCTAssertEqual(layout.hit(CGPoint(x: 2000, y: 20), activeIndex: 0), .empty)
-        XCTAssertEqual(layout.hit(CGPoint(x: 2, y: 20), activeIndex: 0), .empty)
+        XCTAssertEqual(layout.hit(CGPoint(x: 2, y: 20), activeIndex: 0), .desktop)
+        XCTAssertEqual(layout.hit(CGPoint(x: 2555, y: 0), activeIndex: 0), .settings)
     }
 
     func testTinyTabsHaveNoCloseButtonToHitByAccident() {

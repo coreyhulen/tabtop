@@ -96,6 +96,18 @@ public struct TabLayout: Codable, Equatable {
         }
     }
 
+    mutating func dock(_ id: WindowID, at slot: Int) {
+        slots = slots.map { $0.filter { $0 != id } }.filter { !$0.isEmpty }
+        floating.remove(id)
+        maximized = nil
+        seats[id] = nil
+        if slots.count < kind.capacity {
+            slots.insert([id], at: min(max(slot, 0), slots.count))
+        } else {
+            slots[min(max(slot, 0), slots.count - 1)].append(id)
+        }
+    }
+
     private mutating func normalize(focused: WindowID?) {
         while slots.count > max(kind.capacity, 1) {
             let extra = slots.removeLast()

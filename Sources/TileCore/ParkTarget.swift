@@ -11,8 +11,7 @@ public struct DisplayArea: Equatable {
         self.usable = usable
     }
 
-    public func reservingStrip() -> DisplayArea {
-        let height = StripLayout.height
+    public func reservingStrip(_ height: CGFloat = StripLayout.compactHeight) -> DisplayArea {
         return DisplayArea(id: id, bounds: bounds,
                            usable: CGRect(x: usable.minX, y: usable.minY + height,
                                           width: usable.width, height: usable.height - height))

@@ -27,6 +27,14 @@ extension NSMenu {
     }
 }
 
+extension NSMenuItem {
+    static func note(_ text: String) -> NSMenuItem {
+        let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+}
+
 func submenu(_ title: String, enabled: Bool = true, _ items: [NSMenuItem]) -> NSMenuItem {
     let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
     item.submenu = .make(title, items)
@@ -40,14 +48,28 @@ struct MenuApp {
     var window: WindowID?
 }
 
+struct MenuWindow {
+    let id: WindowID
+    let app: String
+    let label: String
+
+    static func labels(_ windows: [(id: WindowID, app: String, title: String?)]) -> [MenuWindow] {
+        windows.map { window in
+            let same = windows.filter { $0.app == window.app }.map(\.id).sorted()
+            let number = same.count > 1 ? " \(same.firstIndex(of: window.id)! + 1)" : ""
+            let title = window.title.flatMap { $0.isEmpty || $0 == window.app ? nil : $0.count > 50 ? $0.prefix(49) + "…" : $0 }
+            return MenuWindow(id: window.id, app: window.app, label: window.app + number + (title.map { ": \($0)" } ?? ""))
+        }
+    }
+}
+
 struct TabMenuBuilder {
-    let workspaces: Workspaces
+    let desk: Desk
     let tab: Tab
     let displayNames: [(id: DisplayID, name: String)]
     let currentApp: MenuApp?
     let apps: [MenuApp]
-    let tabNames: [(id: TabID, name: String)]
-    let otherApps: [MenuApp]
+    let windows: [MenuWindow]
     let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
     let rename: () -> Void
     let addTitleRule: () -> Void
@@ -60,9 +82,10 @@ struct TabMenuBuilder {
         ("Build", "hammer.fill"), ("3D", "cube.fill"), ("Idea", "lightbulb.fill"), ("Heart", "heart.fill"),
     ]
 
+    private var workspaces: Workspaces { desk.workspaces }
+
     func build() -> NSMenu {
         let id = tab.id
-        if workspaces.isOther(id) { return .make("", otherItems()) }
         let strip = workspaces.strip(holding: id)
         let count = strip?.tabs.count ?? 1
         let index = strip?.index(of: id) ?? 0
@@ -83,6 +106,7 @@ struct TabMenuBuilder {
             }))
         }
         items.append(submenu("Layout", layoutItems()))
+        items += floatItems()
         items += [.separator(), submenu("Assigned Apps", assignmentItems())]
         if let app = currentApp {
             if let window = app.window {
@@ -108,22 +132,40 @@ struct TabMenuBuilder {
         return .make("", items)
     }
 
-    private func otherItems() -> [NSMenuItem] {
-        let apps = otherApps.map { app -> NSMenuItem in
-            func tabs(_ change: @escaping (inout Desk, TabID) -> Void) -> [NSMenuItem] {
-                tabNames.map { target in ActionItem(target.name) { act("rule") { change(&$0, target.id) } } }
-            }
-            return submenu(app.name, [
-                app.window.map { window in submenu("Always Open This Window In", tabs { $0.assignWindow(window, to: $1) }) },
-                submenu("Always Open All Windows In", tabs { $0.assignApp(app.bundleID, to: $1) }),
-            ].compactMap { $0 })
+    private func floatItems() -> [NSMenuItem] {
+        let checks = submenu("Windows", windows.isEmpty ? [] : [NSMenuItem.note("Checked windows float")] + windows.map { window in
+            floatItem(window.label, window.id)
+        })
+        guard let last = workspaces.mostRecent(in: tab.id, where: { id in windows.contains { $0.id == id } }),
+              let app = windows.first(where: { $0.id == last })?.app, let bundleID = desk.records[last]?.info.bundleID else {
+            return [.separator(), checks]
         }
-        return apps + (apps.isEmpty ? [] : [.separator()]) + [submenu("Layout", layoutItems())]
+        let isFinder = bundleID == Workspaces.finder
+        let always = desk.alwaysFloats(last)
+        let every = workspaces.floats(.all(bundleID))
+        return [
+            .separator(),
+            floatItem("Float This \(app) Window", last),
+            ActionItem("Always Float This \(app) Window", checked: always, enabled: !isFinder) {
+                act("rule") { $0.alwaysFloat(last, !always) }
+            },
+            ActionItem("Always Float All \(app) Windows", checked: every, enabled: !isFinder) {
+                act("rule") { $0.setFloats(.all(bundleID), !every) }
+            },
+            checks,
+        ]
+    }
+
+    private func floatItem(_ title: String, _ id: WindowID) -> NSMenuItem {
+        let floats = desk.isFloating(id)
+        return ActionItem(title, checked: floats, enabled: desk.canFloat(id)) { act("float") { $0.setFloating(id, !floats) } }
     }
 
     static let layoutNames: [(kind: LayoutKind, name: String)] = [
         (.even, "Even Columns"), (.widePlusTwo, "Wide Plus Two"), (.grid, "Grid"), (.free, "Free"),
     ]
+
+    static func gapName(_ gap: CGFloat) -> String { gap == 0 ? "None" : "\(Int(gap)) points" }
 
     private func layoutItems() -> [NSMenuItem] {
         let id = tab.id
@@ -135,7 +177,7 @@ struct TabMenuBuilder {
             .separator(),
             ActionItem("Even Out Sizes", enabled: isTiled) { act("even out") { $0.evenOut(id) } },
             submenu("Gaps", enabled: isTiled, TabLayout.gaps.map { gap in
-                ActionItem(gap == 0 ? "None" : "\(Int(gap)) Points", checked: layout.gap == gap) { act("gaps") { $0.setGap(gap, of: id) } }
+                ActionItem(Self.gapName(gap), checked: layout.gap == gap) { act("gaps") { $0.setGap(gap, of: id) } }
             }),
             .separator(),
             ActionItem("Tile New Windows", checked: layout.tilesNewWindows, enabled: isTiled) {

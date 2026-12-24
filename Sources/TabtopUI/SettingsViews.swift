@@ -1,0 +1,223 @@
+import SwiftUI
+import TileCore
+
+struct SectionNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).foregroundStyle(.secondary).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct GeneralSettings: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Open Tabtop at login", isOn: Binding(get: { model.login != .off }, set: model.setLogin))
+                if model.login == .needsApproval {
+                    LabeledContent("macOS is waiting for you to allow this.") {
+                        Button("Open Login Items") { SettingsLinks.open(SettingsLinks.loginItems) }
+                    }
+                }
+                if let problem = model.loginProblem { Text(problem).foregroundStyle(.red) }
+            }
+            Section {
+                Picker("Strip height", selection: model.setting(\.usesTallStrip)) {
+                    Text("Compact").tag(false)
+                    Text("Regular").tag(true)
+                }.pickerStyle(.segmented)
+            }
+            Section {
+                Toggle("Switch to an app's tab when it opens", isOn: model.setting(\.switchesToOpenedApps))
+            } footer: {
+                SectionNote("For apps you assigned to a tab. When off, they open in their tab and you stay where you are.")
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+struct LayoutSettings: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section("New tabs") {
+                Picker("Layout", selection: model.setting(\.defaultLayout)) {
+                    ForEach(TabMenuBuilder.layoutNames, id: \.kind) { Text($0.name).tag($0.kind) }
+                }
+                Picker("Gaps", selection: model.setting(\.defaultGap)) {
+                    ForEach(TabLayout.gaps, id: \.self) { Text(TabMenuBuilder.gapName($0)).tag($0) }
+                }
+            }
+            Section {
+                LabeledContent("Use these for the tabs you already have") {
+                    Button("Apply to All Tabs") { model.change { $0.applyDefaultsToEveryTab() } }
+                }
+            } footer: {
+                SectionNote("Other is never arranged.")
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+struct AppSettings: View {
+    @ObservedObject var model: SettingsModel
+    @State private var kind = NewRuleKind.all
+    @State private var app: String?
+    @State private var tab: TabID?
+    @State private var title = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if model.state.rules.isEmpty {
+                ContentUnavailableView("No Apps Assigned", systemImage: "square.grid.2x2",
+                                       description: Text("Apps without a rule open in Other."))
+            } else {
+                Table(model.state.rules) {
+                    TableColumn("App") { row in
+                        HStack(spacing: 6) {
+                            if let icon = model.look(row.rule.bundleID).icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
+                            Text(model.look(row.rule.bundleID).name).lineLimit(1)
+                        }
+                    }.width(min: 110, ideal: 140)
+                    TableColumn("Windows") { Text($0.rule.summary).lineLimit(1).help($0.rule.summary) }.width(min: 80, ideal: 120)
+                    TableColumn("Tab") { row in
+                        Picker("Tab", selection: Binding(get: { row.tab }, set: { model.setTab($0, for: row.rule) })) {
+                            if case .all = row.rule { Text("Any").tag(TabID?.none) }
+                            ForEach(model.state.tabs) { Text($0.name).tag(TabID?.some($0.id)) }
+                        }.labelsHidden()
+                    }.width(min: 110, ideal: 150)
+                    TableColumn("Arrange") { row in
+                        Picker("Arrange", selection: Binding(get: { row.floats }, set: { value in
+                            model.change { $0.setFloats(row.rule, value) }
+                        })) {
+                            Text("Tile").tag(false)
+                            Text("Float").tag(true)
+                        }.labelsHidden()
+                    }.width(76)
+                    TableColumn("Switch") { row in
+                        Toggle("Switch", isOn: Binding(get: { row.switches && model.state.settings.switchesToOpenedApps }, set: { value in
+                            model.change { $0.workspaces.setStayPut(row.rule.bundleID, !value) }
+                        })).labelsHidden().disabled(!model.state.settings.switchesToOpenedApps)
+                            .help("Switch to this app's tab when it opens")
+                    }.width(46)
+                    TableColumn("") { row in
+                        Button { model.change { $0.removeRule(row.rule) } } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless).help("Remove this rule")
+                    }.width(24)
+                }
+            }
+            GroupBox("Add a rule") {
+                HStack {
+                    Picker("App", selection: $app) {
+                        Text("Choose an app").tag(String?.none)
+                        ForEach(model.apps, id: \.bundleID) { Text($0.name).tag(String?.some($0.bundleID)) }
+                    }
+                    Picker("Windows", selection: $kind) { ForEach(NewRuleKind.allCases) { Text($0.rawValue).tag($0) } }
+                    if kind == .title { TextField("Text", text: $title).frame(width: 90) }
+                    Picker("Tab", selection: $tab) {
+                        Text("Choose a tab").tag(TabID?.none)
+                        ForEach(model.state.tabs) { Text($0.name).tag(TabID?.some($0.id)) }
+                    }
+                    Button("Add", action: add).disabled(!isComplete)
+                }.labelsHidden().padding(4)
+            }
+        }.padding(16)
+    }
+
+    private var isComplete: Bool { app != nil && tab != nil && (kind != .title || !title.trimmingCharacters(in: .whitespaces).isEmpty) }
+
+    private func add() {
+        guard let app, let tab else { return }
+        model.add(kind, app, title: title, tab: tab)
+        title = ""
+    }
+}
+
+extension AppRule {
+    var summary: String {
+        switch self {
+        case .all: return "All windows"
+        case .window(_, let number): return "Window \(number)"
+        case .title(_, let text): return "Title contains “\(text)”"
+        }
+    }
+}
+
+struct ShortcutSettings: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ForEach(ShortcutAction.allCases, id: \.self) { action in
+                        LabeledContent(action.title) {
+                            HStack(spacing: 6) {
+                                Button(label(action)) {
+                                    if model.recording == action { model.stopRecording() } else { model.startRecording(action) }
+                                }.frame(minWidth: 130, alignment: .trailing)
+                                Button { model.clear(action) } label: { Image(systemName: "xmark.circle.fill") }
+                                    .buttonStyle(.borderless).help("Clear this shortcut")
+                                    .disabled(model.state.settings.shortcuts[action] == nil)
+                            }
+                        }
+                    }
+                }
+            }.formStyle(.grouped)
+            Divider()
+            HStack {
+                if let problem = model.shortcutProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                } else {
+                    Text("Click a shortcut, then press the new keys. Esc cancels.").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Restore Defaults", action: model.restoreShortcuts).disabled(model.state.settings.shortcuts.areStandard)
+            }.padding(12)
+        }.onDisappear(perform: model.stopRecording)
+    }
+
+    private func label(_ action: ShortcutAction) -> String {
+        model.recording == action ? "Press keys…" : model.state.settings.shortcuts[action]?.label ?? "None"
+    }
+}
+
+struct AboutSettings: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: SettingsLinks.version)
+                LabeledContent("Commit", value: SettingsLinks.commit)
+            }
+            Section {
+                LabeledContent("Accessibility") {
+                    Label(model.hasAccess ? "Allowed" : "Not allowed",
+                          systemImage: model.hasAccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.hasAccess ? .green : .orange)
+                    Button("Open") { SettingsLinks.open(SettingsLinks.accessibility) }
+                }
+            }
+            Section {
+                LabeledContent("Quitting puts every window back where it was.") {
+                    Button("Quit Tabtop") { NSApp.terminate(nil) }
+                }
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+enum SettingsLinks {
+    static let accessibility = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    static let loginItems = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
+    static func open(_ address: String) { NSWorkspace.shared.open(URL(string: address)!) }
+
+    private static func info(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
+    static var version: String { info("CFBundleShortVersionString") ?? "Development build" }
+    static var commit: String { info("TabtopCommit") ?? "Unknown" }
+}

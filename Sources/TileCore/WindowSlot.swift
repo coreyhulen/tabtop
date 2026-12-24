@@ -25,6 +25,7 @@ public struct WindowSlot: Codable, Equatable {
     public internal(set) var tab: TabID
     public internal(set) var window: WindowID?
     var last: Fingerprint?
+    var floats: Bool?
 
     static func match(_ slots: [WindowSlot], to windows: [(id: WindowID, titleHash: String?, frame: CGRect)],
                       byEvidence: Bool) -> [Int: WindowID] {

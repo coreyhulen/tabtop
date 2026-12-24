@@ -17,6 +17,7 @@ struct StripModel {
     var other: Item?
     var isOtherActive = false
     var showsDesktop = false
+    var dropTarget: DropTarget?
 }
 
 extension StripModel: Equatable {}
@@ -31,6 +32,7 @@ enum StripAction {
     case tabMenu(TabID, NSEvent)
     case emptyMenu(NSEvent)
     case toggleDesktop
+    case openSettings
 }
 
 extension TabColor {
@@ -76,7 +78,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     override var isOpaque: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private var layout: StripLayout { StripLayout(width: bounds.width, count: model.items.count, hasOther: model.other != nil) }
+    private var layout: StripLayout { StripLayout(width: bounds.width, count: model.items.count, hasOther: model.other != nil, height: bounds.height) }
 
     private func hit(_ point: CGPoint) -> StripLayout.Hit { layout.hit(point, activeIndex: model.activeIndex) }
 
@@ -88,7 +90,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     private func updateToolTips() {
         removeAllToolTips()
         let layout = layout
-        for rect in model.items.indices.map(layout.tab) + [layout.other, layout.desktop].compactMap({ $0 }) {
+        for rect in model.items.indices.map(layout.tab) + [layout.other, layout.desktopArea, layout.settingsArea].compactMap({ $0 }) {
             addToolTip(rect, owner: self, userData: nil)
         }
     }
@@ -98,6 +100,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .tab(let index), .close(let index): return model.items[index].tip
         case .other: return model.other?.tip ?? ""
         case .desktop: return model.showsDesktop ? "Bring Windows Back" : "Show Desktop"
+        case .settings: return "Settings"
         case .plus, .empty: return ""
         }
     }
@@ -123,7 +126,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             let next = order.indices.contains(slot + 1) ? order[slot + 1] : nil
             if next != model.activeIndex && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
                 quietTextColor.withAlphaComponent(0.35).setFill()
-                CGRect(x: layout.tab(slot).maxX - 0.5, y: 8, width: 1, height: 12).fill()
+                CGRect(x: layout.tab(slot).maxX - 0.5, y: layout.tab(slot).midY - 6, width: 1, height: 12).fill()
             }
         }
         if let active = model.activeIndex, let slot = order.firstIndex(of: active), !isDragged(active) {
@@ -131,20 +134,32 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
         if let drag, drag.isMoving, let index = model.items.firstIndex(where: { $0.tab.id == drag.tab }) {
             var frame = layout.tab(index)
-            frame.origin.x = min(max(drag.x - drag.grabOffset, 0), bounds.width - frame.width)
+            frame.origin.x = min(max(drag.x - drag.grabOffset, layout.desktopArea.maxX), layout.settingsArea.minX - frame.width)
             drawTab(index, in: frame, layout: layout, hit: nil)
         }
+        if case .newTab = model.dropTarget { drawDropTarget(layout.plus.insetBy(dx: -2, dy: 0)) }
         drawButton("plus", in: layout.plus, size: 10.5, isHovered: hit == .plus)
         if let other = model.other, let frame = layout.other {
             quietTextColor.withAlphaComponent(0.35).setFill()
-            CGRect(x: frame.minX - StripLayout.otherGap / 2 - 1, y: 6, width: 1, height: 15).fill()
+            CGRect(x: frame.minX - StripLayout.otherGap / 2 - 1, y: frame.midY - 7.5, width: 1, height: 15).fill()
             drawBackground(in: frame, isActive: model.isOtherActive, isHovered: hit == .other)
+            if model.dropTarget == .tab(other.tab.id) { drawDropTarget(frame.insetBy(dx: 2, dy: 1)) }
             let size: CGFloat = 14
             drawIcon(other, in: CGRect(x: frame.minX + 10, y: frame.midY - size / 2, width: size, height: size), isActive: model.isOtherActive)
             drawName(other.tab.name, in: CGRect(x: frame.minX + 29, y: frame.midY - 7.5, width: frame.width - 35, height: 15),
                      isActive: model.isOtherActive)
         }
         drawButton("menubar.dock.rectangle", in: layout.desktop, size: 11.5, isHovered: hit == .desktop, isOn: model.showsDesktop)
+        drawButton("gearshape.fill", in: layout.settings, size: 11.5, isHovered: hit == .settings)
+    }
+
+    private func drawDropTarget(_ frame: CGRect) {
+        let shape = NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6)
+        NSColor.controlAccentColor.withAlphaComponent(0.3).setFill()
+        shape.fill()
+        shape.lineWidth = 1.5
+        NSColor.controlAccentColor.setStroke()
+        shape.stroke()
     }
 
     private func drawBackground(in frame: CGRect, isActive: Bool, isHovered: Bool) {
@@ -175,6 +190,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let isActive = index == model.activeIndex
         let hovered = isHovered(index, hit)
         drawBackground(in: frame, isActive: isActive, isHovered: hovered)
+        if model.dropTarget == .tab(item.tab.id) { drawDropTarget(frame.insetBy(dx: 2, dy: 1)) }
         let showsClose = layout.showsClose(isActive: isActive, isHovered: hovered)
         let showsName = layout.showsName
         let iconSize: CGFloat = 14
@@ -267,10 +283,10 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     private func drawButton(_ symbol: String, in frame: CGRect, size: CGFloat, isHovered: Bool, isOn: Bool = false) {
         if isHovered || isOn {
-            quietTextColor.withAlphaComponent(isOn ? 0.35 : 0.2).setFill()
+            (isOn ? NSColor.controlAccentColor : quietTextColor.withAlphaComponent(0.2)).setFill()
             NSBezierPath(roundedRect: frame, xRadius: isOn ? 5 : frame.width / 2, yRadius: isOn ? 5 : frame.height / 2).fill()
         }
-        drawSymbol(symbol, in: frame, size: size, weight: .semibold, color: isOn ? textColor : quietTextColor)
+        drawSymbol(symbol, in: frame, size: size, weight: .semibold, color: isOn ? .white : quietTextColor)
     }
 
     override func updateTrackingAreas() {
@@ -293,6 +309,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .plus: onAction(.newTab)
         case .other: if let other = model.other { onAction(.select(other.tab.id)) }
         case .desktop: onAction(.toggleDesktop)
+        case .settings: onAction(.openSettings)
         case .empty: break
         case .close(let index): pressedClose = model.items[index].tab.id
         case .tab(let index):
@@ -329,7 +346,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         guard event.buttonNumber == 2 else { return }
         switch layout.hit(point(event), activeIndex: model.activeIndex) {
         case .tab(let index), .close(let index): onAction(.close(model.items[index].tab.id))
-        case .plus, .other, .desktop, .empty: break
+        case .plus, .other, .desktop, .settings, .empty: break
         }
     }
 
@@ -337,8 +354,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         endRenaming(saving: true)
         switch layout.hit(point(event), activeIndex: model.activeIndex) {
         case .tab(let index), .close(let index): onAction(.tabMenu(model.items[index].tab.id, event))
-        case .other: if let other = model.other { onAction(.tabMenu(other.tab.id, event)) }
-        case .plus, .desktop, .empty: onAction(.emptyMenu(event))
+        case .other: break
+        case .plus, .desktop, .settings, .empty: onAction(.emptyMenu(event))
         }
     }
 

@@ -94,6 +94,8 @@ public final class AppWorker {
         AX.setBool(element, kAXFrontmostAttribute, true)
     }
 
+    public func title(_ window: ManagedWindow) -> String? { AX.value(window.element, kAXTitleAttribute) as? String }
+
     public func raise(_ window: ManagedWindow) { AXUIElementPerformAction(window.element, kAXRaiseAction as CFString) }
 
     public func bringToFront() { AX.setBool(element, kAXFrontmostAttribute, true) }

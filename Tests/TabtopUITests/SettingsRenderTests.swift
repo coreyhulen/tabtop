@@ -1,0 +1,112 @@
+import AppKit
+import SwiftUI
+import TileCore
+import XCTest
+@testable import TabtopUI
+
+final class SettingsTests: XCTestCase {
+    private final class Box { var desk: Desk; init(_ desk: Desk) { self.desk = desk } }
+    private final class FakeLogin { var isOn = false; var calls: [Bool] = [] }
+
+    private func model(_ box: Box, login: FakeLogin = FakeLogin(), accepts: @escaping (Shortcut) -> Bool = { _ in true },
+                       taken: Set<Shortcut> = []) -> SettingsModel {
+        var model: SettingsModel!
+        func state() -> SettingsState {
+            let apps = ["com.google.Chrome": "Google Chrome", "vm": "Parallels Desktop", "iterm": "iTerm2"]
+            let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
+            return SettingsState(settings: box.desk.workspaces.settings, rules: box.desk.workspaces.rules,
+                                 tabs: box.desk.workspaces.strips[0].tabs.enumerated().map { .init(id: $1.id, name: "\($0 + 1). \($1.name)") },
+                                 looks: apps.mapValues { AppLook(name: $0, icon: icon) })
+        }
+        model = SettingsModel(state: state(),
+                              loginItem: LoginItem(status: { login.isOn ? .on : .off }, set: { login.calls.append($0); login.isOn = $0 }),
+                              hasAccess: true, accepts: accepts, taken: { taken }) { change in
+            change(&box.desk)
+            model?.state = state()
+        }
+        return model
+    }
+
+    private func box() -> Box {
+        let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let box = Box(Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()]))
+        let work = box.desk.workspaces.strips[0].tabs[0].id
+        box.desk.workspaces.rename(work, to: "Work")
+        let vm = box.desk.workspaces.addTab()!
+        box.desk.workspaces.rename(vm, to: "Parallels")
+        box.desk.assignApp("com.google.Chrome", to: work)
+        box.desk.addWindowRule("iterm", to: work)
+        box.desk.addWindowRule("iterm", to: vm)
+        box.desk.workspaces.addTitleRule(bundleID: "vm", contains: "Control Center", tab: vm)
+        box.desk.setFloats(.title("vm", contains: "Control Center"), true)
+        return box
+    }
+
+    func testEverySectionRendersInBothAppearances() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../.build/strip-previews").standardizedFileURL
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let model = model(box())
+        model.shortcutProblem = "⌃⌘T is already used for “New tab”. Clear that one first."
+        for section in SettingsWindow.sections(model) {
+            for dark in [false, true] {
+                let window = NSWindow(contentRect: CGRect(origin: .zero, size: SettingsWindow.size), styleMask: [.titled], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let view = NSHostingView(rootView: section.view.frame(width: SettingsWindow.size.width, height: SettingsWindow.size.height)
+                    .background(Color(nsColor: .windowBackgroundColor)))
+                window.contentView = view
+                RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+                view.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    .write(to: folder.appendingPathComponent("settings-\(section.name)-\(dark ? "dark" : "light").png"))
+                XCTAssertFalse(window.isVisible)
+            }
+        }
+    }
+
+    func testLoginItemIsOnlyTouchedWhenAsked() {
+        let login = FakeLogin()
+        let model = model(box(), login: login)
+        XCTAssertEqual(login.calls, [])
+        XCTAssertEqual(model.login, .off)
+        model.setLogin(true)
+        XCTAssertEqual(login.calls, [true])
+        XCTAssertEqual(model.login, .on)
+    }
+
+    func testShortcutsThatCannotBeUsedAreExplainedAndNotSaved() {
+        let box = box()
+        let free = Shortcut(0, [.control, .command])
+        for (model, shortcut, word) in [
+            (model(box), Shortcut(0, .command), "typing"), (model(box), Shortcuts()[.newTab]!, "New tab"),
+            (model(box, accepts: { _ in false }), free, "did not accept"), (model(box, taken: [free]), free, "macOS already uses"),
+        ] {
+            model.set(shortcut, for: .closeTab)
+            XCTAssertTrue(model.shortcutProblem?.contains(word) ?? false, word)
+            XCTAssertTrue(box.desk.workspaces.settings.shortcuts.areStandard)
+        }
+        let good = model(box)
+        good.set(free, for: .closeTab)
+        XCTAssertNil(good.shortcutProblem)
+        XCTAssertEqual(box.desk.workspaces.settings.shortcuts[.closeTab], free)
+        good.restoreShortcuts()
+        XCTAssertTrue(box.desk.workspaces.settings.shortcuts.areStandard)
+    }
+
+    func testRulesChangeThroughTheSameCodeAsTheMenus() {
+        let box = box()
+        let model = model(box)
+        let tabs = box.desk.workspaces.strips[0].tabs.map(\.id)
+        model.setTab(tabs[1], for: .all("com.google.Chrome"))
+        XCTAssertEqual(box.desk.workspaces.appRules["com.google.Chrome"], tabs[1])
+        model.setTab(tabs[0], for: .title("vm", contains: "Control Center"))
+        XCTAssertEqual(box.desk.workspaces.titleRules[0].tab, tabs[0])
+        XCTAssertTrue(box.desk.workspaces.floats(.title("vm", contains: "Control Center")))
+        model.add(.window, "iterm", title: "", tab: tabs[0])
+        XCTAssertEqual(box.desk.workspaces.slots(for: "iterm").map(\.number), [1, 2, 3])
+        XCTAssertFalse(model.state.tabs.contains { box.desk.workspaces.isOther($0.id) })
+    }
+}

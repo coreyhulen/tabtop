@@ -26,7 +26,6 @@ If Tabtop is force quit, open it again and it recovers your windows. Without ope
 | Ctrl-Shift-Cmd-T | Reopen closed tab |
 | Ctrl-Shift-Cmd-PageDown / PageUp | Move tab right / left |
 | Ctrl-Opt-Cmd-1 to 8 | Send the focused window to a tab |
-
 | Ctrl-Cmd-Return | Maximize the window in the tab, or put it back |
 | Ctrl-Cmd-P | Float the window, or put it back in its slot |
 | Ctrl-Cmd-L | Next layout: even columns, wide plus two, grid, free |
@@ -35,7 +34,7 @@ If Tabtop is force quit, open it again and it recovers your windows. Without ope
 | Ctrl-Shift-Cmd-arrows | Swap with the window on that side |
 | Ctrl-Opt-Cmd-D | Show or hide the desktop |
 
-They act on the display that holds the focused window.
+They act on the display that holds the focused window. Change them in Settings > Shortcuts.
 
 ## Layouts
 
@@ -48,6 +47,25 @@ where you put them.
 - Windows that cannot be resized, dialogs and Finder are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
+## Floating windows
+
+Right-click a tab for "Float This Window", or check it in the Windows list. "Always Float" is a rule, separate
+from the tab an app is assigned to. It remembers the window's last place and size in that tab. Tiling such a
+window by hand lasts until it closes.
+
+Tabtop raises floating windows again after each click or focus change that covers them. macOS has no public way
+to pin another app's window on top, so it can show briefly behind the window you clicked. If raising an app's
+window takes the focus, Tabtop gives the focus back and stops raising that app until Tabtop restarts.
+
+## Dragging windows
+
+- Onto a tab: moves the window there. You stay where you are. It changes no rule.
+- Onto +: makes a tab for it. Onto Other: Tabtop stops arranging it.
+- A floating window held near the top of the tab, or over the strip, for a third of a second shows where it will
+  go in the layout. Release to put it there.
+
+Esc does not cancel a drag, because Tabtop does not watch the keyboard. Drag away from the target instead.
+
 ## Where windows open
 
 The first rule that fits decides:
@@ -59,11 +77,19 @@ The first rule that fits decides:
 4. An app that has only window rules opens further windows in the current tab.
 5. Apps with no rule open in Other, at the right end of the strip. Other shows only while it holds a window.
 
+Other works as if Tabtop were not there. Its windows have no layout, no menu and no floating. Tabtop only hides
+and shows them, and moves a window down when its title bar is under the strip.
+
 Finder opens on the current tab and floats. Moving a window by hand changes only that window.
 
 Window rules are exact while an app keeps running, even if Tabtop restarts. When the app or the Mac restarts,
 macOS gives windows new numbers, so matching is best effort: same title, then same size and place, then order.
 Tabtop waits about a second after such an app launches, so its windows are matched together.
+
+## Settings
+
+The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts and About.
+Settings are saved in `tabs.json` with everything else.
 
 ## Tab names
 
@@ -71,7 +97,7 @@ A tab is named after its apps until you rename it. Clear the name to go back to 
 
 ## Layout
 
-- `TileCore`: tabs, rules, focus, display changes, parking and recovery. Plain types, no window calls.
+- `TileCore`: tabs, rules, focus, dragging, settings, display changes, parking and recovery. Plain types, no window calls.
   `Desk` decides what should happen and returns a `Plan`.
 - `TileEngine`: Accessibility calls, one thread per app, so a hung app only delays itself.
 - `TabtopUI`: strip, menus, shortcuts, app picker, and `WindowManager`, which carries out plans.

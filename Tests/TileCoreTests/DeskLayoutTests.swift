@@ -19,7 +19,7 @@ final class DeskLayoutTests: DeskTestCase {
 
     func testEveryTabUsesEvenColumnsByDefault() {
         var desk = Desk(displays: [external])
-        for tab in desk.workspaces.allTabs { XCTAssertEqual(desk.workspaces.layout(of: tab).kind, .even) }
+        for tab in desk.workspaces.allTabs where !desk.workspaces.isOther(tab) { XCTAssertEqual(desk.workspaces.layout(of: tab).kind, .even) }
         let added = desk.workspaces.addTab()!
         XCTAssertEqual(desk.workspaces.layout(of: added).kind, .even)
     }
@@ -53,7 +53,7 @@ final class DeskLayoutTests: DeskTestCase {
         let old = try JSONDecoder().decode(SavedDesk.self, from: JSONSerialization.data(withJSONObject: json))
 
         var switched = start(mac, [external], saved: old)
-        for id in switched.workspaces.allTabs { XCTAssertEqual(switched.workspaces.layout(of: id).kind, .even) }
+        for id in switched.workspaces.allTabs where !switched.workspaces.isOther(id) { XCTAssertEqual(switched.workspaces.layout(of: id).kind, .even) }
         XCTAssertEqual(switched.workspaces.layout(of: tab).gap, 8)
         XCTAssertEqual(widths(mac), [1268, 1268])
         let journal = switched.journal()

@@ -16,6 +16,12 @@ public enum Fit {
                       height: max(frame.height - overlap, min(frame.height, shortestWindow)))
     }
 
+    public static func clearOfStrip(_ frame: CGRect, _ displays: [DisplayArea]) -> CGRect {
+        guard let area = display(for: frame, displays), frame.intersects(area.bounds),
+              frame.minY < area.usable.minY else { return frame }
+        return CGRect(x: frame.minX, y: area.usable.minY, width: frame.width, height: min(frame.height, area.usable.height))
+    }
+
     public static func into(_ frame: CGRect, from old: CGRect?, to new: CGRect) -> CGRect {
         func side(_ start: CGFloat, _ length: CGFloat, _ oldStart: CGFloat?, _ oldLength: CGFloat?,
                   _ newStart: CGFloat, _ newLength: CGFloat) -> (CGFloat, CGFloat) {

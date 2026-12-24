@@ -52,6 +52,7 @@ public struct TitleRule: Codable, Equatable {
     public let bundleID: String
     public let contains: String
     public var tab: TabID
+    var floats: Bool?
 }
 
 public struct ClosedTab: Codable, Equatable {
@@ -93,17 +94,26 @@ public struct Workspaces: Codable, Equatable {
     private var salt: String?
     private var joined: [WindowID: Joined]?
     private var hasEvenDefault: Bool?
+    private var savedSettings: Preferences?
+    private var floatingApps: Set<String>?
+    private var floatPlaces: [FloatPlace]?
     public private(set) var desktops: Set<DisplayID> = []
     private var visitors: Set<WindowID> = []
 
     private enum CodingKeys: String, CodingKey {
         case strips, focusedDisplay, windows, recent, appRules, titleRules, stayPut, closed
         case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined, hasEvenDefault
+        case savedSettings, floatingApps, floatPlaces
     }
 
     public static let finder = "com.apple.finder"
 
     static let closedLimit = 25
+
+    public internal(set) var settings: Preferences {
+        get { savedSettings ?? Preferences() }
+        set { savedSettings = newValue }
+    }
 
     public init(displays: [DisplayID]) {
         hasEvenDefault = true
@@ -123,9 +133,20 @@ public struct Workspaces: Codable, Equatable {
         return layout
     }
 
-    public func layout(of tab: TabID) -> TabLayout { layouts?[tab] ?? TabLayout(kind: .even) }
+    public func layout(of tab: TabID) -> TabLayout {
+        isOther(tab) ? TabLayout(kind: .free) : layouts?[tab] ?? TabLayout(kind: .even)
+    }
+
+    mutating func removeLayoutsOfOthers() -> Set<WindowID> {
+        var windows: Set<WindowID> = []
+        for tab in (others ?? [:]).values {
+            if let old = layouts?.removeValue(forKey: tab.id) { windows.formUnion(old.slots.joined()) }
+        }
+        return windows
+    }
 
     mutating func setLayout(_ layout: TabLayout, of tab: TabID) {
+        guard !isOther(tab) else { return }
         var all = layouts ?? [:]
         all[tab] = layout
         layouts = all
@@ -133,7 +154,7 @@ public struct Workspaces: Codable, Equatable {
 
     private mutating func freshTab() -> Tab {
         let tab = Tab()
-        setLayout(TabLayout(kind: .even), of: tab.id)
+        setLayout(settings.newTabLayout, of: tab.id)
         return tab
     }
 
@@ -237,19 +258,31 @@ public struct Workspaces: Codable, Equatable {
 
     @discardableResult
     mutating func setSlot(_ window: WindowID, of bundleID: String, to tab: TabID) -> Int {
-        var list = slots(for: bundleID)
-        let number: Int
-        if let index = list.firstIndex(where: { $0.window == window }) {
-            list[index].tab = tab
-            number = list[index].number
-        } else {
-            number = (1...).first { candidate in !list.contains { $0.number == candidate } }!
-            list.append(WindowSlot(number: number, tab: tab, window: window))
-            list.sort { $0.number < $1.number }
+        guard let slot = slots(for: bundleID).first(where: { $0.window == window }) else {
+            return addSlot(of: bundleID, to: tab, window: window)
         }
-        slots = (slots ?? [:]).merging([bundleID: list]) { $1 }
+        moveSlot(slot.number, of: bundleID, to: tab)
+        return slot.number
+    }
+
+    @discardableResult
+    mutating func addSlot(of bundleID: String, to tab: TabID) -> Int? {
+        guard bundleID != Self.finder, self.tab(tab) != nil, !isOther(tab) else { return nil }
+        return addSlot(of: bundleID, to: tab, window: nil)
+    }
+
+    private mutating func addSlot(of bundleID: String, to tab: TabID, window: WindowID?) -> Int {
+        var list = slots(for: bundleID)
+        let number = (1...).first { candidate in !list.contains { $0.number == candidate } }!
+        list.append(WindowSlot(number: number, tab: tab, window: window))
+        slots = (slots ?? [:]).merging([bundleID: list.sorted { $0.number < $1.number }]) { $1 }
         forgetClosedSlot(bundleID, number)
         return number
+    }
+
+    mutating func moveSlot(_ number: Int, of bundleID: String, to tab: TabID) {
+        editSlots { if $0 == bundleID && $1.number == number { $1.tab = tab } }
+        forgetClosedSlot(bundleID, number)
     }
 
     public mutating func removeSlot(_ number: Int, of bundleID: String) {
@@ -296,15 +329,15 @@ public struct Workspaces: Codable, Equatable {
 
     @discardableResult
     public mutating func addTab(on display: DisplayID? = nil, after neighbor: TabID? = nil,
-                                copying source: TabID? = nil) -> TabID? {
+                                copying source: TabID? = nil, selecting: Bool = true) -> TabID? {
         let target = neighbor.flatMap { strip(holding: $0)?.display } ?? display ?? focusedStrip?.display
         guard let s = strips.firstIndex(where: { $0.display == target }) else { return nil }
         let look = source.flatMap { isOther($0) ? nil : tab($0) }
         let new = Tab(name: look?.name ?? "New Tab", color: look?.color, icon: look?.icon)
         let index = neighbor.flatMap { strips[s].index(of: $0) }.map { $0 + 1 } ?? strips[s].tabs.count
         strips[s].tabs.insert(new, at: index)
-        setLayout(TabLayout(kind: .even), of: new.id)
-        select(new.id)
+        setLayout(settings.newTabLayout, of: new.id)
+        if selecting { select(new.id) }
         return new.id
     }
 
@@ -483,11 +516,84 @@ public struct Workspaces: Codable, Equatable {
     public mutating func addTitleRule(bundleID: String, contains text: String, tab: TabID) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, bundleID != Self.finder, !isOther(tab) else { return }
-        titleRules.removeAll { $0.bundleID == bundleID && $0.contains.caseInsensitiveCompare(text) == .orderedSame }
-        titleRules.append(TitleRule(bundleID: bundleID, contains: text, tab: tab))
+        func isSame(_ rule: TitleRule) -> Bool { rule.bundleID == bundleID && rule.contains.caseInsensitiveCompare(text) == .orderedSame }
+        let floats = titleRules.first(where: isSame)?.floats
+        titleRules.removeAll(where: isSame)
+        titleRules.append(TitleRule(bundleID: bundleID, contains: text, tab: tab, floats: floats))
     }
 
     public mutating func removeTitleRule(_ rule: TitleRule) { titleRules.removeAll { $0 == rule } }
+
+    mutating func moveTitleRule(_ bundleID: String, contains text: String, to tab: TabID) {
+        guard !isOther(tab), let index = titleRules.firstIndex(where: { $0.bundleID == bundleID && $0.contains == text }) else { return }
+        titleRules[index].tab = tab
+    }
+
+    func rule(for bundleID: String, title: String?, window: WindowID) -> AppRule {
+        if let rule = titleRule(for: bundleID, title: title) { return .title(bundleID, contains: rule.contains) }
+        if let slot = slots(for: bundleID).first(where: { $0.window == window }) { return .window(bundleID, number: slot.number) }
+        return .all(bundleID)
+    }
+
+    public func floats(_ rule: AppRule) -> Bool {
+        let everyWindow = floatingApps?.contains(rule.bundleID) ?? false
+        switch rule {
+        case .all: return everyWindow
+        case .window(let bundleID, let number): return slots(for: bundleID).first { $0.number == number }?.floats ?? everyWindow
+        case .title(let bundleID, let text):
+            return titleRules.first { $0.bundleID == bundleID && $0.contains == text }?.floats ?? everyWindow
+        }
+    }
+
+    mutating func setFloats(_ rule: AppRule, _ value: Bool) {
+        guard rule.bundleID != Self.finder else { return }
+        let everyWindow = floats(.all(rule.bundleID))
+        switch rule {
+        case .all(let bundleID):
+            var apps = floatingApps ?? []
+            if value { apps.insert(bundleID) } else { apps.remove(bundleID) }
+            floatingApps = apps
+            editSlots { if $0 == bundleID { $1.floats = nil } }
+            for index in titleRules.indices where titleRules[index].bundleID == bundleID { titleRules[index].floats = nil }
+        case .window(let bundleID, let number):
+            editSlots { if $0 == bundleID && $1.number == number { $1.floats = value == everyWindow ? nil : value } }
+        case .title(let bundleID, let text):
+            for index in titleRules.indices where titleRules[index].bundleID == bundleID && titleRules[index].contains == text {
+                titleRules[index].floats = value == everyWindow ? nil : value
+            }
+        }
+    }
+
+    func floatPlace(_ rule: AppRule, in tab: TabID, setup: String) -> CGRect? {
+        floatPlaces?.first { $0.rule == rule.key && $0.tab == tab && $0.setup == setup }?.frame
+    }
+
+    mutating func rememberFloatPlace(_ frame: CGRect, _ rule: AppRule, in tab: TabID, setup: String) {
+        var places = floatPlaces ?? []
+        places.removeAll { $0.rule == rule.key && $0.tab == tab && $0.setup == setup || !isKept($0.tab) }
+        places.append(FloatPlace(rule: rule.key, tab: tab, setup: setup, frame: frame))
+        floatPlaces = places
+    }
+
+    mutating func forgetFloatPlaces(of rule: AppRule) { floatPlaces?.removeAll { $0.rule == rule.key } }
+
+    private func isKept(_ tab: TabID) -> Bool { self.tab(tab) != nil || closed.contains { $0.tab.id == tab } }
+
+    public var rules: [RuleRow] {
+        let apps = Set(appRules.keys).union(floatingApps ?? []).union(slottedApps).union(titleRules.map(\.bundleID))
+        return apps.sorted().flatMap { bundleID -> [RuleRow] in
+            func row(_ rule: AppRule, _ tab: TabID?) -> RuleRow {
+                RuleRow(rule: rule, tab: tab, floats: floats(rule), switches: !stayPut.contains(bundleID))
+            }
+            let every = appRules[bundleID] != nil || floats(.all(bundleID)) ? [row(.all(bundleID), appRules[bundleID])] : []
+            return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab) }
+                + titleRules.filter { $0.bundleID == bundleID }.map { row(.title(bundleID, contains: $0.contains), $0.tab) }
+        }
+    }
+
+    func staysPut(_ bundleID: String, in tab: TabID) -> Bool {
+        stayPut.contains(bundleID) || !settings.switchesToOpenedApps && assignedApps(to: tab).contains(bundleID)
+    }
 
     public func titleRule(for bundleID: String, title: String?) -> TitleRule? {
         guard let title, bundleID != Self.finder else { return nil }

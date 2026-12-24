@@ -7,6 +7,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var manager: WindowManager?
     private var panels: [DisplayID: StripPanel] = [:]
     private var picker: AppPicker?
+    private var settingsWindow: SettingsWindow?
+    private var dockPreview: DockPreview?
+    private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
     private var statusItem: NSStatusItem?
     private var blocker: NSWindow?
@@ -23,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let twins = NSRunningApplication.runningApplications(withBundleIdentifier: Engine.appBundleID)
         if twins.contains(where: { $0.processIdentifier != getpid() }) { exit(0) }
         addStatusItem()
+        NSApp.mainMenu = Self.editingMenu()
         catchSignals()
         watchForUnblocking()
         startWhenAllowed()
@@ -79,19 +83,109 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onChange = { [weak self] in self?.updateStrips() }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
         manager.onEmptyTab = { [weak self] in self?.showPicker(for: $0) }
+        manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
+        manager.isTypingInTabtop = { [weak self] in self?.settingsWindow?.isKey ?? false }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0) }
         self.hotKeys = hotKeys
-        if !hotKeys.failed.isEmpty {
-            log.error("Shortcuts that could not be registered: \(hotKeys.failed.joined(separator: ", "), privacy: .public)")
-        }
+        registerShortcuts()
         placeStrips()
         manager.start()
+    }
+
+    private func registerShortcuts() {
+        guard let manager, let hotKeys else { return }
+        hotKeys.register(manager.desk.workspaces.settings.shortcuts)
+        if !hotKeys.failed.isEmpty {
+            log.error("Shortcuts that could not be registered: \(hotKeys.failed.map(\.label).joined(separator: ", "), privacy: .public)")
+        }
+    }
+
+    private func showDrag(_ target: DropTarget?, _ preview: CGRect?) {
+        if dropTarget != target {
+            dropTarget = target
+            updateStrips()
+        }
+        guard let preview else {
+            dockPreview?.orderOut(nil)
+            return
+        }
+        let panel = dockPreview ?? DockPreview()
+        dockPreview = panel
+        let height = CGDisplayBounds(CGMainDisplayID()).height
+        panel.setFrame(CGRect(x: preview.minX, y: height - preview.maxY, width: preview.width, height: preview.height), display: true)
+        panel.orderFrontRegardless()
+    }
+
+    private func settingsState() -> SettingsState {
+        guard let workspaces = manager?.desk.workspaces else { return SettingsState() }
+        let several = workspaces.strips.count > 1
+        let tabs = workspaces.strips.flatMap { strip in
+            strip.tabs.enumerated().map { index, tab in
+                let place = several ? " (\(screen(for: strip.display)?.localizedName ?? "Display"))" : ""
+                return SettingsState.TabChoice(id: tab.id, name: "\(index + 1). \(title(of: tab))\(place)")
+            }
+        }
+        let rules = workspaces.rules
+        let looks = rules.reduce(into: [String: AppLook]()) { looks, row in
+            let found = look(of: row.rule.bundleID)
+            looks[row.rule.bundleID] = AppLook(name: found.name, icon: found.icon)
+        }
+        return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks)
+    }
+
+    private func updateSettings() {
+        guard let model = settingsWindow?.model else { return }
+        let state = settingsState()
+        if model.state != state { model.state = state }
+    }
+
+    private func showSettings(on screen: NSScreen?) {
+        guard let manager else { return }
+        if settingsWindow == nil {
+            let model = SettingsModel(state: settingsState()) { [weak self] change in
+                let old = manager.desk.workspaces.settings.shortcuts
+                manager.changeSettings(change)
+                if manager.desk.workspaces.settings.shortcuts != old, self?.settingsWindow?.model.recording == nil { self?.registerShortcuts() }
+            }
+            model.sortTitles = { manager.sortByTitle(bundleID: $0) }
+            model.pauseShortcuts = { [weak self] in if $0 { self?.hotKeys?.unregister() } else { self?.registerShortcuts() } }
+            settingsWindow = SettingsWindow(model: model) { [weak self] in
+                self?.settingsWindow = nil
+                if NSApp.isActive { self?.manager?.act("settings", alwaysFocus: true) { _ in } }
+            }
+            DispatchQueue.global(qos: .userInitiated).async { [weak model] in
+                let apps = InstalledApp.findAll().filter { $0.bundleID != Workspaces.finder && $0.bundleID != Engine.appBundleID }
+                DispatchQueue.main.async { model?.apps = apps }
+            }
+        }
+        picker?.orderOut(nil)
+        settingsWindow?.show(on: screen)
+    }
+
+    static func editingMenu() -> NSMenu {
+        func item(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem { NSMenuItem(title: title, action: action, keyEquivalent: key) }
+        let edit = NSMenu(title: "Edit")
+        for entry in [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "Z"), .separator(),
+                      item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
+                      item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")] {
+            edit.addItem(entry)
+        }
+        let window = NSMenu(title: "Window")
+        window.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))
+        let main = NSMenu()
+        for menu in [NSMenu(title: "Tabtop"), edit, window] {
+            let holder = NSMenuItem()
+            holder.submenu = menu
+            main.addItem(holder)
+        }
+        return main
     }
 
     private func stopManaging() {
         guard let manager else { return }
         self.manager = nil
+        settingsWindow?.close()
         hotKeys = nil
         picker?.orderOut(nil)
         panels.values.forEach { $0.orderOut(nil) }
@@ -113,7 +207,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         ) {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            SettingsLinks.open(SettingsLinks.accessibility)
         }
         blocker = window
         window.center()
@@ -135,7 +229,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         for display in displays {
             let frame = CGRect(x: display.bounds.minX, y: primaryHeight - display.usable.minY,
-                               width: display.bounds.width, height: StripLayout.height)
+                               width: display.bounds.width, height: manager.desk.workspaces.settings.stripHeight)
             let panel = panels[display.id] ?? StripPanel(frame: frame)
             panels[display.id] = panel
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
@@ -152,9 +246,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let other = workspaces.showsOther(on: strip.display) ? workspaces.other(on: strip.display) : nil
             panels[strip.display]?.show(StripModel(
                 items: strip.tabs.map(item), activeIndex: strip.activeIndex, other: other.map(item),
-                isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display)))
+                isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display),
+                dropTarget: dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }))
         }
+        updateSettings()
         CATransaction.flush()
+    }
+
+    private func isShown(_ target: DropTarget, on display: DisplayID, _ workspaces: Workspaces) -> Bool {
+        switch target {
+        case .tab(let tab), .dock(let tab, _): return workspaces.strip(holding: tab)?.display == display
+        case .newTab(let place): return place == display
+        }
     }
 
     private func item(for tab: Tab) -> StripModel.Item {
@@ -186,12 +289,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .finishedRenaming: manager.act("rename", alwaysFocus: true) { _ in }
         case .reorder(let id, let index): manager.act("reorder") { $0.workspaces.reorder(id, to: index) }
         case .toggleDesktop: manager.act("desktop") { $0.toggleDesktop(on: display) }
+        case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
         case .emptyMenu(let event): showEmptyMenu(event, on: display)
         }
     }
 
-    private func press(_ action: HotKeyAction) {
+    private func press(_ action: ShortcutAction) {
         guard let manager else { return }
         let workspaces = manager.desk.workspaces
         guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return }
@@ -235,25 +339,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func showTabMenu(_ id: TabID, _ event: NSEvent, on display: DisplayID) {
         guard let manager, let tab = manager.desk.workspaces.tab(id), let strip = panels[display]?.strip else { return }
-        let front = NSWorkspace.shared.frontmostApplication
-        let current = front.flatMap { app -> MenuApp? in
-            guard let bundleID = app.bundleIdentifier, bundleID != Engine.appBundleID, bundleID != Workspaces.finder,
-                  app.activationPolicy == .regular else { return nil }
-            let focused = manager.desk.focused.flatMap { manager.desk.records[$0]?.info.pid == app.processIdentifier ? $0 : nil }
-            return MenuApp(bundleID: bundleID, name: app.localizedName ?? bundleID, window: focused ?? manager.desk.lastUsed(bundleID))
-        }
+        let desk = manager.desk
+        let current = lastFocusedApp(desk)
         let builder = TabMenuBuilder(
-            workspaces: manager.desk.workspaces, tab: tab,
+            desk: desk, tab: tab,
             displayNames: manager.desk.displays.map { ($0.id, screen(for: $0.id)?.localizedName ?? "Display") },
             currentApp: current, apps: menuApps(including: manager.desk.workspaces),
-            tabNames: manager.desk.workspaces.strips.flatMap(\.tabs).map { ($0.id, title(of: $0)) },
-            otherApps: manager.desk.workspaces.isOther(id) ? manager.desk.apps(in: id).map {
-                MenuApp(bundleID: $0, name: look(of: $0).name, window: manager.desk.lastUsed($0, in: id))
-            } : [],
+            windows: manager.menuWindows(in: id),
             act: { name, change in manager.act(name, change) },
             rename: { [weak strip] in strip?.beginRenaming(id) },
             addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
+    }
+
+    private func lastFocusedApp(_ desk: Desk) -> MenuApp? {
+        if let app = NSWorkspace.shared.frontmostApplication, let bundleID = app.bundleIdentifier, app.activationPolicy == .regular,
+           bundleID != Engine.appBundleID, bundleID != Workspaces.finder {
+            let focused = desk.focused.flatMap { desk.records[$0]?.info.pid == app.processIdentifier ? $0 : nil }
+            return MenuApp(bundleID: bundleID, name: app.localizedName ?? bundleID, window: focused ?? desk.lastUsed(bundleID))
+        }
+        guard let window = desk.workspaces.recent.first(where: { desk.records[$0].map { $0.info.bundleID != Workspaces.finder } ?? false }),
+              let bundleID = desk.records[window]?.info.bundleID else { return nil }
+        return MenuApp(bundleID: bundleID, name: look(of: bundleID).name, window: window)
     }
 
     private func showEmptyMenu(_ event: NSEvent, on display: DisplayID) {
@@ -264,6 +371,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 manager.act("reopen") { $0.workspaces.reopen() }
             },
             .separator(),
+            ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
             ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) },
         ]), with: event, for: strip)
     }
@@ -320,15 +428,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func note(_ text: String) {
-            let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
+        func note(_ text: String) { menu.addItem(.note(text)) }
         if blockedBy == .permission { note("Waiting for Accessibility permission") }
         if blockedBy == .aeroSpace { note("Waiting for AeroSpace to quit") }
         if saveFailed { note("Could not save window positions, so windows were not moved") }
-        if let failed = hotKeys?.failed, !failed.isEmpty { note("Shortcuts not available: \(failed.joined(separator: " "))") }
+        if let failed = hotKeys?.failed, !failed.isEmpty { note("Shortcuts not available: \(failed.map(\.label).joined(separator: " "))") }
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
         if let manager {
             menu.addItem(ActionItem("New Tab") { manager.act("new tab") { $0.workspaces.addTab() } })
@@ -336,6 +440,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 manager.act("reopen") { $0.workspaces.reopen() }
             })
             menu.addItem(.separator())
+            menu.addItem(ActionItem("Settings…") { [weak self] in
+                self?.showSettings(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
+            })
         }
         menu.addItem(ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) })
     }
