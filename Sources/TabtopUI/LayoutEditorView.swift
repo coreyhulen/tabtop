@@ -127,12 +127,16 @@ struct WindowItem: View {
     let isFocused: Bool
 
     var body: some View {
+        let pin = model.pinType(window)
         HStack(spacing: 4) {
-            WindowLabel(model: model, window: window)
+            VStack(alignment: .leading, spacing: 0) {
+                WindowLabel(model: model, window: window)
+                if let pin { Text(pin).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 21) }
+            }
             Spacer(minLength: 0)
             PinButton(model: model, window: window)
         }
-            .padding(.horizontal, 5).frame(height: 22).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 5).frame(height: pin == nil ? 22 : 36).frame(maxWidth: .infinity, alignment: .leading)
             .background(model.selected == window ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             .modifier(WindowControls(model: model, window: window))
     }
@@ -191,11 +195,31 @@ struct MiniWindow: View {
                     AppIcon(model: model, window: window, side: side)
                     if hasPin, let width = Self.pinWidth(besideIconIn: size) { PinButton(model: model, window: window, width: width) }
                 }
-                if room.height - side >= 30, room.width >= 50 {
-                    Text(model.appName(window)).font(.system(size: 12, weight: .medium)).lineLimit(1).padding(.horizontal, 6)
-                }
+                if room.height - side >= 30, room.width >= 50 { name(hasTwoLines: room.height - side >= 46) }
             }
         }
+    }
+}
+
+private extension MiniWindow {
+    @ViewBuilder func name(hasTwoLines: Bool) -> some View {
+        let app = Text(model.appName(window)).font(.system(size: 12, weight: .medium))
+        let pin = hasPin ? model.pinType(window).map { Text($0).font(.system(size: 11)).foregroundStyle(.secondary) } : nil
+        Group {
+            if let pin, hasTwoLines {
+                VStack(spacing: 1) {
+                    app
+                    pin
+                }
+            } else if let pin {
+                HStack(spacing: 4) {
+                    app.layoutPriority(1)
+                    pin
+                }
+            } else {
+                app
+            }
+        }.lineLimit(1).truncationMode(.tail).padding(.horizontal, 6)
     }
 }
 
@@ -304,7 +328,7 @@ struct WindowControls: ViewModifier {
             .help(isAway ? "\(model.label(window)). Minimized, hidden or full screen, so it takes no area now." : model.label(window))
             .contextMenu { menu }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window) + (model.pin(of: window) == nil ? "" : " Pinned."))
+            .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window) + (model.pinType(window).map { " Pinned: \($0)." } ?? ""))
             .accessibilityAddTraits(model.selected == window ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.select(window) }
             .accessibilityActions {

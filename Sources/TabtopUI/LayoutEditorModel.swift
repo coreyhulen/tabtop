@@ -422,6 +422,14 @@ final class LayoutEditorModel: ObservableObject {
         }
     }
 
+    func pinType(_ window: WindowID) -> String? {
+        switch pin(of: window) {
+        case .window(_, let number)?: return "\(Self.ordinal(number)) window"
+        case .title(_, let text)?: return "Title: “\(text)”"
+        default: return nil
+        }
+    }
+
     func togglePin(_ window: WindowID) {
         guard canPin(window) else { return }
         select(window)

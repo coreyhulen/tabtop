@@ -41,7 +41,7 @@ another tab, Tabtop first asks whether to save them, drop them or keep editing.
   others show above it. With fewer windows than areas, the windows fill the tab.
 - The pin beside a window's icon makes its app open there. It looks pushed in while the window is pinned. The first click asks which
   windows: by launch order, such as the 2nd window the app opens, or by title, filled in with the title the window has now.
-  Another click unpins it. If you drag a pinned window to another area, the pin follows.
+  The choice shows under the app's name. Another click unpins it. If you drag a pinned window to another area, the pin follows.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
 - Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
