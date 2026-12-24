@@ -150,7 +150,9 @@ struct WindowItem: View {
     @ViewBuilder private var menu: some View {
         if canChange {
             Button(model.isFloating(window) ? "Put in the Layout" : "Float") { model.toggleFloating(window) }.disabled(!model.canMove(window))
+            Toggle("Fill Screen", isOn: Binding(get: { model.fillsScreen(window) }, set: { _ in model.toggleFillScreen(window) })).disabled(!model.canFillScreen(window))
             Divider()
+            Toggle("Always Open This Window Here", isOn: Binding(get: { model.alwaysOpensHere(window) }, set: { _ in model.toggleAlwaysOpensHere(window) }))
             Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
             Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
         } else {
@@ -338,14 +340,16 @@ struct LayoutEditorView: View {
                         Text(model.summary).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                     }
                     options
+                    if model.displays.count > 1 { displayPicker }
                     assigned
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }.scrollBounceBehavior(.basedOnSize)
             Divider()
             HStack {
                 Button("Reset", action: model.reset).help("Even columns of equal width")
-                Text("Arrows pick a window. ⇧ arrows move it, ⌥ arrows stack it, F floats it.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text("Arrows pick, ⇧ arrows move, ⌥ arrows stack, F floats.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
+                Button("Done and Duplicate", action: model.saveAndDuplicate).help("Keep these changes, then make another tab with the same name, color and icon")
                 Button("Cancel", role: .cancel, action: model.cancel).keyboardShortcut(.cancelAction)
                 Button("Done", action: model.done).keyboardShortcut(.defaultAction)
             }.padding(12)
@@ -407,6 +411,12 @@ struct LayoutEditorView: View {
                 Text("Float").tag(false)
             }.pickerStyle(.segmented).fixedSize()
         }.disabled(!model.preview.isTiled)
+    }
+
+    private var displayPicker: some View {
+        Picker("Display", selection: Binding(get: { model.display }, set: { model.display = $0 })) {
+            ForEach(model.displays, id: \.self) { Text(model.displayName($0).shortened(to: 30)).tag($0) }
+        }.fixedSize().help("The display this tab is on")
     }
 
     private var assigned: some View {

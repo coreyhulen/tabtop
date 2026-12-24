@@ -265,6 +265,48 @@ final class LayoutDraftTests: DeskTestCase {
         checkRealResult(preview, "was maximized")
     }
 
+    func testMovingToAnotherDisplayAndDuplicatingKeepTheOtherEdits() {
+        mac = FakeMac([external, laptopRight])
+        for id: WindowID in 1...3 { mac.add(id, "app\(id)", CGRect(x: 100, y: 200, width: 900, height: 700)) }
+        var desk = start(mac, [external, laptopRight])
+        let tab = desk.workspaces.strips[0].tabs[0].id
+        desk.setLayout(.even, of: tab)
+        settle(&desk)
+        var draft = LayoutDraft(tab: tab)
+        XCTAssertFalse(draft.showsAnotherView)
+        draft.name = "Kept"
+        draft.choose(.largeLeft, from: shown(draft, desk))
+        draft.display = laptopRight.id
+        draft.duplicates = true
+        XCTAssertTrue(draft.showsAnotherView)
+        let preview = shown(draft, desk)
+        XCTAssertEqual(desk.workspaces.strip(holding: tab)?.display, external.id)
+        finish(draft, &desk)
+        let strip = desk.workspaces.strip(holding: tab)!
+        XCTAssertEqual(strip.display, laptopRight.id)
+        XCTAssertEqual(strip.tabs.filter { $0.name == "Kept" }.count, 2)
+        XCTAssertNotEqual(strip.activeID, tab)
+        desk.workspaces.select(tab)
+        settle(&desk)
+        checkRealResult(preview, "on the laptop")
+    }
+
+    func testFillingTheScreenFromADraftSurvivesALayoutChange() {
+        var (desk, tab) = tiled(3)
+        var draft = LayoutDraft(tab: tab)
+        draft.fillScreen(2, true)
+        draft.choose(.rows, from: shown(draft, desk))
+        finish(draft, &desk)
+        XCTAssertTrue(desk.isFilling(2))
+        XCTAssertEqual(desk.workspaces.layout(of: tab).kind, .rows)
+        var back = LayoutDraft(tab: tab)
+        back.fillScreen(2, false)
+        let preview = shown(back, desk)
+        finish(back, &desk)
+        XCTAssertNil(desk.workspaces.layout(of: tab).maximized)
+        checkRealResult(preview, "put back")
+    }
+
     func testAppRulesInADraftMoveWindowsOnlyOnDone() {
         var (desk, tab) = tiled(2)
         let second = desk.workspaces.addTab()!

@@ -37,6 +37,7 @@ final class LayoutEditorModel: ObservableObject {
     private var base: Desk
     private var tabName: (Desk) -> String
     var look: (String) -> (name: String, icon: NSImage?)
+    var displayName: (DisplayID) -> String = { _ in "Display" }
     var readTitles: ([WindowID]) -> Void = { _ in }
     var pickIcon: (String?, @escaping (String) -> Void) -> Void = { _, _ in }
     var pickColor: (TabColor?, @escaping (TabColor) -> Void) -> Void = { _, _ in }
@@ -146,6 +147,18 @@ final class LayoutEditorModel: ObservableObject {
 
     func done() { onDone(draft) }
 
+    func saveAndDuplicate() {
+        var copied = draft
+        copied.duplicates = true
+        onDone(copied)
+    }
+
+    var displays: [DisplayID] { desk.displays.map(\.id) }
+    var display: DisplayID {
+        get { desk.workspaces.strip(holding: tab)?.display ?? "" }
+        set { change { $0.display = newValue } }
+    }
+
     func cancel() {
         if drag == nil { return onCancel() }
         drag = nil
@@ -154,6 +167,7 @@ final class LayoutEditorModel: ObservableObject {
 
     var summary: String {
         if !preview.isTiled { return "Windows stay where you put them." }
+        if let window = desk.workspaces.layout(of: tab).filled { return "\(label(window)) will fill the screen." }
         if let window = preview.maximized, desk.workspaces.windows[window] == tab { return "\(label(window)) is maximized. Changing the layout puts it back." }
         let percents = preview.columns.map { "\(Int(($0 * 100).rounded()))%" }.joined(separator: " / ")
         switch preview.tiles.count {
@@ -323,6 +337,20 @@ final class LayoutEditorModel: ObservableObject {
     func alwaysFloats(_ window: WindowID) -> Bool { desk.alwaysFloats(window) }
     func alwaysFloatsAll(_ window: WindowID) -> Bool { desk.records[window].map { desk.workspaces.floats(.all($0.info.bundleID)) } ?? false }
     func toggleAlwaysFloat(_ window: WindowID) { act(.alwaysFloatWindow(window, !alwaysFloats(window))) }
+
+    func fillsScreen(_ window: WindowID) -> Bool { desk.isFilling(window) }
+    func canFillScreen(_ window: WindowID) -> Bool { desk.canFill(window) }
+    func toggleFillScreen(_ window: WindowID) {
+        let value = !fillsScreen(window)
+        change { $0.fillScreen(window, value) }
+        say(value ? "\(label(window)) will fill the screen." : "\(label(window)) will go back to its place.")
+    }
+
+    func alwaysOpensHere(_ window: WindowID) -> Bool { desk.workspaces.slot(of: window)?.slot.tab == tab }
+    func toggleAlwaysOpensHere(_ window: WindowID) {
+        if alwaysOpensHere(window), let (app, slot) = desk.workspaces.slot(of: window) { return act(.removeRule(.window(app, number: slot.number))) }
+        act(.assignWindow(window, to: tab))
+    }
 
     func toggleAlwaysFloatAll(_ window: WindowID) {
         guard let app = desk.records[window]?.info.bundleID else { return }

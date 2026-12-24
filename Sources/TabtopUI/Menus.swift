@@ -66,7 +66,6 @@ final class LateMenu: NSMenu, NSMenuDelegate {
 struct MenuApp {
     let bundleID: String
     let name: String
-    var window: WindowID?
 }
 
 struct MenuWindow {
@@ -188,7 +187,6 @@ struct TabMenuBuilder {
     let desk: Desk
     let tab: Tab
     let displayNames: [(id: DisplayID, name: String)]
-    let currentApp: MenuApp?
     let windows: () -> [MenuWindow]
     let act: (Action) -> Void
     let editLayout: () -> Void
@@ -197,53 +195,7 @@ struct TabMenuBuilder {
     private var workspaces: Workspaces { desk.workspaces }
 
     func build() -> NSMenu {
-        let id = tab.id
-        let strip = workspaces.strip(holding: id)
-        let count = strip?.tabs.count ?? 1
-        let index = strip?.index(of: id) ?? 0
-        var items: [NSMenuItem] = [
-            ActionItem("Edit Layout…", editLayout),
-            .separator(),
-            ActionItem("New Tab to the Right") { act(.newTab(after: id)) },
-            ActionItem("Duplicate") { act(.newTab(after: id, copying: id)) },
-        ]
-        if displayNames.count > 1 {
-            items.append(submenu("Move to Display", displayNames.map { display in
-                ActionItem(display.name, checked: display.id == strip?.display, enabled: display.id != strip?.display) {
-                    act(.sendTab(id, to: display.id))
-                }
-            }))
-        }
-        items += groupItems()
-        items += [.separator(), fillScreen(), bringToFront()]
-        if let app = currentApp {
-            if let window = app.window {
-                let slot = workspaces.slot(of: window)?.slot
-                let isHere = slot?.tab == id
-                items.append(ActionItem("Always Open This \(app.name) Window Here", checked: isHere) {
-                    if isHere, let slot { act(.removeRule(.window(app.bundleID, number: slot.number))) } else { act(.assignWindow(window, to: id)) }
-                })
-            }
-            let allHere = workspaces.appRules[app.bundleID] == id
-            items.append(ActionItem("Always Open All \(app.name) Windows Here", checked: allHere) {
-                act(allHere ? .unassignApp(app.bundleID) : .assignApp(app.bundleID, to: id))
-            })
-        }
-        items += [
-            .separator(),
-            ActionItem("Close Tab", enabled: count > 1) { act(.closeTab(id)) },
-            ActionItem("Close Other Tabs", enabled: count > 1) { act(.closeOtherTabs(id)) },
-            ActionItem("Close Tabs to the Right", enabled: index < count - 1) { act(.closeTabsToRight(id)) },
-        ]
-        return .make("", items)
-    }
-
-    private func fillScreen() -> NSMenuItem {
-        let shown = desk.focusedWindow.flatMap { workspaces.windows[$0] == tab.id ? $0 : nil }
-        let window = workspaces.layout(of: tab.id).filled ?? shown ?? workspaces.mostRecent(in: tab.id)
-        let isFilled = window.map(desk.isFilling) ?? false
-        let canFill = window.map(desk.canFill) ?? false
-        return ActionItem("Fill Screen", checked: isFilled, enabled: canFill) { if let window { act(.fillScreen(window, !isFilled)) } }
+        .make("", [ActionItem("Edit Layout…", editLayout), bringToFront(), .separator()] + groupItems())
     }
 
     private func bringToFront() -> NSMenuItem {
@@ -257,11 +209,11 @@ struct TabMenuBuilder {
         let id = tab.id
         var items: [NSMenuItem] = [ActionItem("Add Tab to New Group", newGroup)]
         let others = displayNames.flatMap { workspaces.groups(on: $0.id) }.filter { $0.id != tab.group }
-        items.append(submenu("Add Tab to Group", others.map { group in
+        if !others.isEmpty { items.append(submenu("Add Tab to Group", others.map { group in
             let item = ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act(.joinGroup(id, group.id)) }
             item.image = group.color.dot
             return item
-        }))
+        })) }
         if tab.group != nil { items.append(ActionItem("Remove from Group") { act(.leaveGroup(id)) }) }
         return items
     }
