@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+
+CONFIG :=
+SIGN := auto
+ARCH := native
+DEST := /Applications
+FILTER :=
+VERBOSE :=
+export CONFIG SIGN ARCH DEST FILTER VERBOSE
+
+SHELL := /bin/bash
+QUIET := $(if $(VERBOSE),,@)
+WORK := --scratch-path .build/work
+
+.PHONY: help build app run test test-threads images docs install uninstall clean check
+.NOTPARALLEL:
+
+help:
+	@echo "make build         Build without making the app"
+	@echo "make app           Build dist/Tabtop.app and sign it"
+	@echo "make run           Build dist/Tabtop.app and open it"
+	@echo "make install       Build it and copy it to DEST"
+	@echo "make uninstall     Remove the copy in DEST and keep saved tabs and settings"
+	@echo "make test          Run every test, or those that match FILTER"
+	@echo "make test-threads  Look for threads that get in each other's way"
+	@echo "make images        Draw Tabtop with made-up windows and check the pictures"
+	@echo "make docs          Write the command list in docs/commands.md again"
+	@echo "make check         Run what GitHub runs on every push"
+	@echo "make clean         Delete the build files and dist/Tabtop.app"
+	@echo
+	@echo "Options, such as make app SIGN=adhoc"
+	@echo "  CONFIG   debug or release. Default: debug for build, release for the app"
+	@echo "  SIGN     auto, adhoc or the name of a certificate. Default: auto"
+	@echo "  ARCH     native, arm64, x86_64 or universal. Default: native"
+	@echo "  DEST     Folder for install and uninstall. Default: /Applications"
+	@echo "  FILTER   Tests to run, such as FILTER=ParityTests. Default: all"
+	@echo "  VERBOSE  1 shows every step. Default: off"
+
+build:
+	$(QUIET)scripts/swift-build.sh "$${CONFIG:-debug}" $(WORK)
+
+app:
+	$(QUIET)scripts/build-app.sh
+
+run:
+	$(QUIET)scripts/stop-if-running.sh
+	$(QUIET)scripts/build-app.sh
+	$(QUIET)open dist/Tabtop.app
+
+install:
+	$(QUIET)scripts/install-app.sh check
+	$(QUIET)scripts/build-app.sh
+	$(QUIET)scripts/install-app.sh install
+
+uninstall:
+	$(QUIET)scripts/install-app.sh uninstall
+
+test:
+	$(QUIET)swift test $(WORK) $${FILTER:+--filter "$$FILTER"}
+
+test-threads:
+	$(QUIET)scripts/test-threads.sh
+
+images:
+	$(QUIET)swift test $(WORK) --filter TabtopUITests
+	$(QUIET)for look in light dark; do cp ".build/strip-previews/page-desktop-$$look.png" "docs/images/desktop-$$look.png"; done
+	@echo "Pictures: .build/strip-previews. The two on the web page are now in docs/images."
+
+docs:
+	$(QUIET)swift build $(WORK) --product tabtop
+	$(QUIET)scripts/write-command-list.sh
+
+check:
+	$(QUIET)swift --version
+	$(QUIET)swift build $(WORK) --build-tests
+	$(QUIET)swift test $(WORK) --skip-build --skip testRedrawIsFast
+
+clean:
+	$(QUIET)scripts/stop-if-running.sh dist/Tabtop.app
+	$(QUIET)rm -rf .build dist/Tabtop.app
+	$(QUIET)if [ -d dist ]; then rmdir dist 2>/dev/null || echo "Kept other files in dist."; fi

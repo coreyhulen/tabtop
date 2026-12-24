@@ -192,7 +192,8 @@ final class StripRenderTests: XCTestCase {
         XCTAssertEqual(model(2).other?.tip, "Other: Blender / Cursor")
     }
 
-    func testRedrawIsFast() {
+    func testRedrawIsFast() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SKIP_SPEED_TESTS"] != nil, "This run slows everything down.")
         let view = StripView(frame: CGRect(x: 0, y: 0, width: 2560, height: Int(StripLayout.compactHeight)))
         view.model = grouped(20, named: true, collapsed: false)
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!

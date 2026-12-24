@@ -4,15 +4,19 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app="dist/Tabtop.app"
+config="${CONFIG:-release}"
+sign="${SIGN:-auto}"
+scripts/stop-if-running.sh "$app"
 commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain 2>/dev/null || true)" ]; then commit="$commit with local changes"; fi
-swift build -c release --product TabtopApp
-swift build -c release --product tabtop
+scripts/swift-build.sh "$config" --product TabtopApp
+scripts/swift-build.sh "$config" --product tabtop
+binaries="$(scripts/swift-build.sh "$config" --show-bin-path)"
 
 staging="$(mktemp -d)/Tabtop.app"
 mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Helpers"
-cp .build/release/TabtopApp "$staging/Contents/MacOS/Tabtop"
-cp .build/release/tabtop "$staging/Contents/Helpers/tabtop"
+cp "$binaries/TabtopApp" "$staging/Contents/MacOS/Tabtop"
+cp "$binaries/tabtop" "$staging/Contents/Helpers/tabtop"
 cat > "$staging/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -33,21 +37,34 @@ cat > "$staging/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-identities="$(security find-identity -v -p codesigning)"
-identity="$(grep -m1 '"Developer ID Application:' <<<"$identities" | awk '{print $2}' || true)"
-kind="Developer ID"
-if [ -z "$identity" ]; then
-    identity="$(grep -m1 '"Apple Development:' <<<"$identities" | awk '{print $2}' || true)"
-    kind="Apple Development"
-fi
-if [ -z "$identity" ]; then
-    identity="-"
-    kind="ad hoc (no Apple certificate found, so macOS may ask for Accessibility again after every rebuild)"
-fi
+case "$sign" in
+    auto)
+        identities="$(security find-identity -v -p codesigning)"
+        identity="$(grep -m1 '"Developer ID Application:' <<<"$identities" | awk '{print $2}' || true)"
+        kind="Developer ID"
+        if [ -z "$identity" ]; then
+            identity="$(grep -m1 '"Apple Development:' <<<"$identities" | awk '{print $2}' || true)"
+            kind="Apple Development"
+        fi
+        if [ -z "$identity" ]; then
+            identity="-"
+            kind="ad hoc (no Apple certificate found, so macOS may ask for Accessibility again after every rebuild)"
+        fi
+        ;;
+    adhoc)
+        identity="-"
+        kind="ad hoc (macOS may ask for Accessibility again after every rebuild)"
+        ;;
+    *)
+        identity="$sign"
+        kind="$sign"
+        ;;
+esac
 codesign --force --timestamp=none --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
 codesign --force --timestamp=none --sign "$identity" "$staging"
 codesign --verify --strict "$staging"
 
+scripts/stop-if-running.sh "$app"
 mkdir -p dist
 rm -rf "$app"
 mv "$staging" "$app"

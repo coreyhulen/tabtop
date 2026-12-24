@@ -8,6 +8,7 @@ exclude:
   - scripts
   - dist
   - Package.swift
+  - Makefile
   - CLAUDE.md
 kramdown:
   typographic_symbols:

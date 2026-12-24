@@ -40,10 +40,22 @@ In Terminal:
 
     git clone https://github.com/coreyhulen/tabtop.git
     cd tabtop
-    scripts/build-app.sh
-    open dist/Tabtop.app
+    make run
 
-To keep it, move `dist/Tabtop.app` to your Applications folder before you go on.
+This builds `dist/Tabtop.app` and opens it. To keep Tabtop, use `make install` instead, which copies it to your Applications
+folder, and open it from there.
+
+`make` lists every command. These options go after a command, as in `make app CONFIG=debug SIGN=adhoc`:
+
+| Option | Choices |
+| --- | --- |
+| `CONFIG` | `release` or `debug` |
+| `SIGN` | `auto` picks your Apple certificate, `adhoc` uses none, or give the name of a certificate |
+| `ARCH` | `native` for this Mac, `arm64` for Apple silicon, `x86_64` for Intel, or `universal` for both |
+| `DEST` | The folder for `make install` and `make uninstall` |
+
+The Intel version builds, but nobody has run it. No command replaces or deletes a Tabtop that is running. Quit it from its
+menu bar icon first.
 
 ### The Accessibility permission
 
@@ -130,7 +142,7 @@ first, and keeps a copy of the setup it replaces.
 1. Turn off Open Tabtop at login in Settings > General, if you turned it on.
 2. If you installed the command, find its link with `which tabtop` and delete it.
 3. Quit Tabtop, so that your windows go back.
-4. Delete Tabtop.app, and the folder `~/Library/Application Support/Tabtop`.
+4. Delete Tabtop.app, or run `make uninstall`. Then delete the folder `~/Library/Application Support/Tabtop`.
 5. Remove Tabtop under System Settings > Privacy & Security > Accessibility, and from any AI app you connected.
 
 ## Known limits
