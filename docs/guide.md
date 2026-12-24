@@ -104,6 +104,9 @@ A tab is named after its apps until you rename it. Clear the name to go back to 
 - `Desk` is used only on the main thread. App threads report back to it. Each move carries a version,
   so a late answer to an old move is ignored.
 - A newer switch cancels moves that have not been sent. Those windows stay "unknown" and are sent again.
+- macOS lists only the windows of the current Space. A full screen window Tabtop knew before it restarted keeps its tab
+  anyway, and selecting that tab brings its app to the front.
+- Selecting a tab prefers its full screen window over its floating windows, unless you picked a floating one.
 - Corrections and refocusing are limited per period, so Tabtop never fights an app forever.
 - Parked windows leave a line 1 point wide and up to about 52 points tall, because macOS keeps a title bar's
   height on screen.

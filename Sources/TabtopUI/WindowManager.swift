@@ -73,6 +73,8 @@ final class WindowManager {
         DisplayArea.keepingKnownBars(currentDisplays(), from: desk.displays)
     }
 
+    private var frontmostPID: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     func start() {
@@ -129,7 +131,9 @@ final class WindowManager {
         onApp(NSWorkspace.didHideApplicationNotification) { [weak self] in self?.setHidden($0, true) }
         onApp(NSWorkspace.didUnhideApplicationNotification) { [weak self] in self?.setHidden($0, false) }
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification) { [weak self] _ in
-            self?.sessions.values.forEach { self?.refresh($0) }
+            guard let self else { return }
+            self.sessions.values.forEach { self.refresh($0) }
+            if let front = self.frontmostPID.flatMap({ self.sessions[$0] }) { self.checkFocus(front) }
         }
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidWakeNotification) { [weak self] _ in self?.displaysMayHaveChanged() }
@@ -404,6 +408,7 @@ final class WindowManager {
         }
         guard let snapshot else {
             session.failedReads += 1
+            handle(adoptFullScreenWindows(of: session, except: []), trigger: "full screen")
             if arrival == .opened { session.arrival = .opened }
             if session.failedReads <= 5 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(session.failedReads)) { [weak self] in
@@ -442,6 +447,9 @@ final class WindowManager {
             outcome = Outcome(needsPlan: outcome.needsPlan || removed.needsPlan, refocus: outcome.refocus || removed.refocus,
                               isWaiting: outcome.isWaiting)
         }
+        let fullScreen = adoptFullScreenWindows(of: session, except: Set(snapshot.map(\.window.id)))
+        outcome = Outcome(needsPlan: outcome.needsPlan || fullScreen.needsPlan, refocus: outcome.refocus || fullScreen.refocus,
+                          isWaiting: outcome.isWaiting || fullScreen.isWaiting)
         if session.app.isHidden { _ = desk.setHidden(pid: session.worker.pid, true, now: now) }
         handle(outcome, trigger: "windows changed")
         if outcome.isWaiting {
@@ -450,6 +458,16 @@ final class WindowManager {
             }
         }
         if isNew && !outcome.isWaiting { checkFocus(session) }
+    }
+
+    private func adoptFullScreenWindows(of session: Session, except seen: Set<WindowID>) -> Outcome {
+        guard displaySettle == nil else { return Outcome() }
+        let pid = session.worker.pid
+        let found = Engine.fullScreenWindowsOnOtherSpaces(among: desk.unseenWindows(pid: pid).subtracting(seen), of: pid)
+        guard !found.isEmpty else { return Outcome() }
+        return desk.observe(found.sorted { $0.key < $1.key }.map { id, frame in
+            WindowInfo(id: id, pid: pid, bundleID: session.bundleID, frame: frame, isFullScreen: true, isUnread: true)
+        }, arrival: .existing, versions: [:], now: now)
     }
 
     private func checkFocus(_ session: Session) {
@@ -514,7 +532,7 @@ final class WindowManager {
         if empty == nil || outcome.refocus { onEmptyTab(empty) }
     }
 
-    enum Focusing { case whenViewChanges, always, never, onlyIfLost }
+    enum Focusing { case whenViewChanges, whenOutOfView, always, never, onlyIfLost }
 
     @discardableResult
     func perform(_ action: Action, focusing: Focusing? = nil) throws -> ActionResult {
@@ -552,6 +570,7 @@ final class WindowManager {
         let asksForFocus: Bool
         switch focusing {
         case .whenViewChanges: asksForFocus = changed || lostFocus
+        case .whenOutOfView: asksForFocus = changed || lostFocus || frontmostPID.map { !desk.isInView(pid: $0) } ?? true
         case .always: asksForFocus = true
         case .never: asksForFocus = false
         case .onlyIfLost: asksForFocus = lostFocus
@@ -562,7 +581,7 @@ final class WindowManager {
             refresh(session)
         }
         let empty = desk.emptyFocusedTab
-        if empty == nil || [.whenViewChanges, .always].contains(focusing) && (changed || lostFocus) { onEmptyTab(empty) }
+        if empty == nil || [.whenViewChanges, .whenOutOfView, .always].contains(focusing) && (changed || lostFocus) { onEmptyTab(empty) }
     }
 
     func pick(bundleID: String, launch: () -> Void) {
@@ -610,6 +629,12 @@ final class WindowManager {
         }
     }
 
+    private func focusJob(for id: WindowID) -> (worker: AppWorker, perform: () -> Void)? {
+        if let target = targets([id]).first { return (target.worker, { target.worker.focus(target.window) }) }
+        guard let worker = desk.records[id].flatMap({ sessions[$0.info.pid] })?.worker else { return nil }
+        return (worker, worker.bringToFront)
+    }
+
     private func move(for order: MoveOrder) -> Move? {
         guard let pid = desk.records[order.window]?.info.pid, let session = sessions[pid],
               let window = session.windows[order.window] else { return nil }
@@ -643,7 +668,7 @@ final class WindowManager {
         let parks = batch(plan.parks)
         let engine = engine
         let epoch = engine.supersedeMoves()
-        let focus = plan.focus.flatMap { targets([$0]).first }
+        let focus = plan.focus.flatMap(focusJob)
         let raised = plan.raises.filter { !appsThatStealFocus.contains(desk.records[$0]?.info.bundleID ?? "") }
         let raises = targets(raised)
         let focusesFloater = plan.focus.map { desk.records[$0]?.tile == nil } ?? false
@@ -676,7 +701,7 @@ final class WindowManager {
             if let focus {
                 focus.worker.submit {
                     guard focusEpoch.current == focusTurn else { return }
-                    focus.worker.focus(focus.window)
+                    focus.perform()
                     if !focusesFloater { raiseFloaters() }
                 }
             }
@@ -731,6 +756,7 @@ final class WindowManager {
 extension Action {
     var focusing: WindowManager.Focusing {
         switch kind {
+        case .selectTab: return .whenOutOfView
         case .focusWindow, .focusSide, .floatWindow, .maximizeWindow: return .always
         case .change, .setShortcut, .clearShortcut, .resetShortcuts, .applyDefaults, .moveRule, .removeRule, .applyConfig: return .never
         default: return .whenViewChanges
