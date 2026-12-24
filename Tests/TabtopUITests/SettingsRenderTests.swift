@@ -22,7 +22,7 @@ final class SettingsTests: XCTestCase {
                                  looks: apps.mapValues { AppLook(name: $0, icon: icon) })
         }
         model = SettingsModel(state: state(),
-                              loginStatus: { login.isOn ? .on : .off },
+                              loginStatus: { login.isOn ? .on : .off }, commandStatus: { .missing },
                               hasAccess: true, accepts: accepts, taken: { taken }) { action in
             if case .openAtLogin(let value) = action {
                 login.calls.append(value)
@@ -51,7 +51,7 @@ final class SettingsTests: XCTestCase {
         return box
     }
 
-    private func crowdedModel(rules: Int = 14, perform: @escaping (Action) throws -> ActionResult = { _ in ActionResult() }) -> SettingsModel {
+    private func crowdedModel(rules: Int = 14, command: @autoclosure @escaping () -> CommandLink.Status = .missing, perform: @escaping (Action) throws -> ActionResult = { _ in ActionResult() }) -> SettingsModel {
         let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
         var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
         while desk.workspaces.strips[0].tabs.count < 9 { desk.workspaces.addTab() }
@@ -64,7 +64,7 @@ final class SettingsTests: XCTestCase {
             settings: desk.workspaces.settings, rules: desk.workspaces.rules,
             tabs: tabs.enumerated().map { .init(id: $1, name: "\($0 + 1). Chrome / iTerm2 / Obsidian / Visual Studio Code (Built-in Retina Display)") },
             looks: Dictionary(uniqueKeysWithValues: (0..<rules).map { ("app\($0)", AppLook(name: names[$0 % 5], icon: icon)) }))
-        let model = SettingsModel(state: state, loginStatus: { .needsApproval }, hasAccess: false,
+        let model = SettingsModel(state: state, loginStatus: { .needsApproval }, commandStatus: command, hasAccess: false,
                                   accepts: { _ in true }, taken: { [] }, perform: perform)
         model.apps = names.map { InstalledApp(url: URL(fileURLWithPath: "/a"), name: $0 + " Application", bundleID: $0) }
         model.state.aiChanges = [
@@ -221,6 +221,50 @@ final class SettingsTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testTheCommandRowFitsInEveryState() throws {
+        let link = "/opt/homebrew/bin/tabtop"
+        let states: [(name: String, status: CommandLink.Status, problem: String?)] = [
+            ("missing", .missing, nil), ("failed", .missing, "No usual folder on your PATH can be written to, so nothing was made."),
+            ("installed", .installed(at: link), nil), ("other-copy", .otherCopy(at: link, app: "/Applications/Tabtop.app"), nil), ("taken", .taken(at: link), nil),
+        ]
+        for state in states {
+            for dark in [false, true] {
+                let model = crowdedModel(command: state.status)
+                model.commandProblem = state.problem
+                model.setupProblem = nil
+                model.login = .off
+                let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { SettingsWindow.smallest }, save: { _ in })) {}
+                settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                settings.window.setContentSize(NSSize(width: SettingsWindow.smallest.width, height: 800))
+                settle()
+                let view = try XCTUnwrap((settings.window.contentViewController as? NSTabViewController)?.tabViewItems[0].viewController?.view)
+                XCTAssertEqual(problems(in: view, of: view), [], state.name)
+                try picture(settings.window.contentView!.superview!, "command-\(state.name)-\(dark ? "dark" : "light")")
+            }
+        }
+    }
+
+    func testInstallingTheCommandShowsThatItIsInstalledOrWhyNot() {
+        var status = CommandLink.Status.missing
+        var refuses = true
+        let model = crowdedModel(command: status) { action in
+            XCTAssertEqual(action.kind, .installCommand)
+            if refuses { throw ControlError.refused("No folder.") }
+            status = .installed(at: "/bin/tabtop")
+            return ActionResult()
+        }
+        model.installCommand()
+        XCTAssertEqual(model.commandProblem, "No folder.")
+        XCTAssertEqual(model.command, .missing)
+        refuses = false
+        model.installCommand()
+        XCTAssertNil(model.commandProblem)
+        XCTAssertEqual(model.command, .installed(at: "/bin/tabtop"))
+        status = .missing
+        model.refreshStatus()
+        XCTAssertEqual(model.command, .missing)
     }
 
     func testTheImportSummaryFits() throws {

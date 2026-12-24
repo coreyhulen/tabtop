@@ -124,7 +124,7 @@ They act on the display that holds the focused window. Change them in Settings >
 
 ## Command line
 
-Press Install Command in Settings > General. Then:
+Optional, for people who use Terminal or write scripts. Press Install Command in Settings > General. Then:
 
     tabtop tab new "Email" --color steel --icon envelope.fill
     tabtop app assign Mail Email

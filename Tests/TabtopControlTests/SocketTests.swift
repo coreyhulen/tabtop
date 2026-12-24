@@ -300,6 +300,30 @@ final class CommandLinkTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: bin + "/tabtop"), "/no/such/file")
     }
 
+    func testStatusTellsAMissingAnInstalledAndATakenCommandApart() throws {
+        let link = bin + "/tabtop"
+        func status() -> CommandLink.Status { CommandLink.status(of: command, in: [other, bin]) }
+        XCTAssertEqual(status(), .missing)
+        _ = try CommandLink.install(command: command, path: [bin], folder: bin)
+        XCTAssertEqual(status(), .installed(at: link))
+        try FileManager.default.removeItem(atPath: link)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/Old/Tabtop.app/Contents/Helpers/tabtop")
+        XCTAssertEqual(status(), .otherCopy(at: link, app: "/Old/Tabtop.app"))
+        try Data("mine".utf8).write(to: URL(fileURLWithPath: other + "/tabtop"))
+        XCTAssertEqual(status(), .taken(at: other + "/tabtop"))
+    }
+
+    func testRefusingAnotherCopysLinkSaysWhatToDoAndKeepsTheLink() throws {
+        let link = bin + "/tabtop"
+        let old = "/Old/Tabtop.app/Contents/Helpers/tabtop"
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: old)
+        XCTAssertThrowsError(try CommandLink.install(command: command, path: [bin], folder: bin)) {
+            let message = ($0 as? ControlError)?.message ?? ""
+            XCTAssertTrue(message.contains("/Old/Tabtop.app") && message.contains("delete \(link)"), message)
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link), old)
+    }
+
     func testFolderMustBeOnThePath() {
         XCTAssertThrowsError(try CommandLink.install(command: command, path: [other], folder: bin))
         XCTAssertThrowsError(try CommandLink.make(to: folder.appendingPathComponent("missing"), in: bin))

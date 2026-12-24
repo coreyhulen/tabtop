@@ -44,11 +44,9 @@ struct GeneralSettings: View {
                 SectionNote("You still see them. Viewers see gray boxes instead, also in screenshots, and do not see Tabtop's menus, hover text or windows. App icons stay visible. Try a short recording before you rely on it.")
             }
             Section {
-                LabeledContent("Use “tabtop” in Terminal") {
-                    Button("Install Command", action: model.installCommand)
-                }
-            } footer: {
-                SectionNote(model.commandNote ?? "Makes a link in a folder where Terminal looks for commands. It replaces nothing.")
+                CommandRow(status: model.command, problem: model.commandProblem, install: model.installCommand)
+            } header: { Text("Terminal command (optional)") } footer: {
+                SectionNote("For people who type commands in Terminal or write scripts. Tabtop works the same without it.")
             }
             Section {
                 LabeledContent("Save this setup to a file") { Button("Export…", action: model.exportSetup) }
@@ -64,6 +62,34 @@ struct GeneralSettings: View {
             }
         }.formStyle(.grouped)
             .sheet(item: $model.importing) { ImportView(waiting: $0, cancel: model.cancelImport, accept: model.finishImport) }
+    }
+}
+
+struct CommandRow: View {
+    let status: CommandLink.Status
+    let problem: String?
+    let install: () -> Void
+
+    var body: some View {
+        LabeledContent {
+            switch status {
+            case .missing: Button("Install Command", action: install)
+            case .installed: Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            case .otherCopy, .taken: Text("Not installed")
+            }
+        } label: {
+            Text("Control Tabtop by typing “tabtop” in Terminal")
+            Text(explanation).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+        if status == .missing, let problem { Text(problem).foregroundStyle(.red).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    var explanation: String {
+        switch status {
+        case .missing: return "For example, “tabtop tab new Email” makes a tab named Email. Install Command adds one small link so that Terminal can find “tabtop”. It replaces nothing."
+        case .installed(let link): return "Open a new Terminal window and type “tabtop --help” to see what it can do. To remove the command, delete \(link)."
+        case .otherCopy, .taken: return status.problem ?? ""
+        }
     }
 }
 

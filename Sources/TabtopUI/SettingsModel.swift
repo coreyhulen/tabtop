@@ -103,7 +103,8 @@ final class SettingsModel: ObservableObject {
     @Published var apps: [InstalledApp]
     @Published var login: LoginStatus
     @Published var loginProblem: String?
-    @Published var commandNote: String?
+    @Published var command: CommandLink.Status
+    @Published var commandProblem: String?
     @Published var undoProblem: String?
     @Published var updateProblem: String?
     @Published var aiApp = AIApp.claudeCode
@@ -128,21 +129,25 @@ final class SettingsModel: ObservableObject {
     var panels = SetupPanels.none
     var pauseShortcuts: (Bool) -> Void = { _ in }
     private let loginStatus: () -> LoginStatus
+    private let commandStatus: () -> CommandLink.Status
     private let accepts: (Shortcut) -> Bool
     private let taken: () -> Set<Shortcut>
     private var keyMonitor: Any?
 
-    init(state: SettingsState, apps: [InstalledApp] = [], loginStatus: @escaping () -> LoginStatus = LoginStatus.current, hasAccess: Bool = Engine.isTrusted,
+    init(state: SettingsState, apps: [InstalledApp] = [], loginStatus: @escaping () -> LoginStatus = LoginStatus.current,
+         commandStatus: @escaping () -> CommandLink.Status, hasAccess: Bool = Engine.isTrusted,
          accepts: @escaping (Shortcut) -> Bool = HotKeys.accepts, taken: @escaping () -> Set<Shortcut> = HotKeys.usedByMacOS,
          perform: @escaping (Action) throws -> ActionResult) {
         self.state = state
         self.apps = apps
         self.loginStatus = loginStatus
+        self.commandStatus = commandStatus
         self.hasAccess = hasAccess
         self.accepts = accepts
         self.taken = taken
         self.perform = perform
         login = loginStatus()
+        command = commandStatus()
     }
 
     func act(_ action: Action) { _ = try? perform(action) }
@@ -156,6 +161,7 @@ final class SettingsModel: ObservableObject {
 
     func refreshStatus() {
         login = loginStatus()
+        command = commandStatus()
         hasAccess = Engine.isTrusted
     }
 
@@ -184,7 +190,10 @@ final class SettingsModel: ObservableObject {
     func checkForUpdates() { updateProblem = problem(with: .checkForUpdates) }
     func installUpdate() { updateProblem = problem(with: .installUpdate) }
 
-    func installCommand() { do { commandNote = try perform(.installCommand).note } catch { commandNote = Self.explain(error) } }
+    func installCommand() {
+        commandProblem = problem(with: .installCommand)
+        command = commandStatus()
+    }
 
     func exportSetup() {
         setupProblem = nil

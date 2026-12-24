@@ -28,6 +28,8 @@ enum Outside {
 
     static func installCommand() throws -> String { try CommandLink.install(command: command, path: CommandLink.pathsMacOSUses()) }
 
+    static func commandStatus() -> CommandLink.Status { CommandLink.status(of: command, in: CommandLink.foldersToLookIn()) }
+
     static func quit() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) } }
 
     private static let swap = """
