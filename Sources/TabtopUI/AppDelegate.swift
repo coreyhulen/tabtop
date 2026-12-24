@@ -196,7 +196,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func showSettings(_ section: SettingsSection? = nil, on screen: NSScreen?) {
-        guard let manager else { return }
+        guard manager != nil else { return }
         if settingsWindow == nil {
             let model = SettingsModel(state: settingsState()) { [weak self] action in
                 guard let self else { return ActionResult() }
