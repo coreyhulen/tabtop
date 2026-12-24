@@ -180,6 +180,21 @@ struct GroupMenuBuilder {
     }
 }
 
+struct BarMenuBuilder {
+    let display: DisplayID
+    let act: (Action) -> Void
+    let newGroup: () -> Void
+    let openSettings: () -> Void
+
+    func build() -> NSMenu {
+        .make("", [
+            ActionItem("New Tab") { act(.newTab(on: display)) },
+            ActionItem("New Tab Group", newGroup),
+            ActionItem("Settings…", openSettings),
+        ])
+    }
+}
+
 struct TabMenuBuilder {
     let desk: Desk
     let tab: Tab

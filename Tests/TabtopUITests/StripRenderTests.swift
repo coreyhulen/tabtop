@@ -449,6 +449,17 @@ final class TabMenuTests: XCTestCase {
         }
     }
 
+    func testTheBarMenuHoldsNewTabNewTabGroupAndSettings() {
+        var actions: [Action] = []
+        var pressed: [String] = []
+        let menu = BarMenuBuilder(display: "A", act: { actions.append($0) }, newGroup: { pressed.append("group") }, openSettings: { pressed.append("settings") }).build()
+        XCTAssertEqual(menu.items.map(\.title), ["New Tab", "New Tab Group", "Settings…"])
+        XCTAssertTrue(menu.items.allSatisfy(\.isEnabled))
+        menu.items.forEach(press)
+        XCTAssertEqual(actions, [.newTab(on: "A")])
+        XCTAssertEqual(pressed, ["group", "settings"])
+    }
+
     func testGroupMenus() {
         var desk = desk()
         let tab = desk.workspaces.strips[0].tabs[0].id

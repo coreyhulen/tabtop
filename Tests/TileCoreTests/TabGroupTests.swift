@@ -48,6 +48,23 @@ final class TabGroupTests: XCTestCase {
         assertGroupsAreTidy(w)
     }
 
+    func testANewTabInANewGroupGoesToTheEndOfItsDisplayAndIsAloneInTheGroup() throws {
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        var desk = Desk(displays: ["A", "B"].map { DisplayArea(id: $0, bounds: area, usable: area) })
+        try desk.perform(.newGroup(desk.workspaces.strips[1].tabs[0].id))
+        for selects in [false, true] {
+            let before = desk.workspaces.strips[1].activeID
+            let made = try desk.perform(.newTabInNewGroup(on: "B", selects: selects))
+            let (tab, group) = (try XCTUnwrap(made.tab), try XCTUnwrap(made.group))
+            XCTAssertEqual(desk.workspaces.strips[1].tabs.last?.id, tab)
+            XCTAssertEqual(desk.workspaces.members(of: group), [tab])
+            XCTAssertEqual(desk.workspaces.strips[1].activeID, selects ? tab : before)
+            assertGroupsAreTidy(desk.workspaces)
+        }
+        XCTAssertEqual(desk.workspaces.strips[0].tabs.count, 1)
+        XCTAssertThrowsError(try desk.perform(.newTabInNewGroup(on: "nowhere")))
+    }
+
     func testNewGroupsGetDifferentColors() {
         var w = make(7)
         for tab in w.strips[0].tabs { w.addToNewGroup(tab.id) }

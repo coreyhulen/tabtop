@@ -89,6 +89,7 @@ final class CoverageTests: ControlTestCase {
         ["tab", "color", "2", "#abcdef"], ["tab", "icon", "2", "🎉"], ["tab", "move", "2", "1"], ["tab", "move", "2", "right"],
         ["tab", "duplicate", "2", "--select"], ["tab", "send", "2", "2"],
         ["group", "new", "3", "--name", "N", "--color", "#111111", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
+        ["group", "new-with-tab", "--name", "N", "--color", "#111111", "--icon", "star.fill", "--display", "2", "--select"],
         ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "icon", "G", "🎉"],
         ["group", "select", "G"], ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
@@ -178,7 +179,7 @@ final class CoverageTests: ControlTestCase {
     }
 
     func testOnlyListedCommandsAskForFocus() throws {
-        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "group select", "window focus", "app open", "settings open", "layout edit", "open-link"]
+        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-with-tab", "group new-tab", "group select", "window focus", "app open", "settings open", "layout edit", "open-link"]
         for words in Self.samples {
             prepare()
             host.focusAsked = 0
@@ -361,6 +362,19 @@ final class CommandTests: ControlTestCase {
         XCTAssertNil(looks[1]?.icon)
         XCTAssertEqual(looks[1]?.color, .olive)
         XCTAssertEqual(looks[2]?.icon, "star.fill")
+    }
+
+    func testAGroupMadeWithANewTabStaysInTheBackgroundUnlessSelected() throws {
+        let before = host.desk.workspaces.strips[0]
+        ok("group", "new-with-tab", "--name", "G")
+        let strip = host.desk.workspaces.strips[0]
+        XCTAssertEqual(strip.tabs.count, before.tabs.count + 1)
+        XCTAssertEqual(strip.activeID, before.activeID)
+        let group = try XCTUnwrap(host.desk.workspaces.group(of: strip.tabs.last!.id))
+        XCTAssertEqual(group.name, "G")
+        XCTAssertEqual(host.desk.workspaces.members(of: group.id), [strip.tabs.last!.id])
+        ok("group", "new-with-tab", "--select")
+        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, host.desk.workspaces.strips[0].tabs.last!.id)
     }
 
     func testMovingInAndOutOfGroups() {

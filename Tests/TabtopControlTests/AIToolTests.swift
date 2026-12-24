@@ -40,6 +40,7 @@ final class AIToolTests: AITestCase {
         ("close_tabs", ["operation": "tab_close", "tab": 2]), ("close_tabs", ["operation": "tab_close_others", "tab": 2]),
         ("close_tabs", ["operation": "tab_close_right", "tab": 1]), ("close_tabs", ["operation": "group_close", "group": "G"]),
         ("edit_groups", ["operation": "new", "tab": 3, "name": "N", "color": "#111111", "icon": "star.fill"]), ("edit_groups", ["operation": "add", "tab": 3, "group": "G"]),
+        ("edit_groups", ["operation": "new_with_tab", "name": "N", "color": "#111111", "icon": "star.fill", "display": 2, "select": true]),
         ("edit_groups", ["operation": "remove", "tab": 2]), ("edit_groups", ["operation": "new_tab", "group": "G", "select": true]),
         ("edit_groups", ["operation": "rename", "group": "G", "name": "H"]), ("edit_groups", ["operation": "color", "group": "G", "color": "red"]),
         ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "collapse", "group": "G"]),
