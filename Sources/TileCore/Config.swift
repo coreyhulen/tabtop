@@ -119,14 +119,6 @@ extension LayoutKind {
     }
 }
 
-extension TabColor {
-    public init?(text: String) {
-        if let color = Self.allCases.first(where: { $0.name == text.lowercased() }) { self = color; return }
-        guard let rgb = RGB(hex: text) else { return nil }
-        self.init(custom: rgb)
-    }
-}
-
 extension Desk {
     public var config: Config {
         let settings = workspaces.settings
@@ -207,7 +199,7 @@ extension Desk {
                 guard groupIDs[group.id] == nil else { throw fail("Two groups have the id “\(group.id)”.") }
                 let id = UUID(uuidString: group.id) ?? UUID()
                 groupIDs[group.id] = id
-                var new = TabGroup(id: id, color: try color(group.color ?? "blue"))
+                var new = TabGroup(id: id, color: try group.color.map(color) ?? .steel)
                 new.name = try name(group.name)
                 new.icon = group.icon
                 new.isCollapsed = group.collapsed ?? false

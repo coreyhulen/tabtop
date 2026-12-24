@@ -35,12 +35,12 @@ final class WorkspacesTests: XCTestCase {
 
     func testDuplicateCopiesOnlyTheLook() {
         var w = make(["1", "2"])
-        w.setColor(.red, for: id(w, "1"))
+        w.setColor(.rust, for: id(w, "1"))
         w.setIcon("star", for: id(w, "1"))
         w.assign(7, to: id(w, "1"))
         w.setAppRule("app", tab: id(w, "1"))
         let copy = w.addTab(after: id(w, "1"), copying: id(w, "1"))!
-        XCTAssertEqual(w.tab(copy)?.color, .red)
+        XCTAssertEqual(w.tab(copy)?.color, .rust)
         XCTAssertEqual(w.tab(copy)?.icon, "star")
         XCTAssertEqual(w.tab(copy)?.name, "1")
         XCTAssertTrue(w.windows(in: copy).isEmpty)

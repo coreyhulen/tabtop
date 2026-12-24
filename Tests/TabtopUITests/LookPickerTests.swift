@@ -29,6 +29,11 @@ final class LookPickerTests: XCTestCase {
         for icon in IconCatalog.common { XCTAssertTrue(catalog.symbols.contains { $0.icon == icon.symbol }, icon.symbol) }
     }
 
+    func testEveryEmojiForNewGroupsIsAnIcon() {
+        XCTAssertEqual(GroupEmoji.all.filter { !IconCatalog.isUsable($0) || !IconCatalog.isEmoji($0) }, [])
+        XCTAssertEqual(Set(GroupEmoji.all).count, GroupEmoji.all.count)
+    }
+
     func testAMissingListFallsBackToTheCommonIcons() {
         XCTAssertEqual(IconCatalog.load(from: URL(fileURLWithPath: "/nowhere")).symbols.map(\.icon), IconCatalog.common.map(\.symbol))
     }
@@ -77,8 +82,8 @@ final class LookPickerTests: XCTestCase {
     func testTheColorPickerReportsChangesToTheItemItBeganWith() {
         let picker = ColorPicker()
         var events: [String] = []
-        picker.begin(from: .red, change: { events.append("a \($0.name)") }) { events.append("a done \($0?.name ?? "none")") }
-        picker.update(to: TabColor.red.nsColor)
+        picker.begin(from: .rust, change: { events.append("a \($0.name)") }) { events.append("a done \($0?.name ?? "none")") }
+        picker.update(to: TabColor.rust.nsColor)
         picker.update(to: NSColor(srgbRed: 1, green: 0.5, blue: 0, alpha: 0.2))
         picker.update(to: NSColor(srgbRed: 1, green: 0.5, blue: 0, alpha: 1))
         picker.begin(from: nil, change: { events.append("b \($0.name)") }) { events.append("b done \($0?.name ?? "none")") }

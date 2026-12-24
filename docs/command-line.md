@@ -9,7 +9,7 @@ folder on your PATH, and replaces nothing. For zsh completion, add this to `~/.z
 Examples:
 
     tabtop window frame 1234 --at top-right --width 40% --height 50%
-    tabtop tab new "Email" --color blue --icon envelope.fill
+    tabtop tab new "Email" --color steel --icon envelope.fill
     tabtop app assign Mail Email
     tabtop app assign "Google Chrome" Work --number 2 --area right
     tabtop layout set Email 33-67

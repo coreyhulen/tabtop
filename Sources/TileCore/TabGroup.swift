@@ -78,9 +78,10 @@ extension Workspaces {
     mutating func addToNewGroup(_ tab: TabID) -> GroupID? {
         guard strip(holding: tab)?.index(of: tab) != nil else { return nil }
         let used = allGroups.map(\.color)
-        let choices = TabColor.allCases.filter { $0 != .gray }
+        let choices = TabColor.allCases.filter { $0 != .gunmetal }
         let color = choices.min { a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count }!
-        let group = TabGroup(color: color)
+        var group = TabGroup(color: color)
+        group.icon = GroupEmoji.random(avoiding: allGroups.compactMap(\.icon))
         saveGroup(group)
         editTab(tab) { $0.group = group.id }
         tidyGroups()
