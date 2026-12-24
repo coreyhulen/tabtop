@@ -257,6 +257,12 @@ public enum Commands {
         },
         command("window maximize", "Fill the tab with a window.", [window], actions: [.maximizeWindow]) { try onWindow($0, "Maximized") { .maximizeWindow($0, true) } },
         command("window unmaximize", "Put a maximized window back.", [window], actions: [.maximizeWindow]) { try onWindow($0, "Put back") { .maximizeWindow($0, false) } },
+        command("window fill", "Fill the screen with a window and hide the strip, without macOS full screen.", [window], actions: [.fillScreen]) {
+            try onWindow($0, "Filled the screen with") { .fillScreen($0, true) }
+        },
+        command("window unfill", "Put a window that fills the screen back.", [window], actions: [.fillScreen]) {
+            try onWindow($0, "Put back") { .fillScreen($0, false) }
+        },
         command("window always-float", "Make a rule that floats this window.", [window, .argument("value", .switchedOn, "on or off.")],
                 actions: [.alwaysFloatWindow]) { call in
             try onWindow(call, "Changed the rule of") { .alwaysFloatWindow($0, call.isOn("value")) }

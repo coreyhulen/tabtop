@@ -61,7 +61,8 @@ public struct TabLayout: Codable, Equatable {
     public internal(set) var tilesNewWindows = true
     public internal(set) var slots: [[WindowID]] = []
     public internal(set) var floating: Set<WindowID> = []
-    public internal(set) var maximized: WindowID?
+    public internal(set) var maximized: WindowID? { didSet { if maximized != oldValue { fillsScreen = nil } } }
+    var fillsScreen: Bool?
     var seats: [WindowID: Int] = [:]
     var shares: [String: Shares] = [:]
     var keepsStacks: Bool?
@@ -70,6 +71,8 @@ public struct TabLayout: Codable, Equatable {
     static let smallest = CGSize(width: 160, height: 100)
 
     public init(kind: LayoutKind) { self.kind = kind }
+
+    public var filled: WindowID? { fillsScreen == true ? maximized : nil }
 
     public func slot(of id: WindowID) -> Int? { slots.firstIndex { $0.contains(id) } }
 

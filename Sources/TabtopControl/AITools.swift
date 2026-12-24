@@ -63,9 +63,10 @@ enum AITools {
             "group send", "group ungroup",
         ]),
         operations("edit_windows", "Move and arrange windows", """
-            Focus, send, float, tile, maximize or place one window. A floating window's place is in points from the top left of the tab area, or in percent of it. \
+            Focus, send, float, tile, maximize or place one window, or fill the screen with it. A floating window's place is in points from the top left of the tab area, or in percent of it. \
             Windows cannot be closed or typed into.
-            """, ["window focus", "window swap", "window send", "window new-tab", "window float", "window tile", "window maximize", "window unmaximize", "window frame"]),
+            """, ["window focus", "window swap", "window send", "window new-tab", "window float", "window tile", "window maximize", "window unmaximize", "window fill", "window unfill",
+                "window frame"]),
         operations("edit_layout", "Change a tab's layout", "Change how one tab arranges its tiled windows. To see the result first, use apply_layout with dry_run.", [
             "layout set", "layout next", "layout order", "layout even", "layout gap", "layout widths", "layout heights", "layout new-windows", "layout apply-defaults",
         ]),

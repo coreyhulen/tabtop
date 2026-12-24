@@ -404,8 +404,9 @@ final class DeskLayoutTests: DeskTestCase {
         mac.smallest[4] = CGSize(width: 900, height: 300)
         for step in 0..<400 {
             let now = Double(step) * 3
-            switch Int.random(in: 0..<10) {
+            switch Int.random(in: 0..<11) {
             case 0: desk.workspaces.select(tabs.randomElement()!)
+            case 10: desk.toggleFilling()
             case 1: desk.setLayout(LayoutKind.allCases.randomElement()!, of: tabs.randomElement()!)
             case 2: desk.moveByHand(WindowID.random(in: 1...8), to: tabs.randomElement()!)
             case 3: desk.toggleFloating()

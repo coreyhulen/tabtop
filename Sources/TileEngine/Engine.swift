@@ -57,10 +57,7 @@ public final class Engine {
     public static func fullScreenWindowsOnOtherSpaces(among ids: Set<CGWindowID>, of pid: pid_t) -> [CGWindowID: CGRect] {
         guard !ids.isEmpty else { return [:] }
         let areas = fullScreenAreas
-        var pointers = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
-        let list = CFArrayCreate(nil, &pointers, pointers.count, nil)
-        let found = CGWindowListCreateDescriptionFromArray(list) as? [[String: Any]] ?? []
-        return found.reduce(into: [:]) { frames, info in
+        return descriptions(of: ids).reduce(into: [:]) { frames, info in
             guard let id = info[kCGWindowNumber as String] as? CGWindowID, info[kCGWindowOwnerPID as String] as? pid_t == pid,
                   info[kCGWindowIsOnscreen as String] as? Bool != true,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
@@ -68,6 +65,21 @@ public final class Engine {
                   areas.contains(where: { Fit.close($0, frame) }) else { return }
             frames[id] = frame
         }
+    }
+
+    public static func framesOnScreen(of ids: Set<CGWindowID>) -> [CGWindowID: CGRect] {
+        guard !ids.isEmpty else { return [:] }
+        return descriptions(of: ids).reduce(into: [:]) { frames, info in
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID, info[kCGWindowIsOnscreen as String] as? Bool == true,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary else { return }
+            frames[id] = CGRect(dictionaryRepresentation: bounds)
+        }
+    }
+
+    private static func descriptions(of ids: Set<CGWindowID>) -> [[String: Any]] {
+        var pointers = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        let list = CFArrayCreate(nil, &pointers, pointers.count, nil)
+        return CGWindowListCreateDescriptionFromArray(list) as? [[String: Any]] ?? []
     }
 
     private static var fullScreenAreas: [CGRect] {

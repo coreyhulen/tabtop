@@ -626,7 +626,7 @@ final class ShortcutRuleTests: XCTestCase {
         XCTAssertTrue(shortcuts.areStandard)
         shortcuts.clear(.newTab)
         XCTAssertNoThrow(try shortcuts.set(Shortcuts()[.newTab]!, for: .closeTab))
-        XCTAssertEqual(shortcuts.all.count, 36)
+        XCTAssertEqual(shortcuts.all.count, 37)
         XCTAssertNoThrow(try shortcuts.set(Shortcut(122, []), for: .newTab))
         XCTAssertEqual(shortcuts[.newTab]?.label, "F1")
     }

@@ -19,6 +19,11 @@ public struct DisplayArea: Equatable {
                                           width: usable.width, height: usable.height - height))
     }
 
+    public func usableWithoutStrip(_ height: CGFloat) -> CGRect {
+        let top = max(usable.minY - height, bounds.minY)
+        return CGRect(x: usable.minX, y: top, width: usable.width, height: usable.maxY - top)
+    }
+
     public static func keepingKnownBars(_ new: [DisplayArea], from old: [DisplayArea]) -> [DisplayArea] {
         new.map { area in
             old.first { $0.id == area.id && $0.bounds == area.bounds && area.usable.contains($0.usable) } ?? area

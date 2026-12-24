@@ -4,14 +4,14 @@ import Carbon.HIToolbox
 
 public enum ShortcutAction: Hashable, CaseIterable {
     case goTo(Int), last, next, previous, newTab, closeTab, reopen, moveRight, moveLeft, send(Int)
-    case maximize, float, nextLayout, evenOut, editLayout, focus(Side), swap(Side), desktop
+    case maximize, fillScreen, float, nextLayout, evenOut, editLayout, focus(Side), swap(Side), desktop
 
     public static let positions = 1...8
 
     public static let allCases: [ShortcutAction] = positions.map { .goTo($0) }
         + [.last, .next, .previous, .newTab, .closeTab, .reopen, .moveRight, .moveLeft, .desktop]
         + positions.map { .send($0) }
-        + [.maximize, .float, .nextLayout, .evenOut, .editLayout] + Side.allCases.map { .focus($0) } + Side.allCases.map { .swap($0) }
+        + [.maximize, .fillScreen, .float, .nextLayout, .evenOut, .editLayout] + Side.allCases.map { .focus($0) } + Side.allCases.map { .swap($0) }
 
     public var id: String {
         switch self {
@@ -36,6 +36,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
         case .moveLeft: return "Move tab left"
         case .send(let position): return "Send window to tab \(position)"
         case .maximize: return "Maximize window in tab"
+        case .fillScreen: return "Fill screen with window"
         case .float: return "Float window"
         case .nextLayout: return "Next layout"
         case .evenOut: return "Even out sizes"
@@ -65,6 +66,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
         case .moveRight: return Shortcut(kVK_PageDown, [.controlCommand, .shift])
         case .moveLeft: return Shortcut(kVK_PageUp, [.controlCommand, .shift])
         case .maximize: return Shortcut(kVK_Return, .controlCommand)
+        case .fillScreen: return Shortcut(kVK_Return, [.controlCommand, .shift])
         case .float: return Shortcut(kVK_ANSI_P, .controlCommand)
         case .nextLayout: return Shortcut(kVK_ANSI_L, .controlCommand)
         case .evenOut: return Shortcut(kVK_ANSI_E, .controlCommand)

@@ -49,6 +49,7 @@ final class AIToolTests: AITestCase {
         ("edit_windows", ["operation": "send", "window": 1, "tab": 2]), ("edit_windows", ["operation": "new_tab", "window": 1, "position": 1]),
         ("edit_windows", ["operation": "float", "window": 1]), ("edit_windows", ["operation": "tile", "window": 4]), ("edit_windows", ["operation": "tile", "window": 4, "slot": 1]),
         ("edit_windows", ["operation": "maximize", "window": 1]), ("edit_windows", ["operation": "unmaximize", "window": 1]),
+        ("edit_windows", ["operation": "fill", "window": 1]), ("edit_windows", ["operation": "unfill", "window": 1]),
         ("edit_windows", ["operation": "frame", "window": 4, "x": 10, "y": "10%", "width": "50%", "height": 300]),
         ("edit_layout", ["operation": "set", "tab": 1, "layout": "grid"]), ("edit_layout", ["operation": "next"]), ("edit_layout", ["operation": "order", "windows": [3, 1]]), ("edit_layout", ["operation": "even"]),
         ("edit_layout", ["operation": "gap", "points": 8]), ("edit_layout", ["operation": "widths", "widths": [50, 25, 25]]),

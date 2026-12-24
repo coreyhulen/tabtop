@@ -36,6 +36,7 @@ public enum Action: Equatable {
     case renameGroup(GroupID, String), colorGroup(GroupID, TabColor), iconGroup(GroupID, String?), collapseGroup(GroupID, Bool)
     case moveGroup(GroupID, to: Int), sendGroup(GroupID, to: DisplayID), ungroup(GroupID), closeGroup(GroupID)
     case focusWindow(WindowID), dropWindow(WindowID, DropTarget), floatWindow(WindowID, Bool), maximizeWindow(WindowID, Bool)
+    case fillScreen(WindowID, Bool)
     case placeWindow(WindowID, CGRect), orderWindows(TabID, [[WindowID]])
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
@@ -53,7 +54,7 @@ public enum Action: Equatable {
         case newTab, newTabInGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
         case renameTab, colorTab, iconTab, placeTab, nudgeTab, sendTab, newGroup, joinGroup, leaveGroup
         case renameGroup, colorGroup, iconGroup, collapseGroup, moveGroup, sendGroup, ungroup, closeGroup
-        case focusWindow, dropWindow, floatWindow, maximizeWindow, placeWindow, orderWindows, focusSide, swapSide
+        case focusWindow, dropWindow, floatWindow, maximizeWindow, fillScreen, placeWindow, orderWindows, focusSide, swapSide
         case setLayout, evenOut, setGap, tileNewWindows, setColumns, setRows, applyDefaults
         case assignApp, assignWindow, addWindowRule, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
@@ -91,6 +92,7 @@ public enum Action: Equatable {
         case .dropWindow: return .dropWindow
         case .floatWindow: return .floatWindow
         case .maximizeWindow: return .maximizeWindow
+        case .fillScreen: return .fillScreen
         case .placeWindow: return .placeWindow
         case .orderWindows: return .orderWindows
         case .focusSide: return .focusSide
@@ -180,6 +182,7 @@ extension Desk {
         case .moveLeft: return .nudgeTab(active, by: -1)
         case .desktop: return .showDesktop(strip.display, !workspaces.desktops.contains(strip.display))
         case .maximize: return window.map { .maximizeWindow($0, !isMaximized($0)) }
+        case .fillScreen: return window.map { .fillScreen($0, !isFilling($0)) }
         case .float: return window.map { .floatWindow($0, !isFloating($0)) }
         case .nextLayout: return .setLayout(active, workspaces.layout(of: active).kind.next)
         case .evenOut: return .evenOut(active)
@@ -328,6 +331,10 @@ extension Desk {
         case .maximizeWindow(let window, let value):
             try needWindow(window)
             try need(setMaximized(window, value), "That window cannot be maximized.")
+        case .fillScreen(let window, let value):
+            try needWindow(window)
+            try need(!value || records[window]?.info.isFullScreen != true, "That window is in macOS full screen. Leave that first.")
+            try need(setFilling(window, value), "That window cannot fill the screen.")
         case .placeWindow(let window, let frame):
             try needWindow(window)
             try place(window, at: frame)

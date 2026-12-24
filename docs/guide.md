@@ -46,6 +46,19 @@ it opens, when you float it, and once each time its tab is shown. After that it 
 clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab's right-click menu.
 If it belongs to the same app as the window you used last, it stays behind that window when the tab is shown.
 
+## Filling the screen
+
+Fill Screen in a tab's right-click menu, Ctrl-Shift-Cmd-Return or `tabtop window fill` gives one window the whole screen and
+hides the strip. It does not use macOS full screen, so switching tabs stays instant. Other tabs show the strip as usual.
+
+- Move the pointer to the top edge of the screen to show the strip. It hides again when the pointer moves away.
+- Do the same again to put the window back. So does opening another tiled window in that tab, or changing its layout.
+- macOS draws the menu bar and the Dock above every window. To cover them too, let macOS hide them, under Control Center and
+  Desktop & Dock in System Settings, then quit and reopen Tabtop.
+
+In macOS full screen the strip hides in the same way. At the top edge it appears below the menu bar and the app's title bar.
+Shortcuts work in both.
+
 ## Dragging windows
 
 - Onto a tab: moves the window there. You stay where you are. It changes no rule.
