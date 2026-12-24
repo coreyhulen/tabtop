@@ -48,7 +48,7 @@ In Terminal:
     curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash
 
 This downloads the latest [release](https://github.com/coreyhulen/tabtop/releases), checks its signature and puts Tabtop in
-your Applications folder. To update, use Settings > About, or run it again. It never asks
+your Applications folder. To update, use Settings > About, or run it again. It never takes a pre-release. It never asks
 for your password, and stops if Tabtop is running.
 
 ## Build it yourself

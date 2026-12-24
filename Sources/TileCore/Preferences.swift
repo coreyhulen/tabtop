@@ -6,6 +6,7 @@ public struct Preferences: Codable, Equatable {
     public var switchesToOpenedApps = true
     public var autoCollapsesGroups = true
     public var checksForUpdates = true
+    public var includesPrereleases = false
     public var hidesNamesFromViewers = true
     public var defaultLayout = LayoutKind.even
     public var defaultGap: CGFloat = 0
@@ -34,6 +35,7 @@ public struct Preferences: Codable, Equatable {
         copy.sharesTitlesWithAI = other.sharesTitlesWithAI
         copy.letsAIChangeProtected = other.letsAIChangeProtected
         copy.checksForUpdates = other.checksForUpdates
+        copy.includesPrereleases = other.includesPrereleases
         copy.hidesNamesFromViewers = other.hidesNamesFromViewers
         copy.recentColors = other.recentColors
         return copy
@@ -46,6 +48,7 @@ public struct Preferences: Codable, Equatable {
         switchesToOpenedApps = try values.decodeIfPresent(Bool.self, forKey: .switchesToOpenedApps) ?? switchesToOpenedApps
         autoCollapsesGroups = try values.decodeIfPresent(Bool.self, forKey: .autoCollapsesGroups) ?? autoCollapsesGroups
         checksForUpdates = try values.decodeIfPresent(Bool.self, forKey: .checksForUpdates) ?? checksForUpdates
+        includesPrereleases = try values.decodeIfPresent(Bool.self, forKey: .includesPrereleases) ?? includesPrereleases
         hidesNamesFromViewers = try values.decodeIfPresent(Bool.self, forKey: .hidesNamesFromViewers) ?? hidesNamesFromViewers
         defaultLayout = try values.decodeIfPresent(LayoutKind.self, forKey: .defaultLayout) ?? defaultLayout
         defaultGap = try values.decodeIfPresent(CGFloat.self, forKey: .defaultGap) ?? defaultGap

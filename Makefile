@@ -6,13 +6,14 @@ ARCH := native
 DEST :=
 FILTER :=
 VERBOSE :=
-export CONFIG SIGN ARCH DEST FILTER VERBOSE
+VERSION :=
+export CONFIG SIGN ARCH DEST FILTER VERBOSE VERSION
 
 SHELL := /bin/bash
 QUIET := $(if $(VERBOSE),,@)
 WORK := --scratch-path .build/work
 
-.PHONY: help build app run test test-threads images docs install uninstall release clean check
+.PHONY: help build app run test test-threads images docs install uninstall release release-pre clean check
 .NOTPARALLEL:
 
 help:
@@ -26,7 +27,8 @@ help:
 	@echo "make images        Draw Tabtop with made-up windows and check the pictures"
 	@echo "make docs          Write the command list in docs/commands.md again"
 	@echo "make check         Run what GitHub runs on every push"
-	@echo "make release       Build the version in VERSION for everyone and draft a GitHub release"
+	@echo "make release       Tag main as VERSION, which releases it to everyone"
+	@echo "make release-pre   Tag main as VERSION, which releases it to those who include pre-releases"
 	@echo "make clean         Delete the build files and dist/Tabtop.app"
 	@echo
 	@echo "Options, such as make app SIGN=adhoc"
@@ -36,6 +38,7 @@ help:
 	@echo "  DEST     Folder for install and uninstall. Default: /Applications, or ~/Applications if you cannot write there"
 	@echo "  FILTER   Tests to run, such as FILTER=ParityTests. Default: all"
 	@echo "  VERBOSE  1 shows every step. Default: off"
+	@echo "  VERSION  The tag to release, such as v0.4.0, or v0.4.0-beta.1 for a pre-release"
 
 build:
 	$(QUIET)scripts/swift-build.sh "$${CONFIG:-debug}" $(WORK)
@@ -55,8 +58,8 @@ install:
 uninstall:
 	$(QUIET)scripts/install.sh uninstall
 
-release:
-	$(QUIET)scripts/release.sh
+release release-pre:
+	$(QUIET)scripts/release.sh $@
 
 test:
 	$(QUIET)swift test $(WORK) $${FILTER:+--filter "$$FILTER"}
