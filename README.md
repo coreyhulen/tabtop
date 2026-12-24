@@ -140,8 +140,8 @@ So far this has been tested with simulated connections only. [More about AI apps
 
 ## Privacy
 
-Tabtop has no account and no statistics, and sends nothing about you or your windows. It goes online only to look for and
-download updates, from GitHub, when you ask it to or turn on the daily check. That check is off until you turn it on.
+Tabtop has no account and no statistics, and sends nothing about you or your windows. It goes online only for updates: once
+a day, and when it starts, it asks GitHub for the latest version number. You can turn that off in Settings > About.
 
 What it saves stays in `~/Library/Application Support/Tabtop`: your tabs, rules and settings, where windows go back to, and
 which AI apps connected. Window titles are never saved or logged. It keeps a scrambled form of some titles, to recognize a

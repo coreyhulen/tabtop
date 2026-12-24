@@ -67,7 +67,7 @@ stops their updates.
 - `scripts/build-app.sh`, which `make app`, `make run` and `make install` use, replaces `dist`. Never run any of them, or
   `make uninstall` or `make clean`, while Tabtop runs. The owner rebuilds.
 - Save window positions before anything moves, and always put every window back on quit and after a crash.
-- Go online only for updates, in `Sources/TabtopUI/Updater.swift`, and only when the person asks or turned on the daily check.
+- Go online only for updates, in `Sources/TabtopUI/Updater.swift`. When the person turned off the daily check, only when they ask.
 - No keyboard event taps. No network ports. The only way in is the socket that this user alone can open.
 - Never log or save a window title. A salted hash is the most that may reach the disk.
 - Names and titles come from other programs. Clean them before an AI app or a terminal sees them.

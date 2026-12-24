@@ -6,7 +6,7 @@ public struct Preferences: Codable, Equatable {
     public var usesTallStrip = false
     public var switchesToOpenedApps = true
     public var autoCollapsesGroups = true
-    public var checksForUpdates = false
+    public var checksForUpdates = true
     public var defaultLayout = LayoutKind.even
     public var defaultGap: CGFloat = 0
     public var shortcuts = Shortcuts()

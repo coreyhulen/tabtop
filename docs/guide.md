@@ -107,8 +107,8 @@ Settings are saved in `tabs.json` with everything else.
 ### Updates
 
 Settings > About shows whether there is a newer Tabtop. Check Now asks GitHub, and Install and Restart installs what it found.
-"Check for updates every day" is off until you turn it on. It only looks, and never installs anything by itself. When there is
-an update, the menu bar icon offers it too.
+Tabtop also looks when it starts and once a day, unless you turn off "Check for updates every day". It never installs
+anything by itself. When there is an update, the menu bar icon offers it too.
 
 - An update is installed only if it is signed by the maker of Tabtop and has the version GitHub names.
 - Tabtop quits first, so every window goes back, and then the new version opens.

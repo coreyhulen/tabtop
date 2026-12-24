@@ -156,9 +156,9 @@ final class UpdaterTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: root.appendingPathComponent("scripts/install.sh"), encoding: .utf8).contains("-R='\(Updater.maker)'"))
     }
 
-    func testChecksByItselfOnlyWhenAskedTo() throws {
-        XCTAssertFalse(Preferences().checksForUpdates)
-        XCTAssertFalse(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).checksForUpdates)
+    func testChecksByItselfUnlessTurnedOffAndNeverInstallsByItself() throws {
+        XCTAssertTrue(Preferences().checksForUpdates)
+        XCTAssertTrue(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).checksForUpdates)
         var asked = 0
         let updater = updater { asked += 1; return .success(self.answer("v0.4")) }
         updater.setAutomatic(false)
@@ -171,16 +171,16 @@ final class UpdaterTests: XCTestCase {
         updater.setAutomatic(false)
     }
 
-    func testAnImportedSetupNeverTurnsOnTheDailyCheck() throws {
+    func testAnImportedSetupNeverChangesTheDailyCheck() throws {
         let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let empty = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
         var desk = empty
-        try desk.perform(.change(.checksForUpdates(true)))
+        try desk.perform(.change(.checksForUpdates(false)))
         XCTAssertFalse(try desk.config.encoded().lowercased().contains("update"))
         var other = empty
         try other.perform(.applyConfig(desk.config))
-        XCTAssertFalse(other.workspaces.settings.checksForUpdates)
+        XCTAssertTrue(other.workspaces.settings.checksForUpdates)
         try desk.perform(.applyConfig(other.config))
-        XCTAssertTrue(desk.workspaces.settings.checksForUpdates)
+        XCTAssertFalse(desk.workspaces.settings.checksForUpdates)
     }
 }
