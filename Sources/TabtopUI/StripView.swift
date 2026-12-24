@@ -293,19 +293,18 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             let extent = layout.extent(ofGroup: index).offsetBy(dx: shift, dy: 0)
             NSBezierPath(roundedRect: CGRect(x: extent.minX + 2, y: extent.maxY - Self.groupLine, width: extent.width - 4, height: Self.groupLine), xRadius: 1, yRadius: 1).fill()
         }
-        let text = group.group.chipText(tabs: group.count)
-        if text.isEmpty {
+        if group.group.name.isEmpty {
             let place = CGRect(x: area.midX - 8, y: area.midY - 8, width: 16, height: 16)
             if !drawArt(group.group.icon, in: place, size: 12.5, color: shade) { drawDot(in: place, size: 10, color: shade) }
         } else {
-            drawPill(group.group, text: text, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16))
+            drawPill(group.group, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16))
         }
         if group.group.isCollapsed, group.tabs.contains(where: { model.items.indices.contains($0) && model.dropTarget == .tab(model.items[$0].tab.id) }) {
             drawDropTarget(area.insetBy(dx: 0, dy: 1))
         }
     }
 
-    private func drawPill(_ group: TabGroup, text: String, in pill: CGRect) {
+    private func drawPill(_ group: TabGroup, in pill: CGRect) {
         group.color.nsColor.setFill()
         NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
         if group.color.needsOutline(on: barColor) {
@@ -325,7 +324,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         style.alignment = .center
-        NSAttributedString(string: text, attributes: [
+        NSAttributedString(string: group.name, attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: textColor, .paragraphStyle: style,
         ]).draw(with: place, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }

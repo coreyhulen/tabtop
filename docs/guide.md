@@ -128,8 +128,8 @@ tabs. The line goes up and around the tab you are in, as in Chrome. Without a na
 you picked one.
 
 - Click the chip to open the group and go to its first tab, or run `tabtop group select`. Click it again on the first tab
-  to close the group. Closed, it shows how many tabs are inside. Closing the group you are in goes to the nearest tab
-  outside it. If there is none, the group stays open.
+  to close the group. Closing the group you are in goes to the nearest tab outside it. If there is none, the group stays
+  open.
 - To close or open a group without going to its first tab, right-click the chip and choose Collapse Group or Expand Group.
 - Anything that switches to a tab in a closed group opens the group.
 - Switching to a tab outside a group closes the group you leave, however you switch. It stays open if it holds the
