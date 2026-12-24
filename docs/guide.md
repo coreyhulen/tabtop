@@ -33,6 +33,7 @@ Done. Cancel or Esc changes nothing.
 
 - The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
+  three equal columns with the right or the left one split into top and bottom,
   a grid, one large with two beside it, two rows, or free.
 - Below is a small copy of the tab, with its windows where they will really be. Drag one to the middle of another to swap
   them, or to its edge to stack it there. Drag it to Floating to take it out of the layout, and back to put it in.
