@@ -280,12 +280,12 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
                               ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 8)
+        XCTAssertEqual(ok("settings", "list").array!.count, 9)
     }
 
     func testPlacingAFloatingWindow() {

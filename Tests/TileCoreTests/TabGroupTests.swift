@@ -99,6 +99,69 @@ final class TabGroupTests: XCTestCase {
         XCTAssertEqual(w.lastUsedTab(in: group), id(w, "3"))
     }
 
+    func testLeavingAGroupCollapsesIt() {
+        var (w, group) = grouped(["2", "3"], of: 5)
+        w.select(id(w, "2"))
+        w.select(id(w, "3"))
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+        w.select(id(w, "5"))
+        XCTAssertTrue(w.group(group)!.isCollapsed)
+        XCTAssertEqual(active(w), "5")
+        XCTAssertEqual(w.lastUsedTab(in: group), id(w, "3"))
+        assertGroupsAreTidy(w)
+    }
+
+    func testMovingBetweenGroupsCollapsesTheOneLeft() {
+        var (w, first) = grouped(["1", "2"], of: 4)
+        let second = w.addToNewGroup(id(w, "3"))!
+        w.select(id(w, "1"))
+        w.select(id(w, "3"))
+        XCTAssertTrue(w.group(first)!.isCollapsed)
+        XCTAssertFalse(w.group(second)!.isCollapsed)
+        w.select(id(w, "1"))
+        XCTAssertFalse(w.group(first)!.isCollapsed)
+        XCTAssertTrue(w.group(second)!.isCollapsed)
+    }
+
+    func testAGroupOpenedByHandStaysOpenUntilItIsLeft() {
+        var (w, group) = grouped(["2", "3"], of: 5)
+        w.select(id(w, "1"))
+        w.setCollapsed(false, group)
+        w.select(id(w, "5"))
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+    }
+
+    func testGroupsStayOpenWhenAutoCollapseIsOff() {
+        var (w, group) = grouped(["2", "3"], of: 5)
+        w.settings.autoCollapsesGroups = false
+        w.select(id(w, "2"))
+        w.select(id(w, "5"))
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+    }
+
+    func testUsingAnotherDisplayKeepsTheGroupOpen() {
+        var (w, group) = grouped(["2", "3"], of: 4, on: ["A", "B"])
+        w.select(id(w, "2"))
+        w.select(w.strip(on: "B")!.activeID)
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+        XCTAssertEqual(active(w), "2")
+    }
+
+    func testGoingToOtherCollapsesTheGroupUnlessItHoldsTheOnlyTabs() {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.select(id(w, "2"))
+        w.select(w.other(on: "A")!.id)
+        XCTAssertTrue(w.group(group)!.isCollapsed)
+        w.leaveOther(on: "A")
+        XCTAssertEqual(active(w), "2")
+        XCTAssertFalse(w.group(group)!.isCollapsed)
+
+        var (all, only) = grouped(["1", "2"], of: 2)
+        all.select(id(all, "1"))
+        all.select(all.other(on: "A")!.id)
+        XCTAssertFalse(all.group(only)!.isCollapsed)
+    }
+
     func testShortcutsSkipHiddenTabs() {
         var (w, group) = grouped(["2", "3"], of: 5)
         w.select(id(w, "1"))
@@ -513,6 +576,7 @@ final class WindowsAndGroupsTests: DeskTestCase {
         desk.workspaces.add(third, to: group)
         desk.workspaces.select(second)
         desk.workspaces.select(home)
+        desk.workspaces.setCollapsed(false, group)
         mac.run(&desk, now: 1)
 
         func target() -> DropTarget? {
@@ -529,6 +593,38 @@ final class WindowsAndGroupsTests: DeskTestCase {
         XCTAssertEqual(desk.active(), home)
         XCTAssertTrue(desk.workspaces.group(group)!.isCollapsed)
         check(desk, mac)
+    }
+
+    func testShortcutsAndNewTabsCollapseTheGroupTheyLeave() throws {
+        var desk = Desk(displays: [external])
+        let home = desk.active()
+        let member = desk.workspaces.addTab()!
+        let group = desk.workspaces.addToNewGroup(member)!
+        XCTAssertEqual(desk.active(), member)
+        try desk.perform(XCTUnwrap(desk.action(for: .previous)))
+        XCTAssertEqual(desk.active(), home)
+        XCTAssertTrue(desk.workspaces.group(group)!.isCollapsed)
+        try desk.perform(.selectTab(member))
+        try desk.perform(.newTab())
+        XCTAssertTrue(desk.workspaces.group(group)!.isCollapsed)
+        try desk.perform(.change(.autoCollapsesGroups(false)))
+        try desk.perform(.selectTab(member))
+        try desk.perform(.selectTab(home))
+        XCTAssertFalse(desk.workspaces.group(group)!.isCollapsed)
+    }
+
+    func testAutoCollapseIsOnForFilesWithoutItAndSetupFilesCarryIt() throws {
+        XCTAssertTrue(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)).autoCollapsesGroups)
+        var desk = Desk(displays: [external])
+        try desk.perform(.change(.autoCollapsesGroups(false)))
+        XCTAssertFalse(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(desk.workspaces.settings)).autoCollapsesGroups)
+        var config = desk.config
+        var other = Desk(displays: [external])
+        try other.perform(.applyConfig(config))
+        XCTAssertFalse(other.workspaces.settings.autoCollapsesGroups)
+        config.settings?.autoCollapseGroups = nil
+        try other.perform(.applyConfig(config))
+        XCTAssertFalse(other.workspaces.settings.autoCollapsesGroups)
     }
 
     func testAnAppRuleOpensAClosedGroup() {

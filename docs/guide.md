@@ -63,6 +63,9 @@ you picked one.
 - Click the chip to close or open the group. Closed, it shows how many tabs are inside. Closing the group you are in
   goes to the nearest tab outside it. If there is none, the group stays open.
 - Anything that switches to a tab in a closed group opens the group.
+- Switching to a tab outside a group closes the group you leave, however you switch. It stays open if it holds the
+  display's only open tabs. To keep groups open, turn off "Collapse a tab group when you leave it" in Settings > General,
+  or run `tabtop settings set auto-collapse-groups off`.
 - Drag tabs in and out, or drag the chip to move the whole group. A group's only tab takes the group with it. Use
   "Remove from Group" to take it out.
 - A window dropped on a closed group goes to the tab you last used in it.

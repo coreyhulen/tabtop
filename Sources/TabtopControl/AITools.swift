@@ -116,7 +116,7 @@ enum AITools {
         let protected = ["open-at-login", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. strip-height is compact or regular, new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
-            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
+            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. auto-collapse-groups collapses a tab group when the person switches to a tab outside it. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
             """, isRepeatable: true,
                       input: Schema.object(["name": Schema.choice(Call.settingNames, "The setting."), "value": Schema.value(["string", "number", "boolean"], "The new value.")], required: ["name", "value"]),
                       actions: [.change, .openAtLogin], commands: ["settings set"], shows: [.settings]) { run in

@@ -5,6 +5,7 @@ import CoreGraphics
 public struct Preferences: Codable, Equatable {
     public var usesTallStrip = false
     public var switchesToOpenedApps = true
+    public var autoCollapsesGroups = true
     public var defaultLayout = LayoutKind.even
     public var defaultGap: CGFloat = 0
     public var shortcuts = Shortcuts()
@@ -43,6 +44,7 @@ public struct Preferences: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         usesTallStrip = try values.decodeIfPresent(Bool.self, forKey: .usesTallStrip) ?? usesTallStrip
         switchesToOpenedApps = try values.decodeIfPresent(Bool.self, forKey: .switchesToOpenedApps) ?? switchesToOpenedApps
+        autoCollapsesGroups = try values.decodeIfPresent(Bool.self, forKey: .autoCollapsesGroups) ?? autoCollapsesGroups
         defaultLayout = try values.decodeIfPresent(LayoutKind.self, forKey: .defaultLayout) ?? defaultLayout
         defaultGap = try values.decodeIfPresent(CGFloat.self, forKey: .defaultGap) ?? defaultGap
         shortcuts = try values.decodeIfPresent(Shortcuts.self, forKey: .shortcuts) ?? shortcuts

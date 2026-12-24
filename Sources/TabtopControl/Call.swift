@@ -307,6 +307,7 @@ public struct Call {
         switch name {
         case "strip-height": return (settings.usesTallStrip ? "regular" : "compact", "compact, regular")
         case "switch-to-opened-apps": return (settings.switchesToOpenedApps ? "on" : "off", "on, off")
+        case "auto-collapse-groups": return (settings.autoCollapsesGroups ? "on" : "off", "on, off")
         case "new-tab-layout": return (settings.defaultLayout.word, LayoutKind.allCases.map(\.word).joined(separator: ", "))
         case "new-tab-gap": return (JSONValue.number(Double(settings.defaultGap)).plain, "0 to \(Int(Config.gaps.upperBound))")
         case "ai-access": return (settings.allowsAI ? "on" : "off", "on, off")
@@ -333,6 +334,7 @@ public struct Call {
             guard ["compact", "regular"].contains(value) else { throw ControlError.usage("strip-height is compact or regular.") }
             return .change(.tallStrip(value == "regular"))
         case "switch-to-opened-apps": return .change(.switchesToOpenedApps(try onOff()))
+        case "auto-collapse-groups": return .change(.autoCollapsesGroups(try onOff()))
         case "new-tab-layout":
             guard let kind = LayoutKind(word: value) else { throw ControlError.usage("Layouts are \(LayoutKind.allCases.map(\.word).joined(separator: ", ")).") }
             return .change(.defaultLayout(kind))
@@ -389,6 +391,7 @@ extension SettingChange.Kind {
         switch self {
         case .tallStrip: return "strip-height"
         case .switchesToOpenedApps: return "switch-to-opened-apps"
+        case .autoCollapsesGroups: return "auto-collapse-groups"
         case .defaultLayout: return "new-tab-layout"
         case .defaultGap: return "new-tab-gap"
         case .allowsAI: return "ai-access"
@@ -401,6 +404,7 @@ extension SettingChange.Kind {
         switch self {
         case .tallStrip: return "Strip height"
         case .switchesToOpenedApps: return "Switch to an app's tab when it opens"
+        case .autoCollapsesGroups: return "Collapse a tab group when you leave it"
         case .defaultLayout: return "Layout of new tabs"
         case .defaultGap: return "Gaps of new tabs"
         case .allowsAI: return "Access for AI apps"

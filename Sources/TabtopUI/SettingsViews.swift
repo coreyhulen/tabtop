@@ -39,6 +39,11 @@ struct GeneralSettings: View {
                 SectionNote("For apps you assigned to a tab. When off, they open in their tab and you stay where you are.")
             }
             Section {
+                Toggle("Collapse a tab group when you leave it", isOn: model.setting(\.autoCollapsesGroups, SettingChange.autoCollapsesGroups))
+            } footer: {
+                SectionNote("Switching to a tab outside the group closes it up behind its label. Click the label to open it again.")
+            }
+            Section {
                 LabeledContent("Use “tabtop” in Terminal") {
                     Button("Install Command", action: model.installCommand)
                 }

@@ -7,6 +7,7 @@ public struct Config: Codable, Equatable {
     public struct Settings: Codable, Equatable {
         public var stripHeight: String
         public var switchToOpenedApps: Bool
+        public var autoCollapseGroups: Bool?
         public var newTabLayout: String
         public var newTabGap: Double
     }
@@ -109,7 +110,7 @@ extension Desk {
         let settings = workspaces.settings
         var config = Config()
         config.settings = .init(stripHeight: settings.usesTallStrip ? "regular" : "compact", switchToOpenedApps: settings.switchesToOpenedApps,
-                                newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
+                                autoCollapseGroups: settings.autoCollapsesGroups, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
         config.shortcuts = Dictionary(uniqueKeysWithValues: ShortcutAction.allCases.map { ($0.id, settings.shortcuts[$0]?.text ?? "none") })
         config.displays = workspaces.strips.map { strip in
             Config.Display(id: strip.display, tabs: strip.tabs.map { tab in
@@ -157,6 +158,7 @@ extension Desk {
             guard ["compact", "regular"].contains(settings.stripHeight) else { throw fail("The strip height is compact or regular.") }
             preferences.usesTallStrip = settings.stripHeight == "regular"
             preferences.switchesToOpenedApps = settings.switchToOpenedApps
+            preferences.autoCollapsesGroups = settings.autoCollapseGroups ?? preferences.autoCollapsesGroups
             preferences.defaultLayout = try layout(settings.newTabLayout)
             preferences.defaultGap = try gap(settings.newTabGap)
         }

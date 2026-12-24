@@ -59,6 +59,7 @@ final class StripRenderTests: XCTestCase {
 
     private func grouped(_ count: Int, named: Bool, collapsed: Bool) -> StripModel {
         var workspaces = Workspaces(displays: ["A"])
+        workspaces.settings.autoCollapsesGroups = false
         while workspaces.strips[0].tabs.count < count { workspaces.addTab() }
         let tabs = workspaces.strips[0].tabs.map(\.id)
         for (range, name) in [(1..<3, "Work"), (4..<min(count, 8), "Client projects")] where range.count > 0 {
@@ -83,6 +84,64 @@ final class StripRenderTests: XCTestCase {
     private func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 12), modifierFlags: [], timestamp: 0,
                                          windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    private func collapseFirstGroup(_ view: StripView) {
+        view.model.groups = view.model.groups.enumerated().map { index, group in
+            var look = group.group
+            if index == 0 { look.isCollapsed = true }
+            return StripGroup(group: look, first: group.first, count: group.count)
+        }
+    }
+
+    func testTabsStayUnderThePointerWhileAClickCollapsesAGroup() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+        view.model = grouped(6, named: true, collapsed: false)
+        let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        var selected: [TabID] = []
+        var others = 0
+        view.onAction = { [unowned self] action in
+            guard case .select(let id) = action else { others += 1; return }
+            selected.append(id)
+            self.collapseFirstGroup(view)
+        }
+        let clicked = view.model.items[3].tab.id
+        let x = layout.tab(3).minX + 30
+        for _ in 0..<2 {
+            view.mouseDown(with: try mouse(.leftMouseDown, x))
+            view.mouseUp(with: try mouse(.leftMouseUp, x))
+        }
+        XCTAssertEqual(selected, [clicked, clicked])
+
+        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
+        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX))
+        XCTAssertEqual(others, 0)
+
+        let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        XCTAssertTrue(view.model.groups[0].group.isCollapsed)
+        view.mouseDown(with: try mouse(.leftMouseDown, folded.tab(4).minX + 30))
+        XCTAssertEqual(selected.last, view.model.items[4].tab.id)
+    }
+
+    func testAGroupHeldOpenCollapsesAfterTheClick() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+        view.model = grouped(6, named: true, collapsed: false)
+        let open = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        var selected: [TabID] = []
+        view.onAction = { [unowned self] action in
+            guard case .select(let id) = action else { return }
+            selected.append(id)
+            self.collapseFirstGroup(view)
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown, open.tab(3).minX + 30))
+        view.releaseGroups()
+        view.mouseUp(with: try mouse(.leftMouseUp, open.tab(3).minX + 30))
+        let waited = expectation(description: "double-click time")
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval + 0.1) { waited.fulfill() }
+        wait(for: [waited], timeout: NSEvent.doubleClickInterval + 2)
+        let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        view.mouseDown(with: try mouse(.leftMouseDown, folded.tab(4).minX + 30))
+        XCTAssertEqual(selected.last, view.model.items[4].tab.id)
     }
 
     func testGroupsRender() throws {
