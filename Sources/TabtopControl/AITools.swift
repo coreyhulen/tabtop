@@ -96,6 +96,8 @@ enum AITools {
         },
         single("undo_import", "Undo the last import", "Go back to the setup from before the last import, whoever did it. Refused if something changed since, unless force is true.", "config undo-import",
                protected: "the whole setup", removesThings: true, shows: [.rules, .settings]),
+        single("undo_layout_edit", "Undo a change in the layout editor", "Undo the last change the person made in the layout editor that is open. Only do this when the person asks.", "layout undo",
+               protected: "what the person did in the layout editor", removesThings: true),
         operations("open_things", "Open apps, Settings, the layout editor and links", """
             Open an app in the current tab, Tabtop's own Settings window, the layout editor for a tab, or a page Tabtop links to. Only do this when the person asks. \
             Accessibility and login-items open System Settings, where only the person can change anything.

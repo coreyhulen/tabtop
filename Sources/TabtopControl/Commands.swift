@@ -297,9 +297,13 @@ public enum Commands {
             try call.act(.openLayoutEditor(tab), asksForFocus: true)
             return Answer(result: .null, message: "Opened the layout editor for tab \(call.label(tab)).")
         },
-        command("layout close-editor", "Close the layout editor without changing anything.", actions: [.closeLayoutEditor]) { call in
+        command("layout close-editor", "Close the layout editor.", actions: [.closeLayoutEditor]) { call in
             try call.act(.closeLayoutEditor)
             return Answer(result: .null, message: "Closed the layout editor.")
+        },
+        command("layout undo", "Undo the last change made in the open layout editor.", actions: [.undoLayoutEdit]) { call in
+            try call.act(.undoLayoutEdit)
+            return Answer(result: .null, message: "Undid the last change in the layout editor.")
         },
         command("layout next", "Switch a tab to the next layout.", [tab], actions: [.setLayout]) { call in
             try onLayout(call) { .setLayout($0, call.workspaces.layout(of: $0).kind.next) }

@@ -48,7 +48,9 @@ final class LayoutEditorModel: ObservableObject {
     @Published private(set) var drag: Drag?
     @Published private(set) var status = ""
     @Published var pinning: WindowID?
-    @Published var movingBorder: LayoutPreview.Border.ID?
+    @Published private(set) var movingBorder: LayoutPreview.Border.ID?
+    @Published private(set) var canUndo = false
+    @Published private(set) var typedName: String?
     @Published var apps: [MenuApp] = []
 
     static let largest = CGSize(width: 470, height: 270)
@@ -64,9 +66,11 @@ final class LayoutEditorModel: ObservableObject {
     var pickIcon: (String?, @escaping (String) -> Void) -> Void = { _, _ in }
     var pickColor: (TabColor?, @escaping (TabColor) -> Void) -> Void = { _, _ in }
     var announce: (String) -> Void = { _ in }
-    var onDone: (LayoutDraft) -> Void = { _ in }
-    var onCancel: () -> Void = {}
-    var onDiscard: () -> Void = {}
+    var onSave: (LayoutDraft, UUID?) -> Void = { _, _ in }
+    var onUndo: () -> Void = {}
+    var onLeave: () -> Void = {}
+    private var history = LayoutHistory()
+    private var openSteps = 0
     private var ignoresDrag = false
     private var tints: [String: NSColor] = [:]
     private var askedFor: Set<WindowID> = []
@@ -87,15 +91,34 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     var tabNow: Tab { desk.workspaces.tab(tab)! }
-    var hasChanges: Bool { !draft.applied(to: base).actions.isEmpty }
     var windows: [WindowID] { desk.workspaces.windows(in: tab).filter { desk.records[$0] != nil } }
 
     @discardableResult
     func update(to new: Desk) -> Bool {
         guard new.preview(of: tab) != nil else { return false }
         base = new
+        refreshUndo()
         refresh()
         return true
+    }
+
+    func record(from before: Desk, step: UUID?) {
+        history.record(from: before, to: base, step: step)
+        refreshUndo()
+    }
+
+    func undone(on desk: Desk) throws -> Desk { try history.undo(on: desk) }
+
+    private func refreshUndo() {
+        let new = history.canUndo(on: base)
+        if canUndo != new { canUndo = new }
+    }
+
+    func undo() {
+        if typedName != nil { return typedName = nil }
+        guard canUndo else { return }
+        onUndo()
+        say("Undone. \(summary)")
     }
 
     private func refresh() {
@@ -121,8 +144,26 @@ final class LayoutEditorModel: ObservableObject {
         if let title, !title.isEmpty, title != appName(window) { titles[window] = title }
     }
 
-    private func change(_ edit: (inout LayoutDraft) -> Void) {
+    private func preview(_ edit: (inout LayoutDraft) -> Void) {
         edit(&draft)
+        refresh()
+    }
+
+    private func change(step: UUID? = nil, _ edit: (inout LayoutDraft) -> Void) {
+        asOneStep(step) { preview(edit) }
+    }
+
+    private func asOneStep(_ step: UUID? = nil, _ edits: () -> Void) {
+        openSteps += 1
+        edits()
+        openSteps -= 1
+        if openSteps == 0 { save(step) }
+    }
+
+    private func save(_ step: UUID? = nil) {
+        let finished = draft
+        draft = finished.next
+        if !finished.applied(to: base).actions.isEmpty { onSave(finished, step) }
         refresh()
     }
 
@@ -132,15 +173,26 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     var name: String {
-        get { draft.name ?? (tabNow.hasOwnName ? tabNow.name : "") }
+        get { tabNow.hasOwnName ? tabNow.name : "" }
         set { change { $0.name = newValue } }
+    }
+
+    func typeName(_ text: String) { if text != typedName ?? name { typedName = text } }
+
+    func saveName() {
+        guard let typed = typedName else { return }
+        typedName = nil
+        name = typed
     }
 
     var automaticName: String { tabName(desk) }
     func setColor(_ color: TabColor?) { change { $0.color = .some(color) } }
     func setIcon(_ icon: String?) { change { $0.icon = .some(icon) } }
     func chooseIcon() { pickIcon(tabNow.icon) { [weak self] in self?.setIcon($0) } }
-    func chooseColor() { pickColor(tabNow.color) { [weak self] in self?.setColor($0) } }
+    func chooseColor() {
+        let step = UUID()
+        pickColor(tabNow.color) { [weak self] color in self?.change(step: step) { $0.color = .some(color) } }
+    }
 
     var gap: CGFloat {
         get { preview.gap }
@@ -177,14 +229,6 @@ final class LayoutEditorModel: ObservableObject {
         say("Even columns.")
     }
 
-    func done() { onDone(draft) }
-
-    func saveAndDuplicate() {
-        var copied = draft
-        copied.duplicates = true
-        onDone(copied)
-    }
-
     var displays: [DisplayID] { desk.displays.map(\.id) }
     var display: DisplayID {
         get { desk.workspaces.strip(holding: tab)?.display ?? "" }
@@ -192,14 +236,17 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     func cancel() {
-        if drag == nil { return onCancel() }
+        guard drag != nil || movingBorder != nil else { return onLeave() }
+        if movingBorder != nil { draft = draft.next }
         drag = nil
+        movingBorder = nil
         ignoresDrag = true
+        refresh()
     }
 
     var summary: String {
         if !preview.isTiled { return "Windows stay where you put them." }
-        if let window = desk.workspaces.layout(of: tab).filled { return "\(label(window)) will fill the screen." }
+        if let window = desk.workspaces.layout(of: tab).filled { return "\(label(window)) fills the screen." }
         if let window = preview.maximized, desk.workspaces.windows[window] == tab { return "\(label(window)) is maximized. Changing the layout puts it back." }
         let percents = preview.columns.map { "\(Int(($0 * 100).rounded()))%" }.joined(separator: " / ")
         switch preview.tiles.count {
@@ -308,10 +355,12 @@ final class LayoutEditorModel: ObservableObject {
         guard let empty = preview.emptyAreas.first(where: { $0.area == area }) else { return }
         if let next = draftLandingWithoutAPin(window, in: area) { return change { $0 = next } }
         let old = self.area(of: window)
-        if let waiting = empty.waiting { setArea(old, for: waiting) }
-        if desk.alwaysFloats(window) { act(.alwaysFloatWindow(window, false)) }
-        if pin(of: window) == nil { act(.assignWindow(window, to: tab)) }
-        if let rule = pin(of: window) { setArea(area, for: rule) }
+        asOneStep {
+            if let waiting = empty.waiting { setArea(old, for: waiting) }
+            if desk.alwaysFloats(window) { act(.alwaysFloatWindow(window, false)) }
+            if pin(of: window) == nil { act(.assignWindow(window, to: tab)) }
+            if let rule = pin(of: window) { setArea(area, for: rule) }
+        }
     }
 
     func place(of window: WindowID) -> String {
@@ -378,11 +427,19 @@ final class LayoutEditorModel: ObservableObject {
     func toggleFloating(_ window: WindowID) { put(window, isFloating(window) ? .place(nextInsertion(of: window)) : .shelf) }
 
     func moveBorder(_ border: LayoutPreview.Border, to point: CGPoint) {
+        guard !ignoresDrag else { return }
         let shown = preview
         let place = onScreen(point)
         movingBorder = border.id
-        change { $0.move(border, to: place, in: shown) }
+        preview { $0.move(border, to: place, in: shown) }
         if status != summary { status = summary }
+    }
+
+    func endBorder() {
+        ignoresDrag = false
+        guard movingBorder != nil else { return }
+        movingBorder = nil
+        save()
     }
 
     func nudge(_ border: LayoutPreview.Border, by amount: CGFloat) {
@@ -446,6 +503,11 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     func add(_ app: String, to spot: Spot) {
+        asOneStep { reserve(spot, for: app) }
+        say("\(look(app).name) opens here.")
+    }
+
+    private func reserve(_ spot: Spot, for app: String) {
         let free = desk.records.values.filter { $0.info.bundleID == app && desk.rule(of: $0.info.id) == .all(app) }.map(\.info.id).sorted()
         let elsewhere = free.filter { desk.workspaces.windows[$0] != tab }
         if let window = desk.workspaces.recent.first(where: elsewhere.contains) ?? elsewhere.first {
@@ -458,20 +520,23 @@ final class LayoutEditorModel: ObservableObject {
             guard let number = desk.workspaces.slots(for: app).map(\.number).first(where: { !before.contains($0) }) else { return }
             settle(.window(app, number: number), in: spot)
         }
-        say("\(look(app).name) opens here.")
     }
 
     func addAllWindows(of app: String) {
-        act(.assignApp(app, to: tab))
-        settle(.all(app), in: .floating)
+        asOneStep {
+            act(.assignApp(app, to: tab))
+            settle(.all(app), in: .floating)
+        }
         say("Every \(look(app).name) window opens here.")
     }
 
     func add(_ app: String, title: String, to spot: Spot) {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        act(.addTitleRule(app, contains: text, to: tab))
-        settle(.title(app, contains: text), in: spot)
+        asOneStep {
+            act(.addTitleRule(app, contains: text, to: tab))
+            settle(.title(app, contains: text), in: spot)
+        }
         say("\(look(app).name) windows with this title open here.")
     }
 
@@ -499,9 +564,10 @@ final class LayoutEditorModel: ObservableObject {
 
     func toggleAlwaysOpensInThisArea(_ window: WindowID) {
         let area = alwaysOpensInThisArea(window) ? nil : area(of: window)
-        if !alwaysOpensHere(window) { act(.assignWindow(window, to: tab)) }
-        guard let (app, slot) = desk.workspaces.slot(of: window) else { return }
-        setArea(area, for: .window(app, number: slot.number))
+        asOneStep {
+            if !alwaysOpensHere(window) { act(.assignWindow(window, to: tab)) }
+            if let (app, slot) = desk.workspaces.slot(of: window) { setArea(area, for: .window(app, number: slot.number)) }
+        }
     }
 
     func canPin(_ window: WindowID) -> Bool { desk.records[window] != nil }
@@ -576,8 +642,10 @@ final class LayoutEditorModel: ObservableObject {
         guard let app = desk.records[window]?.info.bundleID else { return }
         let area = area(of: window)
         pinning = nil
-        act(.assignWindow(window, to: tab, number: number))
-        if let area { setArea(area, for: .window(app, number: number)) }
+        asOneStep {
+            act(.assignWindow(window, to: tab, number: number))
+            if let area { setArea(area, for: .window(app, number: number)) }
+        }
         say("Pinned. The \(Self.ordinal(number)) window \(appName(window)) opens goes here.")
     }
 
@@ -598,7 +666,7 @@ final class LayoutEditorModel: ObservableObject {
     func toggleFillScreen(_ window: WindowID) {
         let value = !fillsScreen(window)
         change { $0.fillScreen(window, value) }
-        say(value ? "\(label(window)) will fill the screen." : "\(label(window)) will go back to its place.")
+        say(value ? "\(label(window)) fills the screen." : "\(label(window)) is back in its place.")
     }
 
     func alwaysOpensHere(_ window: WindowID) -> Bool { desk.workspaces.slot(of: window)?.slot.tab == tab }

@@ -113,7 +113,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
-            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKey == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
+            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0) }
@@ -253,6 +253,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .closeSettings: settingsWindow?.close()
         case .openLayoutEditor(let tab): try editLayout(of: tab, with: manager)
         case .closeLayoutEditor: layoutEditor?.close()
+        case .undoLayoutEdit:
+            guard let model = layoutEditor?.model else { throw ActionError.refused("The layout editor is not open.") }
+            manager.adopt(try model.undone(on: manager.desk), after: [], trigger: "undo layout edit", focusing: .never)
         case .openApp(let bundleID):
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw ActionError.refused("That app is not installed.") }
             manager.pick(bundleID: bundleID) { Outside.launch(url) }
@@ -290,16 +293,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             return TabName.full(names.map { TabName.short(self.look(of: $0).name) })
         }
         guard let model else { throw ActionError.refused("That tab has no layout to edit.") }
-        if let layoutEditor, layoutEditor.model.hasChanges {
-            layoutEditor.show()
-            return layoutEditor.leave(closing: { [weak self] in self?.replacePicker($0) }, then: { [weak self] in self?.perform(.openLayoutEditor(tab)) })
-        }
         replacePicker { layoutEditor?.close() }
         model.displayName = { [weak self] in self?.screen(for: $0)?.localizedName ?? "Display" }
         model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
         model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
-        model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { _ in } }
-        model.onDone = { [weak self] in self?.finishEditing($0) }
+        model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { self?.manager?.restyle(.rememberColor($0)) } }
+        model.onSave = { [weak self] in self?.save($0, step: $1) }
+        model.onUndo = { [weak self] in self?.perform(.undoLayoutEdit) }
         let editor = LayoutEditor(model: model) { [weak self] in
             guard let self else { return }
             self.replacePicker {
@@ -332,23 +332,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func updateEditor() {
         guard let layoutEditor, let manager else { return }
-        if !layoutEditor.model.update(to: manager.desk) { layoutEditor.close() }
+        let shownOn = layoutEditor.model.display
+        guard layoutEditor.model.update(to: manager.desk) else { return layoutEditor.close() }
+        if layoutEditor.model.display != shownOn { placeEditor() }
     }
 
-    private func finishEditing(_ draft: LayoutDraft) {
-        guard let manager else { return }
-        let (next, actions) = draft.applied(to: manager.desk)
-        if !actions.isEmpty {
-            do {
-                try imports.watching(actions, on: self) {
-                    if draft.showsAnotherView { replacePicker { layoutEditor?.close() } }
-                    registeringNewShortcuts(manager) {
-                        manager.adopt(next, after: actions, trigger: "edit layout", focusing: draft.showsAnotherView ? .always : .never)
-                    }
-                }
-            } catch { log.info("The edited layout was refused") }
+    private func save(_ draft: LayoutDraft, step: UUID?) {
+        guard let manager, let layoutEditor else { return }
+        let before = manager.desk
+        let (next, actions) = draft.applied(to: before)
+        guard !actions.isEmpty else { return }
+        if actions.allSatisfy({ [.renameTab, .colorTab, .iconTab].contains($0.kind) }) {
+            actions.forEach(manager.restyle)
+        } else {
+            manager.adopt(next, after: actions, trigger: "edit layout", focusing: .never)
         }
-        layoutEditor?.close()
+        layoutEditor.model.record(from: before, step: step)
     }
 
     private func pickIcon(current: String?, on display: DisplayID?, pick: @escaping (String) -> Void) {
@@ -385,6 +384,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func stopManaging() {
+        layoutEditor?.model.saveName()
         guard let manager else { return }
         self.manager = nil
         if controlServer?.isWatched == true { controlFeed?.changed() }
@@ -724,9 +724,6 @@ extension AppDelegate: ControlHost {
     public var desk: Desk { manager?.desk ?? Desk(displays: [DisplayArea(bounds: .zero, usable: .zero)]) }
 
     public func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult {
-        if [.openLayoutEditor, .closeLayoutEditor].contains(action.kind), let model = layoutEditor?.model, model.hasChanges {
-            throw ActionError.refused("The person is editing a layout. Nothing was changed.")
-        }
         return try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
     }
 

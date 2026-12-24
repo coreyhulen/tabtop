@@ -436,7 +436,7 @@ struct LayoutBoard: View {
         }
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { model.moveBorder(border, to: $0.location) }
-            .onEnded { _ in model.movingBorder = nil })
+            .onEnded { _ in model.endBorder() })
         .offset(x: sideways ? line.midX - 6 : line.minX, y: sideways ? line.minY : line.midY - 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(sideways ? "Border after column \(border.column + 1)" : "Border under row \(border.row! + 1) of column \(border.column + 1)")
@@ -701,6 +701,7 @@ struct LayoutEditorView: View {
     static let width: CGFloat = 660
     @ObservedObject var model: LayoutEditorModel
     @FocusState private var isBoardFocused: Bool
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -724,13 +725,12 @@ struct LayoutEditorView: View {
             }.scrollBounceBehavior(.basedOnSize)
             Divider()
             HStack {
+                Button("Undo", action: model.undo).disabled(!model.canUndo && model.typedName == nil).help("Undo the last change you made here (⌘Z)")
                 Button("Reset", action: model.reset).help("Even columns of equal width")
+                    .background { Button("", action: model.cancel).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
                 Text("Arrows pick, ⇧ moves, ⌥ stacks, F floats, P pins.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
-                Button("Done and Duplicate", action: model.saveAndDuplicate).help("Keep these changes, then make another tab with the same name, color and icon")
-                Button("Cancel", role: .cancel) { model.onDiscard() }.help("Close without saving your changes")
-                    .background { Button("", action: model.cancel).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
-                Button("Done", action: model.done).keyboardShortcut(.defaultAction)
+                Text("Changes save as you make them.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }.padding(12)
         }
         .onAppear { isBoardFocused = true }
@@ -744,7 +744,12 @@ struct LayoutEditorView: View {
             Menu { colorMenu } label: {
                 Label { Text("Color") } icon: { model.tabNow.color?.dot.map(Image.init(nsImage:)) ?? Image(systemName: "circle.dashed") }
             }.fixedSize().help("The tab's color").accessibilityLabel("Color")
-            TextField(model.automaticName.isEmpty ? "Named after its apps" : model.automaticName, text: Binding(get: { model.name }, set: { model.name = $0 }))
+            TextField(model.automaticName.isEmpty ? "Named after its apps" : model.automaticName, text: Binding(get: { model.typedName ?? model.name }, set: model.typeName))
+                .focused($isNameFocused).onChange(of: isNameFocused) { if !isNameFocused { model.saveName() } }
+                .onSubmit {
+                    model.saveName()
+                    isBoardFocused = true
+                }
                 .textFieldStyle(.roundedBorder).help("Leave it empty to name the tab after its apps").accessibilityLabel("Tab name")
         }.labelStyle(.titleAndIcon)
     }

@@ -440,7 +440,7 @@ final class LayoutDraftTests: DeskTestCase {
         checkRealResult(preview, "was maximized")
     }
 
-    func testMovingToAnotherDisplayAndDuplicatingKeepTheOtherEdits() {
+    func testMovingToAnotherDisplayKeepsTheOtherEdits() {
         mac = FakeMac([external, laptopRight])
         for id: WindowID in 1...3 { mac.add(id, "app\(id)", CGRect(x: 100, y: 200, width: 900, height: 700)) }
         var desk = start(mac, [external, laptopRight])
@@ -448,19 +448,15 @@ final class LayoutDraftTests: DeskTestCase {
         desk.setLayout(.even, of: tab)
         settle(&desk)
         var draft = LayoutDraft(tab: tab)
-        XCTAssertFalse(draft.showsAnotherView)
         draft.name = "Kept"
         draft.choose(.largeLeft, from: shown(draft, desk))
         draft.display = laptopRight.id
-        draft.duplicates = true
-        XCTAssertTrue(draft.showsAnotherView)
         let preview = shown(draft, desk)
         XCTAssertEqual(desk.workspaces.strip(holding: tab)?.display, external.id)
         finish(draft, &desk)
         let strip = desk.workspaces.strip(holding: tab)!
         XCTAssertEqual(strip.display, laptopRight.id)
-        XCTAssertEqual(strip.tabs.filter { $0.name == "Kept" }.count, 2)
-        XCTAssertNotEqual(strip.activeID, tab)
+        XCTAssertEqual(strip.tabs.filter { $0.name == "Kept" }.count, 1)
         desk.workspaces.select(tab)
         settle(&desk)
         checkRealResult(preview, "on the laptop")
@@ -482,7 +478,7 @@ final class LayoutDraftTests: DeskTestCase {
         checkRealResult(preview, "put back")
     }
 
-    func testAppRulesInADraftMoveWindowsOnlyOnDone() {
+    func testAppRulesInADraftMoveWindowsOnlyWhenItIsApplied() {
         var (desk, tab) = tiled(2)
         let second = desk.workspaces.addTab()!
         settle(&desk)

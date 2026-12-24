@@ -96,7 +96,7 @@ final class CoverageTests: ControlTestCase {
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
         ["window", "fill", "1"], ["window", "unfill", "1"],
         ["window", "always-float", "1", "on"], ["window", "frame", "4", "--at", "center"], ["layout", "order", "3", "1"],
-        ["layout", "set", "grid"], ["layout", "edit", "2"], ["layout", "close-editor"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
+        ["layout", "set", "grid"], ["layout", "edit", "2"], ["layout", "close-editor"], ["layout", "undo"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
         ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
         ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
         ["app", "assign", "Chrome", "2", "--number", "2", "--area", "right"], ["app", "area", "Chrome", "right", "--number", "1"],

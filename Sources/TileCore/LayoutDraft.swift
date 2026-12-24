@@ -22,7 +22,6 @@ public struct LayoutDraft: Equatable {
     public var gap: CGFloat?
     public var tilesNewWindows: Bool?
     public var display: DisplayID?
-    public var duplicates = false
     private var fill: [WindowID: Bool] = [:]
     private var kind: LayoutKind?
     private var startsFromStandardSizes = false
@@ -39,6 +38,12 @@ public struct LayoutDraft: Equatable {
 
     public init(tab: TabID) { self.tab = tab }
 
+    public var next: LayoutDraft {
+        var next = LayoutDraft(tab: tab)
+        next.titlePins = titlePins
+        return next
+    }
+
     public mutating func choose(_ new: LayoutKind, from preview: LayoutPreview, keeping pinned: Set<WindowID> = []) {
         kind = new
         startsFromStandardSizes = true
@@ -54,8 +59,6 @@ public struct LayoutDraft: Equatable {
     }
 
     public mutating func reset(from preview: LayoutPreview, keeping pinned: Set<WindowID> = []) { choose(.even, from: preview, keeping: pinned) }
-
-    public var showsAnotherView: Bool { duplicates || display != nil || !fill.isEmpty }
 
     public mutating func fillScreen(_ window: WindowID, _ value: Bool) { fill = [window: value] }
 
@@ -102,10 +105,10 @@ public struct LayoutDraft: Equatable {
         let rows = desk.workspaces.rules.filter { $0.tab == tab && $0.area != nil }
         return places.enumerated().flatMap { index, windows in
             windows.compactMap { window in
-                guard places.count == kind.capacity || movedTo[window] != nil, let rule = titlePins[window] ?? desk.rule(of: window),
-                      let row = rows.first(where: { $0.rule == rule }) else { return nil }
+                guard places.count == kind.capacity || movedTo[window] != nil, case let candidates = [titlePins[window], desk.rule(of: window)],
+                      let row = candidates.lazy.compactMap({ rule in rows.first { $0.rule == rule } }).first else { return nil }
                 let area = followsOrder ? index + 1 : movedTo[window]!
-                return row.area == area ? nil : .setRuleArea(rule, area)
+                return row.area == area ? nil : .setRuleArea(row.rule, area)
             }
         }
     }
@@ -230,10 +233,7 @@ public struct LayoutDraft: Equatable {
         if let display, display != next.workspaces.strip(holding: tab)?.display { act(.sendTab(tab, to: display)) }
 
         if let name, name.trimmingCharacters(in: .whitespacesAndNewlines) != (old.hasOwnName ? old.name : "") { act(.renameTab(tab, name)) }
-        if let color, color != old.color {
-            act(.colorTab(tab, color))
-            if let color, color.custom != nil { act(.rememberColor(color)) }
-        }
+        if let color, color != old.color { act(.colorTab(tab, color)) }
         if let icon, icon != old.icon { act(.iconTab(tab, icon)) }
         if let gap, gap != layout.gap { act(.setGap(tab, gap)) }
         if let tilesNewWindows, tilesNewWindows != layout.tilesNewWindows { act(.tileNewWindows(tab, tilesNewWindows)) }
@@ -267,7 +267,6 @@ public struct LayoutDraft: Equatable {
         }
         if actions.count > count, let wasMaximized, layout.maximized == wasMaximized { act(.maximizeWindow(wasMaximized, false)) }
         for (window, value) in fill where next.workspaces.windows[window] == tab && next.isFilling(window) != value { act(.fillScreen(window, value)) }
-        if duplicates { act(.newTab(after: tab, copying: tab)) }
         return (next, actions)
     }
 

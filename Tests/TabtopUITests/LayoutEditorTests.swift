@@ -35,11 +35,34 @@ final class LayoutEditorTests: XCTestCase {
         WindowInfo(id: WindowID(index + 1), pid: Int32(index + 1), bundleID: Self.windows[index].app, frame: CGRect(x: 200 + 60 * index, y: 150 + 40 * index, width: 700, height: 500))
     }
 
-    private func model(_ desk: Desk) -> LayoutEditorModel {
+    private final class RealDesk {
+        var desk: Desk
+        var saves = 0
+        init(_ desk: Desk) { self.desk = desk }
+    }
+
+    private func model(_ desk: Desk) -> LayoutEditorModel { model(on: RealDesk(desk)) }
+
+    private func model(on real: RealDesk) -> LayoutEditorModel {
+        let desk = real.desk
         let model = LayoutEditorModel(tab: desk.workspaces.strips[0].tabs[0].id, desk: desk, look: { name in
             (name, Self.windows.first { $0.app == name }.map { NSWorkspace.shared.icon(forFile: $0.file) })
         }, tabName: { _ in "Notes / Safari" })!
         model.readTitles = { [weak model] ids in ids.forEach { model?.setTitle(Int($0) <= Self.windows.count ? Self.windows[Int($0) - 1].title : nil, of: $0) } }
+        model.onSave = { [weak model] draft, step in
+            let before = real.desk
+            let result = draft.applied(to: before)
+            XCTAssertFalse(result.actions.isEmpty)
+            real.desk = result.desk
+            real.saves += 1
+            _ = model?.update(to: real.desk)
+            model?.record(from: before, step: step)
+        }
+        model.onUndo = { [weak model] in
+            guard let model, let desk = try? model.undone(on: real.desk) else { return XCTFail("It was not undone") }
+            real.desk = desk
+            _ = model.update(to: desk)
+        }
         model.askForTitles()
         model.apps = Self.windows.map { MenuApp(bundleID: $0.app, name: $0.app) }
         return model
@@ -102,10 +125,8 @@ final class LayoutEditorTests: XCTestCase {
     }
 
     func testThePinButtonPinsByLaunchNumberAndUnpins() {
-        let desk = desk(3, .thirds)
-        let model = model(desk)
-        var finished: LayoutDraft?
-        model.onDone = { finished = $0 }
+        let real = RealDesk(desk(3, .thirds))
+        let model = model(on: real)
         XCTAssertNil(model.pin(of: 2))
         model.togglePin(2)
         XCTAssertEqual(model.pinning, 2)
@@ -117,12 +138,11 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.pinType(2), "2nd window")
         XCTAssertNil(model.pinType(1))
         XCTAssertEqual(model.rules.map(\.label), ["Safari, 2nd window · Middle"])
-        XCTAssertNil(desk.workspaces.slot(of: 2))
+        XCTAssertEqual(real.saves, 1)
         model.drag(2, to: middle(model, 0))
         model.endDrag(at: middle(model, 0))
         XCTAssertEqual(model.rules.map(\.label), ["Safari, 2nd window · Left"])
-        model.done()
-        XCTAssertEqual(finished?.applied(to: desk).desk.workspaces.slots(for: "Safari").map(\.area), [1])
+        XCTAssertEqual(real.desk.workspaces.slots(for: "Safari").map(\.area), [1])
         model.togglePin(2)
         XCTAssertNil(model.pin(of: 2))
         XCTAssertNil(model.pinning)
@@ -164,15 +184,13 @@ final class LayoutEditorTests: XCTestCase {
     }
 
     func testAddingAnAppThatIsNotOpenReservesTheArea() {
-        let start = desk(1, .thirds)
-        let model = model(start)
+        let real = RealDesk(desk(1, .thirds))
+        let model = model(on: real)
         model.add("Music", to: .area(3))
         XCTAssertEqual(shown(model), ["1", "", "Music?"])
         XCTAssertEqual(model.floatingRules.count + model.otherRules.count, 0)
-        var saved: LayoutDraft?
-        model.onDone = { saved = $0 }
-        model.done()
-        var after = saved!.applied(to: start).desk
+        XCTAssertEqual(real.saves, 1)
+        var after = real.desk
         XCTAssertEqual(after.workspaces.slots(for: "Music").map(\.area), [3])
         _ = after.observe([info(5)], arrival: .opened, versions: [:], now: 9)
         after.arrange()
@@ -188,12 +206,18 @@ final class LayoutEditorTests: XCTestCase {
         start.moveByHand(2, to: other)
         start.workspaces.select(start.workspaces.strips[0].tabs[0].id)
         start.arrange()
-        let model = model(start)
+        let real = RealDesk(start)
+        let model = model(on: real)
         model.add("Safari", to: .area(2))
         XCTAssertEqual(shown(model), ["1", "2"])
         XCTAssertEqual(model.pinType(2), "1st window")
         XCTAssertEqual(model.selected, 2)
-        XCTAssertEqual(start.workspaces.windows[2], other)
+        XCTAssertEqual(real.desk.workspaces.windows[2], model.tab)
+        XCTAssertEqual(real.saves, 1)
+        model.undo()
+        XCTAssertEqual(real.desk.workspaces.windows[2], other)
+        XCTAssertNil(real.desk.workspaces.slot(of: 2))
+        XCTAssertEqual(shown(model), ["1", ""])
     }
 
     func testAddingAnAppThatIsAlreadyHereWaitsForItsNextWindow() {
@@ -274,16 +298,21 @@ final class LayoutEditorTests: XCTestCase {
     }
 
     func testBordersNextToEmptyAreasSetTheSizesOfTheFullLayout() {
-        let start = desk(1, .halves)
-        let model = model(start)
-        model.moveBorder(model.preview.borders[0], to: CGPoint(x: model.canvas.width * 0.25, y: 100))
+        let real = RealDesk(desk(1, .halves))
+        let model = model(on: real)
+        for share in [0.4, 0.3, 0.25] { model.moveBorder(model.preview.borders[0], to: CGPoint(x: model.canvas.width * share, y: 100)) }
         XCTAssertEqual(model.summary, "25% / 75%")
-        var saved: LayoutDraft?
-        model.onDone = { saved = $0 }
-        model.done()
-        let after = saved!.applied(to: start).desk
-        XCTAssertEqual(self.model(after).summary, "25% / 75%")
-        XCTAssertFalse(self.model(after).hasChanges)
+        XCTAssertEqual(real.saves, 0)
+        model.endBorder()
+        XCTAssertEqual(real.saves, 1)
+        XCTAssertEqual(self.model(real.desk).summary, "25% / 75%")
+        model.moveBorder(model.preview.borders[0], to: CGPoint(x: model.canvas.width * 0.6, y: 100))
+        model.cancel()
+        model.endBorder()
+        XCTAssertEqual(model.summary, "25% / 75%")
+        XCTAssertEqual(real.saves, 1)
+        model.undo()
+        XCTAssertEqual(model.summary, "50% / 50%")
     }
 
     func testEmptyAreasAreDrawn() throws {
@@ -426,124 +455,150 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.pinType(9), "1st window")
     }
 
-    func testDoneHandsOverOneDraftAndCancelNone() {
-        let desk = desk(3)
-        let model = model(desk)
-        var finished: [LayoutDraft] = []
-        var cancels = 0
-        model.onDone = { finished.append($0) }
-        model.onCancel = { cancels += 1 }
-        XCTAssertFalse(model.hasChanges)
-        model.choose(.largeLeft)
-        model.name = "Garden"
+    func testEveryChangeIsSavedAndUndoneOneStepAtATime() {
+        let real = RealDesk(desk(3))
+        let model = model(on: real)
+        let start = real.desk
+        XCTAssertFalse(model.canUndo)
+        let steps: [() -> Void] = [
+            { model.choose(.thirds) }, { model.setColor(.allCases[1]) }, { model.setIcon("leaf.fill") }, { model.gap = 16 }, { model.tilesNewWindows.toggle() },
+            { model.put(1, .place(.swap(with: 3))) }, { model.put(2, .shelf) }, { model.pin(1, number: 2) }, { model.pin(3, title: "spring") },
+            { model.toggleAlwaysOpensHere(1) }, { model.toggleFillScreen(1) }, { model.add("Music", to: .floating) }, { model.addAllWindows(of: "Maps") },
+            { model.add("Mail", title: "Order", to: .floating) }, { model.reset() },
+        ]
+        var desks: [Desk] = []
+        for (index, step) in steps.enumerated() {
+            desks.append(real.desk)
+            step()
+            XCTAssertEqual(real.saves, index + 1, "step \(index)")
+            XCTAssertEqual(real.desk.preview(of: model.tab, showsEmptyAreas: true), model.preview, "step \(index)")
+            XCTAssertTrue(model.canUndo)
+        }
+        for (index, before) in desks.enumerated().reversed() {
+            model.undo()
+            XCTAssertEqual(real.desk.config, before.config, "step \(index)")
+            XCTAssertEqual(model.preview, before.preview(of: model.tab, showsEmptyAreas: true), "step \(index)")
+        }
+        XCTAssertFalse(model.canUndo)
+        XCTAssertTrue(real.desk.hasSameSetup(as: start))
+        model.undo()
+        XCTAssertEqual(real.saves, steps.count)
+    }
+
+    func testChoosingWhatIsThereAlreadySavesNothing() {
+        let real = RealDesk(desk(3))
+        let model = model(on: real)
+        model.choose(.even)
+        model.gap = model.gap
+        model.setColor(nil)
+        model.typeName(" ")
+        model.saveName()
+        XCTAssertEqual(real.saves, 0)
+        XCTAssertFalse(model.canUndo)
+    }
+
+    func testTheNameIsSavedWhenTypingEnds() {
+        let real = RealDesk(desk(3))
+        let model = model(on: real)
+        for text in ["G", "Ga", "Garden"] { model.typeName(text) }
+        XCTAssertEqual(real.saves, 0)
+        model.undo()
+        XCTAssertNil(model.typedName)
+        XCTAssertEqual(model.name, "")
+        model.typeName("Garden")
         model.setColor(.allCases[1])
-        XCTAssertTrue(model.hasChanges)
-        model.cancel()
-        XCTAssertEqual(finished.count, 0)
-        XCTAssertEqual(cancels, 1)
-        model.done()
-        XCTAssertEqual(finished.count, 1)
-        XCTAssertEqual(finished[0].applied(to: desk).desk.preview(of: model.tab), model.preview)
-        model.reset()
+        XCTAssertEqual(model.typedName, "Garden")
+        model.saveName()
+        XCTAssertEqual(real.desk.workspaces.tab(model.tab)?.name, "Garden")
+        XCTAssertEqual(real.saves, 2)
+        let editor = editor(model)
+        model.typeName("Kitchen garden")
+        editor.close()
+        XCTAssertEqual(real.desk.workspaces.tab(model.tab)?.name, "Kitchen garden")
+        model.typeName("")
+        model.saveName()
+        XCTAssertFalse(model.tabNow.hasOwnName)
+    }
+
+    func testPickingACustomColorIsOneStep() {
+        let real = RealDesk(desk(2))
+        let model = model(on: real)
+        var pick: (TabColor) -> Void = { _ in }
+        model.pickColor = { pick = $1 }
+        func color(_ red: Double) -> TabColor { TabColor(custom: RGB(red: red, green: 0.2, blue: 0.3)) }
+        model.chooseColor()
+        for red in [0.1, 0.2, 0.3] {
+            pick(color(red))
+            XCTAssertEqual(model.tabNow.color, color(red))
+        }
+        model.chooseColor()
+        pick(color(0.9))
+        model.undo()
+        XCTAssertEqual(model.tabNow.color, color(0.3))
+        model.undo()
+        XCTAssertNil(model.tabNow.color)
+        XCTAssertFalse(model.canUndo)
+    }
+
+    func testUndoIsOffWhenSomethingElseChangedSince() throws {
+        let real = RealDesk(desk(2))
+        let model = model(on: real)
+        model.choose(.rows)
+        let other = try XCTUnwrap(real.desk.workspaces.addTab())
+        real.desk.workspaces.select(model.tab)
+        XCTAssertTrue(model.update(to: real.desk))
+        XCTAssertFalse(model.canUndo)
+        model.undo()
+        XCTAssertThrowsError(try model.undone(on: real.desk))
+        XCTAssertNotNil(real.desk.workspaces.tab(other))
+        model.choose(.halves)
+        XCTAssertTrue(model.canUndo)
+        model.undo()
+        XCTAssertEqual(model.preview.kind, .rows)
+        XCTAssertFalse(model.canUndo)
+    }
+
+    func testEscapeEndsADragFirstAndThenClosesAndCommandZUndoes() throws {
+        let real = RealDesk(desk(3))
+        let model = model(on: real)
+        var closes = 0
+        let editor = LayoutEditor(model: model) { closes += 1 }
+        editor.place(under: 300, in: Self.wide)
+        settle()
+        model.choose(.rows)
+        let undo = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: editor.windowNumber, context: nil,
+                                                  characters: "z", charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6))
+        XCTAssertTrue(editor.performKeyEquivalent(with: undo))
         XCTAssertEqual(model.preview.kind, .even)
+        model.drag(1, to: middle(model, 2))
+        XCTAssertNotNil(model.drag)
+        editor.cancelOperation(nil)
+        XCTAssertNil(model.drag)
+        XCTAssertEqual(closes, 0)
+        editor.cancelOperation(nil)
+        XCTAssertEqual(closes, 1)
     }
 
-    func testLeavingWithChangesAsksFirst() throws {
-        func open(changed: Bool) -> (editor: LayoutEditor, log: () -> [String], answer: (LayoutEditor.Answer) -> Void) {
-            var log: [String] = []
-            var pending: ((LayoutEditor.Answer) -> Void)?
-            let model = model(desk(3))
-            let editor = LayoutEditor(model: model) { log.append("closed") }
-            model.onDone = { [weak editor] _ in
-                log.append("saved")
-                editor?.close()
-            }
-            editor.ask = {
-                log.append("asked")
-                pending = $0
-            }
-            if changed { model.name = "Garden" }
-            return (editor, { log }, { pending?($0) })
-        }
-
-        let unchanged = open(changed: false)
-        unchanged.editor.leave()
-        XCTAssertEqual(unchanged.log(), ["closed"])
-
-        let kept = open(changed: true)
-        XCTAssertFalse(kept.editor.windowShouldClose(kept.editor))
-        key(53, "\u{1b}", in: kept.editor)
-        XCTAssertEqual(kept.log(), ["asked"])
-        kept.answer(.keepEditing)
-        XCTAssertEqual(kept.log(), ["asked"])
-        XCTAssertEqual(kept.editor.model.name, "Garden")
-        key(53, "\u{1b}", in: kept.editor)
-        XCTAssertEqual(kept.log(), ["asked", "asked"])
-
-        for (answer, expected) in [(LayoutEditor.Answer.save, ["asked", "saved", "closed"]), (.discard, ["asked", "closed"]), (.keepEditing, ["asked"])] {
-            let switching = open(changed: true)
-            var opened = 0
-            switching.editor.leave(then: { opened += 1 })
-            XCTAssertEqual(opened, 0)
-            switching.answer(answer)
-            XCTAssertEqual(switching.log(), expected)
-            XCTAssertEqual(opened, answer == .keepEditing ? 0 : 1)
-        }
-
-        let gone = open(changed: true)
-        var opened = 0
-        gone.editor.leave(then: { opened += 1 })
-        gone.editor.close()
-        gone.answer(.save)
-        XCTAssertEqual(gone.log(), ["asked", "closed"])
-        XCTAssertEqual(opened, 0)
-
-        let canceled = open(changed: true)
-        canceled.editor.model.onDiscard()
-        XCTAssertEqual(canceled.log(), ["closed"])
-    }
-
-    func testTheUnsavedQuestionIsDrawn() throws {
-        for dark in [false, true] {
-            let alert = LayoutEditor.unsavedAlert("Garden plan")
-            XCTAssertEqual(alert.buttons.map(\.title), ["Save", "Keep Editing", "Don't Save"])
-            alert.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            alert.layout()
-            try picture(alert.window, "editor-unsaved-\(dark ? "dark" : "light")")
-        }
-    }
-
-    func testAWindowsMenuChoicesWaitForDoneAndKeepOtherEdits() {
-        let desk = desk(3)
-        let model = model(desk)
-        var finished: LayoutDraft?
-        model.onDone = { finished = $0 }
-        model.name = "Garden"
+    func testAWindowsMenuChoicesAreSavedAtOnce() {
+        let real = RealDesk(desk(3))
+        let model = model(on: real)
         model.choose(.rows)
         model.toggleAlwaysOpensHere(2)
-        XCTAssertTrue(model.alwaysOpensHere(2))
+        XCTAssertEqual(real.desk.workspaces.slot(of: 2)?.slot.tab, model.tab)
         model.toggleAlwaysOpensHere(2)
-        XCTAssertFalse(model.alwaysOpensHere(2))
-        model.toggleAlwaysOpensHere(2)
+        XCTAssertNil(real.desk.workspaces.slot(of: 2))
         XCTAssertTrue(model.canFillScreen(1))
         model.toggleFillScreen(1)
-        XCTAssertEqual(model.summary, "Notes, Planting calendar will fill the screen.")
+        XCTAssertTrue(real.desk.isFilling(1))
+        XCTAssertEqual(model.summary, "Notes, Planting calendar fills the screen.")
         model.toggleFillScreen(1)
-        XCTAssertFalse(model.fillsScreen(1))
-        model.toggleFillScreen(1)
-        XCTAssertNil(desk.workspaces.slot(of: 2))
-        XCTAssertFalse(desk.isFilling(1))
-        model.saveAndDuplicate()
-        let result = finished!.applied(to: desk).desk
-        XCTAssertTrue(result.isFilling(1))
-        XCTAssertEqual(result.workspaces.slot(of: 2)?.slot.tab, model.tab)
-        XCTAssertEqual(result.workspaces.layout(of: model.tab).kind, .rows)
-        XCTAssertEqual(result.workspaces.strips[0].tabs.map(\.name), ["Garden", "Garden"])
+        XCTAssertFalse(real.desk.isFilling(1))
+        XCTAssertEqual(real.desk.workspaces.layout(of: model.tab).kind, .rows)
     }
 
     func testTheDisplayPickerPreviewsTheOtherDisplay() throws {
-        let desk = desk(3, .largeLeft, displays: 2)
-        let model = model(desk)
+        let real = RealDesk(desk(3, .largeLeft, displays: 2))
+        let model = model(on: real)
         model.displayName = { $0 == "A" ? "Studio Display" : "Built-in Display" }
         model.name = "Garden"
         let before = model.preview.area
@@ -551,16 +606,18 @@ final class LayoutEditorTests: XCTestCase {
         model.display = "B"
         XCTAssertNotEqual(model.preview.area, before)
         XCTAssertEqual(model.name, "Garden")
-        XCTAssertEqual(desk.workspaces.strip(holding: model.tab)?.display, "A")
+        XCTAssertEqual(real.desk.workspaces.strip(holding: model.tab)?.display, "B")
         try picture(editor(model), "editor-displays-moved")
-        model.display = "A"
+        model.undo()
         XCTAssertEqual(model.preview.area, before)
+        XCTAssertEqual(real.desk.workspaces.strip(holding: model.tab)?.display, "A")
     }
 
     func testChangesElsewhereReachTheEditorAndAClosedTabEndsIt() {
-        var desk = desk(2)
-        let model = model(desk)
+        let real = RealDesk(desk(2))
+        let model = model(on: real)
         model.choose(.rows)
+        var desk = real.desk
         _ = desk.observe([info(2)], arrival: .opened, versions: [:], now: 5)
         desk.moveByHand(3, to: model.tab)
         XCTAssertTrue(model.update(to: desk))
@@ -568,6 +625,7 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.preview.places.map(\.count), [1, 1])
         XCTAssertEqual(model.preview.floating, [3])
         XCTAssertEqual(model.title(3), "Spring")
+        XCTAssertTrue(model.canUndo)
         _ = desk.workspaces.addTab()
         desk.workspaces.close(model.tab)
         XCTAssertFalse(model.update(to: desk))
@@ -669,8 +727,8 @@ final class LayoutEditorTests: XCTestCase {
     }
 
     func testRulesInTheEditorChooseAnArea() throws {
-        let start = desk(3, .thirds)
-        let model = model(start)
+        let real = RealDesk(desk(3, .thirds))
+        let model = model(on: real)
         XCTAssertFalse(model.alwaysOpensInThisArea(1))
         model.put(1, .place(.swap(with: 3)))
         XCTAssertEqual(model.preview.places, [[3], [2], [1]])
@@ -688,10 +746,7 @@ final class LayoutEditorTests: XCTestCase {
         model.toggleAlwaysOpensInThisArea(1)
         XCTAssertTrue(model.alwaysOpensHere(1))
         XCTAssertFalse(model.alwaysOpensInThisArea(1))
-        var saved: LayoutDraft?
-        model.onDone = { saved = $0 }
-        model.done()
-        XCTAssertEqual(try XCTUnwrap(saved).applied(to: start).desk.workspaces.slots(for: "Music").map(\.area), [2])
+        XCTAssertEqual(real.desk.workspaces.slots(for: "Music").map(\.area), [2])
     }
 
     func testRealMouseAndKeyEventsReachTheBoard() {

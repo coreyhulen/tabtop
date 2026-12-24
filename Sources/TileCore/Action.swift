@@ -47,7 +47,7 @@ public enum Action: Equatable {
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case rememberColor(TabColor), applyConfig(Config)
-    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, openLink(AppLink), installCommand
+    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
     case checkForUpdates, installUpdate
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
@@ -60,7 +60,7 @@ public enum Action: Equatable {
         case assignApp, assignWindow, addWindowRule, setRuleArea, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
-        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
+        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, undoLayoutEdit, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
     }
 
     public var kind: Kind {
@@ -130,6 +130,7 @@ public enum Action: Equatable {
         case .closeSettings: return .closeSettings
         case .openLayoutEditor: return .openLayoutEditor
         case .closeLayoutEditor: return .closeLayoutEditor
+        case .undoLayoutEdit: return .undoLayoutEdit
         case .openLink: return .openLink
         case .installCommand: return .installCommand
         case .checkForUpdates: return .checkForUpdates
@@ -459,7 +460,7 @@ extension Desk {
         case .resetShortcuts: changeSettings { $0.shortcuts = Shortcuts() }
         case .rememberColor(let color): workspaces.rememberColor(color)
         case .applyConfig(let config): try apply(config)
-        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: throw ActionError.needsApp
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .undoLayoutEdit, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: throw ActionError.needsApp
         }
         return ActionResult()
     }

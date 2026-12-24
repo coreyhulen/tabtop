@@ -21,7 +21,8 @@ It has Edit Layout, "Bring to Front" with the tab's windows, and the items for t
 
 - New tab: the + on the strip, or Ctrl-Cmd-T.
 - Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
-- Duplicate, move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
+- Move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
+- Duplicate a tab: `tabtop tab duplicate`.
 
 ## The strip's right-click menu
 
@@ -31,9 +32,12 @@ Ctrl-Shift-Cmd-T or run `tabtop tab reopen`. To quit, use the menu bar icon.
 
 ## The layout editor
 
-Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. No window moves until you press
-Done. Cancel closes the editor without saving. If you have changes and press Esc, close the window or choose Edit Layout on
-another tab, Tabtop first asks whether to save them, drop them or keep editing.
+Right-click a tab and choose Edit Layout. It works for any tab, also one that is not showing. Every change is
+saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
+you press Return or leave the field. Press Esc or close the window when you are finished.
+
+Undo, or Cmd-Z, takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
+If something else changed the setup since, such as a command, Undo is off, because it would lose that change too.
 
 - The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
@@ -41,7 +45,7 @@ another tab, Tabtop first asks whether to save them, drop them or keep editing.
 - Below is a small copy of the tab. Each app fills the area its window will really take, drawn as a window with the app's icon,
   name and color, not its contents. Drag one onto another to swap their areas.
 - Areas without a window stay empty in the copy, each with an Add button. Pick an app, or windows with a title, and its next window
-  opens there. If the app has a window open in another tab, that one comes over when you press Done. If not, the area shows the app's icon,
+  opens there. If the app has a window open in another tab, that one comes over at once. If not, the area shows the app's icon,
   faded, until it opens. If the app is already in this tab, its windows here are pinned first and the new area waits for the next one.
 - On the screen, empty areas close up until a window opens in them, so the windows you have fill the tab.
 - Even columns have no empty areas. "Add Column" under the copy adds one.
@@ -60,7 +64,6 @@ another tab, Tabtop first asks whether to save them, drop them or keep editing.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
 - Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area or for all windows of the app, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
-- "Done and Duplicate" keeps your changes, then makes another tab with the same name, color and icon.
 - At the bottom are the gaps and what new windows do.
 - Reset goes back to even columns of equal width.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
