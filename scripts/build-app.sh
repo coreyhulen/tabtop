@@ -8,7 +8,11 @@ version="$(cat VERSION)"
 build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 config="${CONFIG:-release}"
 sign="${SIGN:-auto}"
-scripts/stop-if-running.sh "$app"
+case "${1:-}" in
+    "") make_way=(scripts/stop-if-running.sh "$app"); "${make_way[@]}" ;;
+    --quit-running) make_way=(scripts/quit-running.sh Tabtop) ;;
+    *) echo "The only option is --quit-running, not \"$1\"." >&2; exit 2 ;;
+esac
 commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain 2>/dev/null || true)" ]; then commit="$commit with local changes"; fi
 scripts/swift-build.sh "$config" --product TabtopApp
@@ -67,7 +71,7 @@ codesign --force "${flags[@]}" --identifier com.coreyhulen.tabtop.command --sign
 codesign --force "${flags[@]}" --sign "$identity" "$staging"
 codesign --verify --strict "$staging"
 
-scripts/stop-if-running.sh "$app"
+"${make_way[@]}"
 mkdir -p "$(dirname "$app")"
 rm -rf "$app"
 mv "$staging" "$app"
