@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app="${APP:-dist/Tabtop.app}"
-version="$(cat VERSION)"
+version="${VERSION:-$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)}"
+version="${version#v}"
 build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 config="${CONFIG:-release}"
 sign="${SIGN:-auto}"

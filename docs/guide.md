@@ -233,10 +233,14 @@ Settings > About shows whether there is a newer Tabtop. Check Now asks GitHub, a
 Tabtop also looks when it starts and once a day, unless you turn off "Check for updates every day". It never installs
 anything by itself. When there is an update, the menu bar icon offers it too.
 
+- "Include pre-releases" also offers versions that come out before the next release and are less tested. It is off unless
+  you turn it on, or run `tabtop settings set include-pre-releases on`.
+- If you turn it off while you have a pre-release, you keep it until a newer release is out. To go back sooner, quit Tabtop
+  and run the install line from the README. An older version may not read tabs and settings saved by a newer one.
 - An update is installed only if it is signed by the maker of Tabtop and has the version GitHub names.
 - Tabtop quits first, so every window goes back, and then the new version opens.
 - `tabtop update check`, `update status` and `update install` do the same.
-- AI apps can do this only if you let them change protected things. An imported setup never changes the daily check.
+- AI apps can do this only if you let them change protected things. An imported setup never changes these two settings.
 
 ### Backup
 

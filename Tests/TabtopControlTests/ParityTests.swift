@@ -90,6 +90,11 @@ final class ParityTests: XCTestCase {
                 XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).hasPrefix("// SPDX-License-Identifier: MIT\n"), file.lastPathComponent)
             }
         }
+        XCTAssertTrue(try text("Sources/TabtopUI/SettingsViews.swift").contains("About.disclaimer"))
+        for words in ["at your own risk", "no warranty", "not responsible"] {
+            XCTAssertTrue(About.disclaimer.contains(words), words)
+            XCTAssertTrue(try text("README.md").contains(words), words)
+        }
         for path in ["LICENSE.txt", "README.md", "scripts/build-app.sh"] { XCTAssertTrue(try text(path).contains(About.author), path) }
     }
 

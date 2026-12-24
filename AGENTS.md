@@ -54,11 +54,16 @@ It also copies two of them to `docs/images`. Commit those only when the look cha
 
 ## Release
 
-Only the owner releases. Put the new number in `VERSION`, commit, push, and run `make release`. It lists anything that is
-missing, such as the certificate, and builds nothing until all is there. The result is a draft on GitHub.
+Only the owner releases. The tag is the version, and no file holds it:
 
-Installed copies look for a tag such as `v0.4` with a file named `Tabtop.zip`, signed by the same team. Changing any of these
-stops their updates.
+    make release VERSION=v0.4.0
+    make release-pre VERSION=v0.4.0-beta.1
+
+Both tag GitHub's `main` and push the tag. `.github/workflows/release.yml` then tests, signs, notarizes and publishes it,
+so everyone sees it at once. `docs/releasing.md` has the setup and what to do when it fails.
+
+Installed copies look for a release with such a tag and a file named `Tabtop.zip`, signed by the same team. Changing any of
+these stops their updates. A tag with a suffix must be marked as a pre-release on GitHub, or the one-line install takes it.
 
 ## Try a branch
 

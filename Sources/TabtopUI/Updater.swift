@@ -13,12 +13,24 @@ struct Release: Decodable, Equatable {
     }
     let tag: String
     let assets: [Asset]
-    enum CodingKeys: String, CodingKey { case tag = "tag_name", assets }
+    let isMarkedPrerelease: Bool
+    enum CodingKeys: String, CodingKey { case tag = "tag_name", assets, isMarkedPrerelease = "prerelease" }
 
     static let latest = URL(string: "https://api.github.com/repos/coreyhulen/tabtop/releases/latest")!
+    static let recent = URL(string: "https://api.github.com/repos/coreyhulen/tabtop/releases")!
     private static let downloads = "https://github.com/coreyhulen/tabtop/releases/download/"
 
     var download: URL? { assets.first { $0.name == "Tabtop.zip" && $0.address.absoluteString.hasPrefix(Self.downloads) }?.address }
+
+    static func newest(in data: Data, includingPrereleases: Bool) -> (version: ReleaseVersion, download: URL)? {
+        let decoder = JSONDecoder()
+        let releases = (try? decoder.decode([Release].self, from: data)) ?? (try? decoder.decode(Release.self, from: data)).map { [$0] } ?? []
+        return releases.compactMap { release in
+            guard let version = ReleaseVersion(release.tag), let download = release.download else { return nil }
+            guard includingPrereleases || !(release.isMarkedPrerelease || version.isPrerelease) else { return nil }
+            return (version, download)
+        }.max { $0.version < $1.version }
+    }
 }
 
 struct UpdateSource {
@@ -59,6 +71,8 @@ final class Updater {
     private let restart: (_ staged: URL) throws -> Void
     private var found: (version: ReleaseVersion, download: URL)?
     private var daily: NSBackgroundActivityScheduler?
+    private var includesPrereleases = false
+    private var latestCheck = 0
 
     init(version: String, app: URL, source: UpdateSource = .web, isGenuine: @escaping (URL) -> Bool = Updater.isSignedByMaker, restart: @escaping (_ staged: URL) throws -> Void) {
         self.version = version
@@ -73,6 +87,17 @@ final class Updater {
         case .checking, .installing: return true
         default: return false
         }
+    }
+
+    func setIncludesPrereleases(_ value: Bool) {
+        guard value != includesPrereleases else { return }
+        includesPrereleases = value
+        found = nil
+        latestCheck += 1
+        if case .installing = status { return }
+        let wasChecking = status == .checking
+        status = .unknown
+        if wasChecking || daily != nil { try? check() }
     }
 
     func setAutomatic(_ value: Bool) {
@@ -97,8 +122,13 @@ final class Updater {
         guard let current = ReleaseVersion(version) else { throw ActionError.refused("This is a development build, so there is no version to compare.") }
         guard !isBusy else { return }
         status = .checking
-        source.read(Release.latest) { [weak self] result in
-            DispatchQueue.main.async { self?.finishCheck(result, current) }
+        latestCheck += 1
+        let number = latestCheck
+        source.read(includesPrereleases ? Release.recent : Release.latest) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, number == self.latestCheck else { return }
+                self.finishCheck(result, current)
+            }
         }
     }
 
@@ -108,12 +138,12 @@ final class Updater {
         case .failure: status = .failed("GitHub could not be reached. Try again later.")
         case .success(nil): status = .failed("There is no release on GitHub yet.")
         case .success(let data?):
-            guard let release = try? JSONDecoder().decode(Release.self, from: data), let latest = ReleaseVersion(release.tag), let download = release.download else {
-                status = .failed("The latest release on GitHub has no Tabtop to download.")
+            guard let newest = Release.newest(in: data, includingPrereleases: includesPrereleases) else {
+                status = .failed("There is no Tabtop to download on GitHub.")
                 return
             }
-            if latest > current { found = (latest, download) }
-            status = latest > current ? .available(latest.text) : .current
+            if newest.version > current { found = newest }
+            status = newest.version > current ? .available(newest.version.text) : .current
         }
     }
 

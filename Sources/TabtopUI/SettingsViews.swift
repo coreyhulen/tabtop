@@ -282,12 +282,15 @@ struct AboutSettings: View {
                 LabeledContent("Commit", value: AppInfo.commit)
                 LabeledContent("Made by", value: About.author)
                 LabeledContent("License", value: About.license)
+            } footer: {
+                SectionNote(About.disclaimer)
             }
             Section {
                 LabeledContent(model.updateProblem ?? model.state.update.text) { updateButton }
                 Toggle("Check for updates every day", isOn: model.setting(\.checksForUpdates, SettingChange.checksForUpdates))
+                Toggle("Include pre-releases", isOn: model.setting(\.includesPrereleases, SettingChange.includesPrereleases))
             } footer: {
-                SectionNote("A check asks GitHub for the latest version number and sends nothing about you or your windows. Tabtop goes online for nothing else, and installs an update only when you choose to.")
+                SectionNote("A check asks GitHub for the latest version number and sends nothing about you or your windows. Tabtop goes online for nothing else, and installs an update only when you choose to. Pre-releases come out earlier and are less tested.")
             }
             Section {
                 LabeledContent("Accessibility") {

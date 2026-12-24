@@ -134,7 +134,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func followUpdateSetting() {
-        if let manager { updater.setAutomatic(manager.desk.workspaces.settings.checksForUpdates) }
+        guard let settings = manager?.desk.workspaces.settings else { return }
+        updater.setIncludesPrereleases(settings.includesPrereleases)
+        updater.setAutomatic(settings.checksForUpdates)
     }
 
     private func stopAnsweringCommands() {
