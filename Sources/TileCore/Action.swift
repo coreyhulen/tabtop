@@ -41,7 +41,7 @@ public enum Action: Equatable {
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
-    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID), addWindowRule(String, to: TabID)
+    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
     case addTitleRule(String, contains: String, to: TabID), moveRule(AppRule, to: TabID), unassignApp(String), removeRule(AppRule)
     case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool)
     case showDesktop(DisplayID, Bool)
@@ -57,7 +57,7 @@ public enum Action: Equatable {
         case renameGroup, colorGroup, iconGroup, collapseGroup, moveGroup, sendGroup, ungroup, closeGroup
         case focusWindow, dropWindow, floatWindow, maximizeWindow, fillScreen, placeWindow, orderWindows, focusSide, swapSide
         case setLayout, evenOut, setGap, tileNewWindows, setColumns, setRows, applyDefaults
-        case assignApp, assignWindow, addWindowRule, addTitleRule, moveRule, unassignApp, removeRule
+        case assignApp, assignWindow, addWindowRule, setRuleArea, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
         case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
@@ -108,6 +108,7 @@ public enum Action: Equatable {
         case .assignApp: return .assignApp
         case .assignWindow: return .assignWindow
         case .addWindowRule: return .addWindowRule
+        case .setRuleArea: return .setRuleArea
         case .addTitleRule: return .addTitleRule
         case .moveRule: return .moveRule
         case .unassignApp: return .unassignApp
@@ -397,10 +398,18 @@ extension Desk {
             try needApp(records[window]!.info.bundleID)
             try needTab(tab)
             assignWindow(window, to: tab)
-        case .addWindowRule(let bundleID, let tab):
+        case .addWindowRule(let bundleID, let tab, let number):
             try needApp(bundleID)
             try needTab(tab)
-            addWindowRule(bundleID, to: tab)
+            guard let number else { addWindowRule(bundleID, to: tab); break }
+            try need(Config.windowNumbers.contains(number), "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
+            try need(!workspaces.slots(for: bundleID).contains { $0.number == number }, "There is already a rule for that window.")
+            addWindowRule(bundleID, to: tab, number: number)
+        case .setRuleArea(let rule, let area):
+            try needRule(rule)
+            guard case .window(let bundleID, let number) = rule else { throw ActionError.refused("Only a rule for one window of an app can choose an area.") }
+            try need(area.map((1...LayoutKind.mostAreas).contains) ?? true, "Areas go from 1 to \(LayoutKind.mostAreas).")
+            setArea(area, ofWindow: number, of: bundleID)
         case .addTitleRule(let bundleID, let text, let tab):
             try needApp(bundleID)
             try needTab(tab)

@@ -71,9 +71,10 @@ enum AITools {
             "layout set", "layout next", "layout order", "layout even", "layout gap", "layout widths", "layout heights", "layout new-windows", "layout apply-defaults",
         ]),
         operations("edit_app_rules", "Choose where apps open", """
-            Change the rules that decide which tab an app's windows open in, and whether they float. Windows that are open now move too. \
+            Change the rules that decide which tab an app's windows open in, which area of its layout they take, and whether they float. \
+            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too. \
             Finder takes no rules.
-            """, ["app assign", "app assign-window", "app title-rule", "app always-float", "app switch", "app unassign", "window always-float"],
+            """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app unassign", "window always-float"],
                    removesThings: true, shows: [.rules]),
         operations("show_desktop", "Show or hide the desktop", "Show the desktop on a display, or go back to its tab.", ["desktop show", "desktop hide", "desktop toggle"]),
         changeSettings,
@@ -175,7 +176,7 @@ enum AITools {
         let single: JSONValue
         let help = parameter.repeats ? nil : parameter.help
         switch parameter.kind {
-        case .tab, .group, .display, .window: single = Schema.value(["string", "integer"], help)
+        case .tab, .group, .display, .window, .area: single = Schema.value(["string", "integer"], help)
         case .number: single = Schema.value(["number"], help)
         case .length: single = Schema.value(["number", "string"], help)
         case .switchedOn: single = Schema.value(["boolean"], parameter.help.replacingOccurrences(of: "on or off.", with: "true or false."))

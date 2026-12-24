@@ -33,7 +33,7 @@ Done. Cancel or Esc changes nothing.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
 - Extra windows stack where Tabtop will put them. With fewer windows than areas, the windows fill the tab.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
-- Right-click a window there for Fill Screen, "Always Open This Window Here" and "Always Float".
+- Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
 - "Done and Duplicate" keeps your changes, then makes another tab with the same name, color and icon.
 - At the bottom are the gaps, what new windows do, and the apps that open in this tab.
@@ -93,10 +93,33 @@ The first rule that fits decides:
 Other works as if Tabtop were not there. Its windows have no layout, no menu and no floating. Tabtop only hides
 and shows them, and moves a window down when its title bar is under the strip.
 
+### A place for each window of an app
+
+Windows of an app are counted in the order they open, and each number can have its own tab and its own area of that
+tab's layout. For example, Chrome's first window on the left of tab 1, and its second on the right of tab 2:
+
+    tabtop app assign "Google Chrome" 1 --number 1 --area left
+    tabtop app assign "Google Chrome" 2 --number 2 --area right
+
+In the app, open Edit Layout on the tab. Under "Apps that open here", choose Add > Next Window of > Google Chrome, then click
+the new rule and pick its Area. Or put an open window where you want it, right-click it there and choose "Always Open This
+Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop app area` changes only the area.
+
+- An area is left, right, top-left and so on, or its number. Each layout has its own. In a layout with fewer areas, the
+  last one is used. The free layout has none. Moving a rule to another tab clears its area.
+- Windows fill the tab, so a window alone in its tab gets all of it. It goes to its side once another window is there.
+- If another window is in the area, that one moves to a free area. When there is none, it floats, and stays floating until you
+  put it back.
+- Two windows with the same tab and area do not stack. The one that opened last gets the area.
+- Moving the window by hand lasts until it closes. The next window with that number uses the area again.
+- A window with an area is tiled even where new windows float. "Always Float" wins over the area.
+- When a window closes, its number is free and the next one that opens takes it. The others stay where they are.
+
 Finder opens on the current tab and floats. Moving a window by hand changes only that window.
 
 Window rules are exact while an app keeps running, even if Tabtop restarts. When the app or the Mac restarts,
-macOS gives windows new numbers, so matching is best effort: same title, then same size and place, then order.
+macOS gives windows new numbers, so matching is best effort: same title, then same size and place, then order. The lowest numbers are always filled first, so an app that opens a single
+window uses window 1.
 Tabtop waits about a second after such an app launches, so its windows are matched together.
 
 ## Tab groups

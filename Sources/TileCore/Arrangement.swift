@@ -34,7 +34,7 @@ extension Desk {
             if workspaces.windows[id] != tab { moveByHand(id, to: tab) }
             records[id]!.settledTab = tab
         }
-        editLayout(of: tab) { $0.order(places) }
+        editByHand(tab) { $0.order(places) }
         ids.forEach { resend($0) }
     }
 

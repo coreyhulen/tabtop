@@ -98,7 +98,8 @@ final class CoverageTests: ControlTestCase {
         ["layout", "set", "grid"], ["layout", "edit", "2"], ["layout", "close-editor"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
         ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
         ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
-        ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
+        ["app", "assign", "Chrome", "2", "--number", "2", "--area", "right"], ["app", "area", "Chrome", "right", "--number", "1"],
+        ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
@@ -382,13 +383,47 @@ final class CommandTests: ControlTestCase {
     }
 }
 
+final class WindowAreaCommandTests: ControlTestCase {
+    private func rule(_ number: Int) -> JSONValue? { Call(host: host, arguments: [:]).rules.array?.first { $0["number"] == JSONValue(number) } }
+
+    func testEachWindowOfAnAppGetsItsOwnTabAndArea() {
+        ok("tab", "new", "Two")
+        ok("layout", "set", "Two", "50-50")
+        ok("app", "assign", "Mail", "1", "--number", "1", "--area", "left")
+        ok("app", "assign", "Mail", "Two", "--number", "2", "--area", "right")
+        XCTAssertEqual(rule(1)?["areaName"], "left")
+        XCTAssertEqual(rule(2)?["areaName"], "right")
+        XCTAssertEqual(rule(2)?["area"], 2)
+        ok("app", "assign", "Mail", "Two", "--number", "2")
+        XCTAssertEqual(rule(2)?["area"], 2)
+        ok("app", "area", "Mail", "any", "--number", "2")
+        XCTAssertEqual(rule(2)?["area"], .null)
+        ok("app", "area", "Mail", "1", "--number", "2")
+        XCTAssertEqual(rule(2)?["areaName"], "left")
+    }
+
+    func testWrongAreasChangeNothing() {
+        ok("tab", "new", "Two")
+        ok("layout", "set", "Two", "50-50")
+        let before = host.desk.config
+        XCTAssertEqual(code(run("app", "assign", "Mail", "Two", "--number", "1", "--area", "middle")), "usage")
+        XCTAssertEqual(code(run("app", "assign", "Mail", "Two", "--number", "1", "--area", "3")), "usage")
+        XCTAssertEqual(code(run("app", "assign", "Mail", "Two", "--area", "left")), "usage")
+        XCTAssertEqual(code(run("app", "area", "Mail", "left", "--number", "4")), "not_found")
+        ok("layout", "set", "Two", "free")
+        XCTAssertEqual(code(run("app", "assign", "Mail", "Two", "--number", "1", "--area", "left")), "refused")
+        ok("layout", "set", "Two", "50-50")
+        XCTAssertEqual(host.desk.config, before)
+    }
+}
+
 final class ConfigCommandTests: ControlTestCase {
     private func fill() {
         ok("layout", "widths", "60", "20", "20")
         ["B", "C", "D"].forEach { ok("tab", "new", $0, "--color", "#445566") }
         ok("group", "new", "B", "--name", "G", "--icon", "🎉")
         ok("app", "assign", "Chrome", "B")
-        ok("app", "assign-window", "Chrome", "C")
+        ok("app", "assign-window", "Chrome", "C", "--area", "2")
         ok("app", "title-rule", "Mail", "Inbox", "D")
         ok("app", "switch", "Mail", "off")
         ok("layout", "set", "C", "grid")

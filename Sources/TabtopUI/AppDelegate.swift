@@ -175,7 +175,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let tabs = workspaces.strips.flatMap { strip in
             strip.tabs.enumerated().map { index, tab in
                 let place = several ? " (\(screen(for: strip.display)?.localizedName ?? "Display"))" : ""
-                return SettingsState.TabChoice(id: tab.id, name: "\(index + 1). \(title(of: tab))\(place)")
+                return SettingsState.TabChoice(id: tab.id, name: "\(index + 1). \(title(of: tab))\(place)", layout: workspaces.layout(of: tab.id).kind)
             }
         }
         let rules = workspaces.rules

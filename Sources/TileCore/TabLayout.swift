@@ -23,6 +23,23 @@ public enum LayoutKind: String, Codable, CaseIterable {
         }
     }
 
+    public static let mostAreas = 4
+
+    public var areaNames: [String] {
+        switch self {
+        case .even: return ["left", "second", "third", "right"]
+        case .halves, .narrowWide, .wideNarrow: return ["left", "right"]
+        case .thirds, .widePlusTwo, .wideMiddle, .wideRight: return ["left", "middle", "right"]
+        case .grid: return ["top-left", "top-right", "bottom-left", "bottom-right"]
+        case .largeLeft: return ["left", "top-right", "bottom-right"]
+        case .largeRight: return ["top-left", "bottom-left", "right"]
+        case .rows: return ["top", "bottom"]
+        case .free: return []
+        }
+    }
+
+    public func areaName(_ area: Int) -> String? { areaNames.isEmpty ? nil : areaNames[min(max(area, 1), areaNames.count) - 1] }
+
     func columns(for count: Int) -> [[Int]] {
         switch (self, count) {
         case (.grid, 3), (.largeLeft, 3): return [[0], [1, 2]]
@@ -66,6 +83,7 @@ public struct TabLayout: Codable, Equatable {
     var seats: [WindowID: Int] = [:]
     var shares: [String: Shares] = [:]
     var keepsStacks: Bool?
+    var leftArea: Set<WindowID>?
 
     public static let gaps: [CGFloat] = [0, 4, 8, 12]
     static let smallest = CGSize(width: 160, height: 100)
@@ -76,7 +94,7 @@ public struct TabLayout: Codable, Equatable {
 
     public func slot(of id: WindowID) -> Int? { slots.firstIndex { $0.contains(id) } }
 
-    mutating func setKind(_ new: LayoutKind, focused: WindowID?) {
+    mutating func setKind(_ new: LayoutKind, focused: WindowID?, areas: [WindowID: Int] = [:]) {
         kind = new
         maximized = nil
         keepsStacks = nil
@@ -84,11 +102,13 @@ public struct TabLayout: Codable, Equatable {
             slots = []
             seats = [:]
         } else {
-            normalize(focused: focused)
+            normalize(focused: focused, areas: areas)
+            sortByArea(areas)
         }
     }
 
-    mutating func sync(present: [WindowID], pending: Set<WindowID>, belongs: (WindowID) -> Bool, focused: WindowID?) {
+    mutating func sync(present: [WindowID], pending: Set<WindowID>, belongs: (WindowID) -> Bool, focused: WindowID?,
+                       areas: [WindowID: Int] = [:]) {
         guard kind != .free else {
             slots = []
             seats = [:]
@@ -100,9 +120,16 @@ public struct TabLayout: Codable, Equatable {
         }
         slots = slots.map { $0.filter(members.contains) }.filter { !$0.isEmpty }
         for id in seats.keys where !belongs(id) { seats[id] = nil }
-        normalize(focused: focused)
+        leftArea = leftArea?.filter(belongs)
+        normalize(focused: focused, areas: areas)
 
-        for id in present where slot(of: id) == nil {
+        let new = present.filter { slot(of: $0) == nil }
+        for id in new {
+            guard let area = reservedArea(id, areas) else { continue }
+            seats[id] = nil
+            seat(id, in: area, areas: areas)
+        }
+        for id in new where slot(of: id) == nil {
             let seat = seats.removeValue(forKey: id)
             if slots.count < kind.capacity {
                 slots.insert([id], at: min(seat ?? slots.count, slots.count))
@@ -110,7 +137,61 @@ public struct TabLayout: Codable, Equatable {
                 let host = seat.map { min($0, slots.count - 1) } ?? focused.flatMap(slot(of:)) ?? slots.count - 1
                 slots[host].append(id)
             }
+            sortByArea(areas)
         }
+    }
+
+    private func reservedArea(_ id: WindowID, _ areas: [WindowID: Int]) -> Int? { leftArea?.contains(id) == true ? nil : areas[id] }
+
+    private mutating func seat(_ id: WindowID, in area: Int, areas: [WindowID: Int]) {
+        let earlier = slots.joined().filter { reservedArea($0, areas) == area }
+        if !earlier.isEmpty { leftArea = (leftArea ?? []).union(earlier) }
+        if slots.count < kind.capacity {
+            slots.append([id])
+            sortByArea(areas)
+        } else {
+            let index = min(area, slots.count) - 1
+            floating.formUnion(slots[index])
+            slots[index] = [id]
+        }
+    }
+
+    mutating func reseat(_ id: WindowID, isPresent: Bool, areas: [WindowID: Int]) {
+        slots = slots.map { $0.filter { $0 != id } }.filter { !$0.isEmpty }
+        floating.remove(id)
+        maximized = nil
+        seats[id] = nil
+        leftArea?.remove(id)
+        if isPresent, let area = areas[id] { seat(id, in: area, areas: areas) }
+    }
+
+    private static func orderByArea(_ areas: [Int?]) -> [Int] {
+        let reserved = areas.indices.filter { areas[$0] != nil }.sorted { (areas[$0]!, $0) < (areas[$1]!, $1) }
+        var others = areas.indices.filter { areas[$0] == nil }[...]
+        var order = [Int?](repeating: nil, count: areas.count)
+        var next = 0
+        for (index, slot) in reserved.enumerated() {
+            let place = min(max(areas[slot]! - 1, next), areas.count - (reserved.count - index))
+            order[place] = slot
+            next = place + 1
+        }
+        return order.map { $0 ?? others.removeFirst() }
+    }
+
+    private mutating func sortByArea(_ areas: [WindowID: Int]) {
+        guard !areas.isEmpty else { return }
+        let reserved = slots.map { $0.compactMap { reservedArea($0, areas) }.min() }
+        slots = Self.orderByArea(reserved).map { slots[$0] }
+    }
+
+    mutating func rememberMovesByHand(_ areas: [WindowID: Int]) {
+        guard !areas.isEmpty else { return }
+        let reserved = slots.map { $0.compactMap { areas[$0] }.min() }
+        var moved = (leftArea ?? []).filter { slot(of: $0) == nil }
+        for (index, wanted) in Self.orderByArea(reserved).enumerated() {
+            moved.formUnion(slots[index].filter { areas[$0] != nil && (wanted != index || areas[$0] != reserved[index]) })
+        }
+        leftArea = moved
     }
 
     mutating func dock(_ id: WindowID, at slot: Int) {
@@ -138,7 +219,7 @@ public struct TabLayout: Codable, Equatable {
         }
     }
 
-    private mutating func normalize(focused: WindowID?) {
+    private mutating func normalize(focused: WindowID?, areas: [WindowID: Int]) {
         while slots.count > max(kind.capacity, 1) {
             let extra = slots.removeLast()
             slots[focused.flatMap(slot(of:)) ?? slots.count - 1] += extra
@@ -147,6 +228,7 @@ public struct TabLayout: Codable, Equatable {
         while keepsStacks != true, slots.count < kind.capacity, let deepest = slots.map(\.count).max(), deepest > 1 {
             let index = slots.lastIndex { $0.count == deepest }!
             slots.insert([slots[index].removeLast()], at: index + 1)
+            sortByArea(areas)
         }
     }
 

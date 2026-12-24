@@ -218,6 +218,21 @@ public struct Call {
         return .all(app)
     }
 
+    func area(_ name: String = "area", in tab: TabID) throws -> Int? {
+        guard let wanted = text(name)?.lowercased(), wanted != "any" else { return nil }
+        let kind = workspaces.layout(of: tab).kind
+        let names = kind.areaNames
+        guard !names.isEmpty else { throw ControlError.refused("Tab \(label(tab)) uses the free layout, so it has no areas.") }
+        if let index = names.firstIndex(of: wanted) { return index + 1 }
+        if let number = Int(wanted), names.indices.contains(number - 1) { return number }
+        throw ControlError.usage("“\(wanted)” is not an area of the \(kind.word) layout. Use \(names.joined(separator: ", ")), a number from 1 to \(names.count), or any.")
+    }
+
+    func areaName(_ row: RuleRow) -> String? {
+        guard let tab = row.tab, let area = row.area else { return nil }
+        return workspaces.layout(of: tab).kind.areaName(area)
+    }
+
     func spot(at number: Int, on display: DisplayID, moving tab: TabID? = nil) throws -> TabSpot {
         let tabs = workspaces.strip(on: display)!.tabs.filter { $0.id != tab }
         let index = min(number - 1, tabs.count)
@@ -296,6 +311,7 @@ public struct Call {
             if case .title(_, let text) = row.rule { (kind, title) = ("title", .string(text)) }
             return .object([
                 "app": .string(row.rule.bundleID), "appName": .string(host.appName(row.rule.bundleID)), "kind": .string(kind), "number": number,
+                "area": row.area.map { JSONValue($0) } ?? .null, "areaName": JSONValue(areaName(row)),
                 "titleContains": title, "tab": JSONValue(row.tab?.uuidString), "tabName": row.tab.map { .string(name(of: $0)) } ?? .null,
                 "alwaysFloats": .bool(row.floats), "switches": .bool(row.switches),
             ])
