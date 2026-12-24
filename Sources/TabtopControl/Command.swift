@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import Foundation
 import TileCore

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import XCTest
 @testable import TabtopControl
 @testable import TileCore
@@ -61,10 +63,10 @@ final class ParserTests: XCTestCase {
         }
     }
 
-    func testReadmeHoldsTheReference() throws {
-        let readme = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("README.md")
+    func testDocsHoldTheReference() throws {
+        let readme = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("docs/commands.md")
         XCTAssertTrue(try String(contentsOf: readme, encoding: .utf8).contains("<!-- commands -->\n\(Help.markdown)<!-- end of commands -->"),
-                      "Put the output of “tabtop reference” in the README.")
+                      "Put the output of “tabtop reference” in docs/commands.md.")
     }
 
     func testZshCompletionLoads() throws {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import Foundation
 import TileCore
@@ -289,7 +291,7 @@ public enum Commands {
             let windows = try call.arguments["windows"]!.map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
             return try onLayout(call) { .orderWindows($0, windows) }
         },
-        command("layout apply", "Arrange several tabs and windows in one step from JSON, or change nothing. The README shows an example.", [
+        command("layout apply", "Arrange several tabs and windows in one step from JSON, or change nothing. docs/command-line.md shows an example.", [
             .argument("arrangement", .document, "A file, or - for standard input."), .flag("dry-run", "Only check it."),
         ], actions: ApplyLayout.tool.actions) { call in
             guard let input = try? JSONDecoder().decode(JSONValue.self, from: Data(call.text("arrangement")!.utf8)), input.fields != nil else { throw ControlError.usage("The arrangement is not a JSON object.") }
@@ -487,11 +489,11 @@ public enum Commands {
 
     private static let general: [Command] = [
         here("mcp", "Answer an AI app over MCP. The AI app starts this itself."),
-        command("status", "Show whether Tabtop runs, and what it manages.", columns: ["version", "commit", "currentTab", "tabs", "windows", "opensAtLogin", "problems"]) { call in
+        command("status", "Show whether Tabtop runs, and what it manages.", columns: ["version", "commit", "currentTab", "tabs", "windows", "opensAtLogin", "author", "license", "problems"]) { call in
             Answer(result: .object([
                 "isRunning": true, "version": .string(call.host.version), "commit": .string(call.host.commit), "displays": call.displays,
                 "tabs": JSONValue(call.workspaces.strips.map(\.tabs.count).reduce(0, +)), "windows": JSONValue(call.desk.records.count),
-                "currentTab": .string(call.name(of: call.workspaces.focusedStrip?.activeID ?? UUID())), "opensAtLogin": .string(call.host.opensAtLogin),
+                "currentTab": .string(call.name(of: call.workspaces.focusedStrip?.activeID ?? UUID())), "opensAtLogin": .string(call.host.opensAtLogin), "author": .string(About.author), "license": .string(About.license),
                 "problems": .array(call.host.problems.map(JSONValue.string)),
             ]), message: "")
         },

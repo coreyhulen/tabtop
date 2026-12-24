@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import AppKit
 
 final class DockPreview: NSPanel {

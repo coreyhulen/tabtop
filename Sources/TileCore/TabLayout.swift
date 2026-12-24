@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 
 public enum Side: String, CaseIterable { case left, right, up, down }

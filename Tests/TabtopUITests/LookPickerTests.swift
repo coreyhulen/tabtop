@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import AppKit
 @testable import TileCore
 import XCTest

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import ApplicationServices
 
 @_silgen_name("_AXUIElementGetWindow")

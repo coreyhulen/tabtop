@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import AppKit
 @testable import TileCore
 import XCTest
@@ -9,7 +11,7 @@ final class StripRenderTests: XCTestCase {
 
     private func model(_ count: Int) -> StripModel {
         let apps = ["Mail", "Safari", "Notes", "Preview", "Music"]
-        let open = [["Mail"], ["Chrome", "iTerm2", "Obsidian", "Mattermost", "Claude"], [], ["Blender", "Bambu Studio"], ["Music", "Code"]]
+        let open = [["Mail"], ["Chrome", "iTerm2", "Obsidian", "Slack", "Claude"], [], ["Blender", "Bambu Studio"], ["Music", "Code"]]
         let items = (0..<count).map { index -> StripModel.Item in
             var tab = index % 5 == 0 ? Tab(name: "My mail") : Tab()
             if index % 5 == 1 { tab.color = .blue }
@@ -185,7 +187,7 @@ final class StripRenderTests: XCTestCase {
     }
 
     func testTipsListEveryApp() {
-        XCTAssertEqual(model(2).items[1].tip, "Chrome / iTerm2 / Obsidian / Mattermost / Claude")
+        XCTAssertEqual(model(2).items[1].tip, "Chrome / iTerm2 / Obsidian / Slack / Claude")
         XCTAssertEqual(model(2).items[0].tip, "My mail: Mail")
         XCTAssertEqual(model(2).other?.tip, "Other: Blender / Cursor")
     }

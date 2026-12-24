@@ -3,9 +3,9 @@
 ## The rule that comes first
 
 Everything a person can do in the app must also work from the `tabtop` command and from the MCP server. Every feature ships
-in all three in the same change, through one shared `Action`, with tests and README entries for all three.
+in all three in the same change, through one shared `Action`, with tests and an entry in `docs/commands.md` for the command and the tool.
 
-Tests fail when an action has no command, no MCP tool, no help or no README entry, and when app code changes state
+Tests fail when an action has no command, no MCP tool, no help or no entry in the docs, and when app code changes state
 without an action. Do not work around them.
 
 To add something a person can do:
@@ -21,15 +21,15 @@ To add something a person can do:
 5. Add the menu item, button or gesture in `Sources/TabtopUI`. It calls `perform` with the action and nothing else.
 6. Add a sample to `Tests/TabtopControlTests/CommandTests.swift` and `Tests/TabtopControlTests/AIToolTests.swift`, and test
    the behavior in `Tests/TileCoreTests`.
-7. Put the output of `.build/work/debug/tabtop reference` between the two `commands` marks in `README.md`, and describe the
-   feature there.
+7. Put the output of `.build/work/debug/tabtop reference` between the two `commands` marks in `docs/commands.md`, and
+   describe the feature in `docs/guide.md`.
 
 Exceptions are in `Sources/TabtopControl/Parity.swift`, each with a reason. A new one needs the owner's approval first.
 
 ## What it is
 
 A Mac workspace manager whose workspaces look and act like Chrome tabs. A Swift package for macOS 14 and later, with no
-dependencies. Keep it that way. `README.md` describes every feature.
+dependencies. Keep it that way. `README.md` is the front page on GitHub and the web page, and `docs` has the rest.
 
 - `Sources/TileCore`: all decisions, as plain types. `Desk` takes an `Action` or an event and returns a `Plan`.
 - `Sources/TabtopControl`: commands, their help, the local socket, the MCP server, import and export.
@@ -71,4 +71,5 @@ write to `.build/strip-previews`, in light and dark.
 - Build unfinished work in a git worktree under `.worktrees`, and bring it into the main checkout when it is done and tested.
 - Files saved by older versions must keep loading. Add a test for that when you change what is saved.
 - Push nothing unless asked.
-- No comments in code. Names and tests carry the meaning.
+- No comments in code. Names and tests carry the meaning. Only the license line stays at the top of each file.
+- Pictures in `docs/images` come from the UI tests, with made-up windows. Never use a picture of a real screen.

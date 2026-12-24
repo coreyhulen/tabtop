@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import SwiftUI
 import TabtopControl
 import TileCore
@@ -269,6 +271,8 @@ struct AboutSettings: View {
             Section {
                 LabeledContent("Version", value: AppInfo.version)
                 LabeledContent("Commit", value: AppInfo.commit)
+                LabeledContent("Made by", value: About.author)
+                LabeledContent("License", value: About.license)
             }
             Section {
                 LabeledContent("Accessibility") {

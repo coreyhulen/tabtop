@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 public enum Parity {
     struct Exception {
         let command: String

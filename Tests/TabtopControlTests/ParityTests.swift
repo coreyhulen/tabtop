@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import XCTest
 @testable import TabtopControl
 @testable import TileCore
@@ -11,8 +13,8 @@ final class ParityTests: XCTestCase {
         try FileManager.default.contentsOfDirectory(atPath: Self.root.appendingPathComponent("Sources/\(folder)").path).filter { $0.hasSuffix(".swift") }.map { ($0, try text("Sources/\(folder)/\($0)")) }
     }
 
-    func testEveryActionHasACommandAToolHelpASchemaAndAReadmeEntry() throws {
-        let readme = try text("README.md")
+    func testEveryActionHasACommandAToolHelpASchemaAndADocsEntry() throws {
+        let docs = try text("docs/commands.md")
         let exceptions = Set(Parity.notForAIApps.map(\.command))
         for kind in Action.Kind.allCases {
             XCTAssertTrue(Commands.all.contains { $0.actions.contains(kind) }, "Add a command for “\(kind)” in Commands.swift.")
@@ -21,14 +23,14 @@ final class ParityTests: XCTestCase {
         for command in Commands.all {
             XCTAssertFalse(command.summary.isEmpty, command.name)
             XCTAssertTrue(command.parameters.allSatisfy { !$0.help.isEmpty }, command.name)
-            XCTAssertTrue(readme.contains("- `\(command.usage)`: "), "Put “\(command.name)” in the README.")
+            XCTAssertTrue(docs.contains("- `\(command.usage)`: "), "Put “\(command.name)” in docs/commands.md.")
             XCTAssertTrue(AITools.all.contains { $0.commands.contains(command.name) } || exceptions.contains(command.name),
                           "No tool does what “tabtop \(command.name)” does. Add it in AITools.swift. An exception in Parity.swift needs the owner's approval.")
         }
         for tool in AITools.all {
             XCTAssertFalse(tool.title.isEmpty || tool.summary.isEmpty, tool.name)
             XCTAssertEqual(tool.input["type"], "object")
-            XCTAssertTrue(readme.contains("- `\(tool.name)`: "), "Put “\(tool.name)” in the README.")
+            XCTAssertTrue(docs.contains("- `\(tool.name)`: "), "Put “\(tool.name)” in docs/commands.md.")
             for name in tool.commands { XCTAssertTrue(Commands.all.contains { $0.name == name }, "\(tool.name) lists “\(name)”, which is not a command.") }
         }
     }
@@ -78,6 +80,28 @@ final class ParityTests: XCTestCase {
         for (name, source) in try sources("TabtopUI") where name != "Outside.swift" {
             for effect in effects { XCTAssertFalse(source.contains(effect), "\(name) uses \(effect). Put it in Outside.swift behind an Action.") }
             if name != "AppDelegate.swift" { XCTAssertNil(source.range(of: "\\bOutside\\.", options: .regularExpression), "\(name) must use perform.") }
+        }
+    }
+
+    func testEveryFileNamesItsLicenseAndTheAppNamesItsAuthor() throws {
+        for folder in ["Sources", "Tests"] {
+            let files = try XCTUnwrap(FileManager.default.enumerator(at: Self.root.appendingPathComponent(folder), includingPropertiesForKeys: nil))
+            for case let file as URL in files where file.pathExtension == "swift" {
+                XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).hasPrefix("// SPDX-License-Identifier: MIT\n"), file.lastPathComponent)
+            }
+        }
+        for path in ["LICENSE.txt", "README.md", "scripts/build-app.sh"] { XCTAssertTrue(try text(path).contains(About.author), path) }
+    }
+
+    func testLinksAndPicturesInTheDocsExist() throws {
+        let docs = try FileManager.default.contentsOfDirectory(atPath: Self.root.appendingPathComponent("docs").path).filter { $0.hasSuffix(".md") }.map { "docs/" + $0 }
+        for path in docs + ["README.md", "AGENTS.md"] {
+            let page = try text(path)
+            let folder = Self.root.appendingPathComponent(path).deletingLastPathComponent()
+            let links = page.matches(of: #/\]\(([^)#]+)[^)]*\)/#).map { String($0.1) } + page.matches(of: #/(?:src|srcset)="([^"]+)"/#).map { String($0.1) }
+            for link in links where !link.contains("://") {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(link).path), "\(path) links to \(link)")
+            }
         }
     }
 

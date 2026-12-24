@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import Carbon.HIToolbox
 import Foundation
 import TileCore

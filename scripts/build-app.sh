@@ -1,10 +1,11 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 app="dist/Tabtop.app"
-commit="$(git rev-parse --short HEAD)"
-if [ -n "$(git status --porcelain)" ]; then commit="$commit with local changes"; fi
+commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [ -n "$(git status --porcelain 2>/dev/null || true)" ]; then commit="$commit with local changes"; fi
 swift build -c release --product TabtopApp
 swift build -c release --product tabtop
 
@@ -23,6 +24,7 @@ cat > "$staging/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.3</string>
     <key>CFBundleVersion</key><string>3</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Corey Hulen. MIT License.</string>
     <key>TabtopCommit</key><string>$commit</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
@@ -40,7 +42,7 @@ if [ -z "$identity" ]; then
 fi
 if [ -z "$identity" ]; then
     identity="-"
-    kind="ad hoc (macOS will ask for Accessibility again after every rebuild)"
+    kind="ad hoc (no Apple certificate found, so macOS may ask for Accessibility again after every rebuild)"
 fi
 codesign --force --timestamp=none --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
 codesign --force --timestamp=none --sign "$identity" "$staging"

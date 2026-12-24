@@ -1,0 +1,16 @@
+title: Tabtop
+description: A Mac workspace manager whose workspaces look and act like Chrome tabs.
+author: Corey Hulen
+theme: jekyll-theme-primer
+exclude:
+  - Sources
+  - Tests
+  - scripts
+  - dist
+  - Package.swift
+  - CLAUDE.md
+kramdown:
+  typographic_symbols:
+    ndash: "--"
+    mdash: "---"
+    hellip: "..."

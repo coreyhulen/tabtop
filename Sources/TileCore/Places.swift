@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 public enum SettingsSection: String, CaseIterable {
     case general, layout, apps, shortcuts, ai, about
 

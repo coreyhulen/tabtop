@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import AppKit
 import SwiftUI
 @testable import TabtopControl
@@ -53,7 +55,7 @@ final class SettingsTests: XCTestCase {
         var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
         while desk.workspaces.strips[0].tabs.count < 9 { desk.workspaces.addTab() }
         let tabs = desk.workspaces.strips[0].tabs.map(\.id)
-        let names = ["Visual Studio Code", "Parallels Desktop", "macOS VM", "Mattermost", "Adobe Creative Cloud Uninstaller Helper"]
+        let names = ["Visual Studio Code", "Parallels Desktop", "macOS VM", "Slack", "Adobe Creative Cloud Uninstaller Helper"]
         for index in 0..<rules { desk.assignApp("app\(index)", to: tabs[index % 9]) }
         desk.workspaces.addTitleRule(bundleID: "app1", contains: "Control Center of the main machine", tab: tabs[1])
         let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")

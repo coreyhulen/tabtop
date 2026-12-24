@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import Foundation
 import TileCore
 
@@ -75,7 +77,7 @@ struct AIState {
             return trimmed(fields)
         }) }
         if parts.contains(.settings) { state["settings"] = .object(Dictionary(uniqueKeysWithValues: Call.settingNames.map { ($0, .string(call.setting($0).value)) })) }
-        if parts.contains(.settings) { state["tabtop"] = trimmed(["version": .string(call.host.version), "commit": .string(call.host.commit), "problems": .array(call.host.problems.map(JSONValue.string))]) }
+        if parts.contains(.settings) { state["tabtop"] = trimmed(["version": .string(call.host.version), "commit": .string(call.host.commit), "author": .string(About.author), "license": .string(About.license), "problems": .array(call.host.problems.map(JSONValue.string))]) }
         if parts.contains(.shortcuts) { state["shortcuts"] = call.shortcuts }
         if parts.contains(.changes) { state["recentAIChanges"] = call.host.aiChanges.json }
         return AIText.clean(.object(state))

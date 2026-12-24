@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import Foundation
 
 public enum AIApp: String, CaseIterable, Identifiable {

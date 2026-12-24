@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 enum NewWindowMenu {
     struct Item<Element> {
         let element: Element

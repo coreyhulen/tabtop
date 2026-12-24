@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import Foundation
 
@@ -798,10 +800,6 @@ public struct Desk {
         return workspaces.recent.first(where: candidates.contains) ?? candidates.min()
     }
 
-    mutating func toggleDesktop(on display: DisplayID) {
-        workspaces.setDesktop(!workspaces.desktops.contains(display), on: display)
-    }
-
     public mutating func leaveEmptyOthers() -> Bool {
         var left = false
         for strip in workspaces.strips where workspaces.isOther(strip.activeID) && workspaces.windows(in: strip.activeID).isEmpty
@@ -860,14 +858,6 @@ public struct Desk {
         guard let tab = workspaces.windows[id], !workspaces.isOther(tab), records[id]?.info.isResizable == true else { return false }
         if value || isMaximized(id) { editLayout(of: tab) { $0.maximized = value ? id : nil } }
         return true
-    }
-
-    mutating func toggleMaximized() {
-        if let id = focusedWindow { _ = setMaximized(id, !isMaximized(id)) }
-    }
-
-    mutating func toggleFloating() {
-        if let id = focusedWindow, canFloat(id) { setFloating(id, !isFloating(id)) }
     }
 
     public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? {

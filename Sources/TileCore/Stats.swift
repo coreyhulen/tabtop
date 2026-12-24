@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 public struct Stats: Equatable {
     public let count: Int
     public let median: Double

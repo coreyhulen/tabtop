@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import Foundation
 
@@ -468,8 +470,6 @@ public struct Workspaces: Codable, Equatable {
             if let t = strips[s].index(of: id) { change(&strips[s].tabs[t]) }
         }
     }
-
-    mutating func reorder(_ id: TabID, to index: Int) { place(id, at: TabSpot(index: index, group: tab(id)?.group)) }
 
     mutating func nudge(_ id: TabID, by offset: Int) {
         guard let strip = strip(holding: id), let index = strip.index(of: id) else { return }

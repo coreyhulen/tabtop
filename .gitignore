@@ -1,4 +1,19 @@
+.DS_Store
 .build/
 .swiftpm/
-.DS_Store
+.worktrees/
+.scratch/
 dist/
+_site/
+.jekyll-cache/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xcuserstate
+*.log
+tabs.json
+tabs.unreadable-*.json
+journal.json
+ai-apps.json
+Tabtop Setup *.json
