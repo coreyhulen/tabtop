@@ -52,10 +52,19 @@ final class LayoutEditorControlTests: AITestCase {
     }
 
     func testSetupsKeepTheNewLayouts() throws {
-        ok("layout", "set", "large-right")
-        let text = try host.desk.config.encoded()
-        ok("layout", "set", "even")
-        ok("config", "import", text)
-        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).kind, .largeRight)
+        for (word, kind) in [("large-right", LayoutKind.largeRight), ("split-right", .splitRight), ("split-left", .splitLeft)] {
+            ok("layout", "set", word)
+            let text = try host.desk.config.encoded()
+            ok("layout", "set", "even")
+            ok("config", "import", text)
+            XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).kind, kind)
+        }
+    }
+
+    func testAnAIAppCanSetTheSplitLayouts() {
+        for (word, kind) in [("split-right", LayoutKind.splitRight), ("split-left", .splitLeft)] {
+            done("apply_layout", ["tabs": [["tab": 1, "layout": .string(word)]]])
+            XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).kind, kind)
+        }
     }
 }
