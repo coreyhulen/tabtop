@@ -27,7 +27,7 @@ public enum SettingChange: Equatable {
 
 public enum Action: Equatable {
     case newTab(on: DisplayID? = nil, after: TabID? = nil, copying: TabID? = nil, selects: Bool = true)
-    case newTabInGroup(GroupID, selects: Bool = true)
+    case newTabInGroup(GroupID, selects: Bool = true), newTabInNewGroup(on: DisplayID? = nil, selects: Bool = true)
     case closeTab(TabID), closeOtherTabs(TabID), closeTabsToRight(TabID), reopenTab
     case selectTab(TabID)
     case renameTab(TabID, String), colorTab(TabID, TabColor?), iconTab(TabID, String?)
@@ -52,7 +52,7 @@ public enum Action: Equatable {
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
     public enum Kind: String, CaseIterable {
-        case newTab, newTabInGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
+        case newTab, newTabInGroup, newTabInNewGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
         case renameTab, colorTab, iconTab, placeTab, nudgeTab, sendTab, newGroup, joinGroup, leaveGroup
         case renameGroup, colorGroup, iconGroup, collapseGroup, moveGroup, sendGroup, ungroup, closeGroup
         case focusWindow, dropWindow, floatWindow, maximizeWindow, fillScreen, placeWindow, orderWindows, focusSide, swapSide
@@ -67,6 +67,7 @@ public enum Action: Equatable {
         switch self {
         case .newTab: return .newTab
         case .newTabInGroup: return .newTabInGroup
+        case .newTabInNewGroup: return .newTabInNewGroup
         case .closeTab: return .closeTab
         case .closeOtherTabs: return .closeOtherTabs
         case .closeTabsToRight: return .closeTabsToRight
@@ -241,6 +242,10 @@ extension Desk {
         case .newTabInGroup(let group, let selects):
             try needGroup(group)
             return ActionResult(tab: workspaces.members(of: group).last.flatMap { workspaces.addTab(after: $0, selecting: selects) })
+        case .newTabInNewGroup(let display, let selects):
+            if let display { try needDisplay(display) }
+            guard let tab = workspaces.addTab(on: display, selecting: selects) else { throw ActionError.refused("There is no display.") }
+            return ActionResult(tab: tab, group: workspaces.addToNewGroup(tab))
         case .closeTab(let tab):
             try needTab(tab)
             try need(workspaces.close(tab), "A display's only tab cannot be closed.")

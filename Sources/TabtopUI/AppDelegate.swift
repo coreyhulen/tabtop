@@ -542,7 +542,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .close(let id): perform(.closeTab(id))
         case .newTab: perform(.newTab(on: display))
         case .rename(let id, let name): perform(.renameTab(id, name))
-        case .finishedRenaming: manager.refocus()
+        case .finishedRenaming: finishRenaming()
         case .place(let id, let spot): perform(.placeTab(id, spot))
         case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { perform(action) }
         case .renameGroup(let id, let name): perform(.renameGroup(id, name))
@@ -551,7 +551,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .toggleDesktop: perform(.showDesktop(display, !manager.desk.workspaces.desktops.contains(display)))
         case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
-        case .emptyMenu(let event): showEmptyMenu(event, on: display)
+        case .emptyMenu(let event): showBarMenu(event, on: display)
         }
     }
 
@@ -581,11 +581,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             windows: { [weak manager] in manager?.menuWindows(in: id) ?? [] },
             act: { [weak self] in self?.perform($0) },
             editLayout: { [weak self] in self?.perform(.openLayoutEditor(id)) },
-            newGroup: { [weak self] in
-                guard let group = self?.perform(.newGroup(id))?.group, let desk = self?.manager?.desk, let member = desk.workspaces.members(of: group).first,
-                      let home = desk.workspaces.strip(holding: member)?.display else { return }
-                self?.panels[home]?.strip.beginRenaming(group: group)
-            })
+            newGroup: { [weak self] in self?.makeGroup(.newGroup(id)) })
         openMenu(builder.build(), event, for: strip, on: display)
     }
 
@@ -609,15 +605,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         openMenu(builder.build(), event, for: strip, on: display)
     }
 
-    private func showEmptyMenu(_ event: NSEvent, on display: DisplayID) {
-        guard let manager, let strip = panels[display]?.strip else { return }
-        openMenu(.make("", [
-            ActionItem("New Tab") { [weak self] in self?.perform(.newTab(on: display)) },
-            ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) },
-            .separator(),
-            ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
-            ActionItem("Quit Tabtop") { [weak self] in self?.perform(.quit) },
-        ]), event, for: strip, on: display)
+    private func makeGroup(_ action: Action) {
+        guard let group = perform(action)?.group, let workspaces = manager?.desk.workspaces, let member = workspaces.members(of: group).first,
+              let home = workspaces.strip(holding: member)?.display else { return }
+        panels[home]?.strip.beginRenaming(group: group)
+    }
+
+    private func showBarMenu(_ event: NSEvent, on display: DisplayID) {
+        guard let strip = panels[display]?.strip else { return }
+        let builder = BarMenuBuilder(display: display,
+                                     act: { [weak self] in self?.perform($0) },
+                                     newGroup: { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) },
+                                     openSettings: { [weak self] in self?.showSettings(on: self?.screen(for: display)) })
+        openMenu(builder.build(), event, for: strip, on: display)
+    }
+
+    private func finishRenaming() {
+        manager?.refocus()
+        if NSApp.isActive, let picker, picker.isVisible { picker.makeKey() }
     }
 
     private func showPicker(for tab: TabID?) {
