@@ -13,6 +13,16 @@ final class FakeMac {
     var moves = 0
     var sizeStep: [WindowID: CGFloat] = [:]
     var titles: [WindowID: String] = [:]
+    var ownHeight: [WindowID: CGFloat] = [:]
+    var aspect: [WindowID: CGFloat] = [:]
+    var ignoresPositionAfterSizing: Set<WindowID> = []
+
+    func applyOwnHeightsKeepingTheBottom() {
+        for (id, height) in ownHeight {
+            let frame = frames[id]!
+            frames[id] = CGRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+        }
+    }
 
     init(_ displays: [DisplayArea]) { self.displays = displays.map(\.bounds) }
 
@@ -35,6 +45,8 @@ final class FakeMac {
         if let size = order.size, !refusesSizes.contains(order.window) {
             let least = smallest[order.window] ?? .zero
             frame.size = CGSize(width: max(size.width, least.width), height: max(size.height, least.height))
+            if let ratio = aspect[order.window] { frame.size.height = frame.width / ratio }
+            if ignoresPositionAfterSizing.contains(order.window) { frame.origin.y = order.origin.y + size.height - frame.height }
             if let step = sizeStep[order.window] {
                 frame.size = CGSize(width: (frame.width / step).rounded(.down) * step, height: (frame.height / step).rounded(.down) * step)
             }

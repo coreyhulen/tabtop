@@ -52,6 +52,8 @@ public enum Fit {
         return into(frame, from: nil, to: area.usable)
     }
 
+    public static func close(_ a: CGSize, _ b: CGSize) -> Bool { abs(a.width - b.width) <= 2 && abs(a.height - b.height) <= 2 }
+
     public static func close(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) <= 2 && abs(a.minY - b.minY) <= 2
             && abs(a.width - b.width) <= 2 && abs(a.height - b.height) <= 2

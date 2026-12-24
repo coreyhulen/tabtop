@@ -39,6 +39,7 @@ public struct WindowRecord: Equatable {
     var hasLivedFree = false
     var settledTab: TabID?
     var minimum = CGSize.zero
+    var insistedSize: CGSize?
     var isHidden = false
     var placedByHand = false
     var adoptedAt: TimeInterval
@@ -55,6 +56,29 @@ public struct WindowRecord: Equatable {
     func parkingOrigin(_ displays: [CGRect]) -> CGPoint {
         Parking.origin(for: CGRect(origin: home.origin, size: info.frame.size), displays: displays)
     }
+
+    mutating func learnMinimum(from size: CGSize, asked: CGSize) -> Bool {
+        var learned = false
+        if size.width > max(asked.width, minimum.width) + 24 {
+            minimum.width = size.width
+            learned = true
+        }
+        if size.height > max(asked.height, minimum.height) + 24 {
+            minimum.height = size.height
+            learned = true
+        }
+        return learned
+    }
+
+    mutating func keepTopInPlace(at size: CGSize) {
+        guard let tile else { return }
+        home = CGRect(origin: tile.origin, size: size)
+        isSizeUnsure = false
+        placement = .unknown
+        version += 1
+    }
+
+    func startsOffItsTile(_ frame: CGRect) -> Bool { tile.map { abs(frame.minX - $0.minX) > 2 || abs(frame.minY - $0.minY) > 2 } ?? false }
 
     mutating func invalidate() {
         guard placement != .parked else { return }
@@ -436,9 +460,16 @@ public struct Desk {
         let changesDisplay = display != workspaces.strip(holding: tab)?.display
         if (record.tile != nil || changesDisplay) && !byUser {
             if corrections.allow(info.id, now: now) {
-                record.home = record.tile ?? record.home
-                record.placement = .unknown
-                record.version += 1
+                if let tile = record.tile, record.startsOffItsTile(info.frame), !Fit.close(info.frame.size, tile.size),
+                   let insisted = record.insistedSize, Fit.close(insisted, info.frame.size) {
+                    _ = record.learnMinimum(from: info.frame.size, asked: tile.size)
+                    record.keepTopInPlace(at: info.frame.size)
+                } else {
+                    record.insistedSize = info.frame.size
+                    record.home = record.tile ?? record.home
+                    record.placement = .unknown
+                    record.version += 1
+                }
                 records[info.id] = record
                 return Outcome(needsPlan: true)
             }
@@ -963,6 +994,7 @@ public struct Desk {
                 if record.tile == nil && record.hasLivedFree { record.floatFrame = record.home }
                 if record.tile != frame {
                     record.tile = frame
+                    record.insistedSize = nil
                     if dragged?.id != id && record.home != frame {
                         record.home = frame
                         record.invalidate()
@@ -1188,15 +1220,10 @@ public struct Desk {
             record.info.frame = landed ?? CGRect(origin: order.origin, size: asked)
             if let landed, !Parking.isParked(landed, displays: bounds) {
                 record.home = landed
-                if record.tile != nil {
-                    if landed.width > max(asked.width, record.minimum.width) + 24 {
-                        record.minimum.width = landed.width
-                        learned = true
-                    }
-                    if landed.height > max(asked.height, record.minimum.height) + 24 {
-                        record.minimum.height = landed.height
-                        learned = true
-                    }
+                if record.tile != nil { learned = record.learnMinimum(from: landed.size, asked: asked) }
+                if record.startsOffItsTile(landed), dragged?.id != order.window {
+                    record.keepTopInPlace(at: landed.size)
+                    learned = true
                 }
             }
         }
