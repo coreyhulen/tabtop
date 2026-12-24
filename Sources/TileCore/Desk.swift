@@ -48,7 +48,7 @@ public struct WindowRecord: Equatable {
     var isPresent: Bool { canMove && !isHidden }
     var isSizeUnsure = false
     var needsSize: Bool {
-        isSizeUnsure || abs(home.width - info.frame.width) > 2 || abs(home.height - info.frame.height) > 2
+        isSizeUnsure || abs(home.width - info.frame.width) > 0.5 || abs(home.height - info.frame.height) > 0.5
     }
 
     func parkingOrigin(_ displays: [CGRect]) -> CGPoint {
@@ -135,7 +135,7 @@ public struct Desk {
         var lastSeen: TimeInterval = 0
     }
 
-    private var dragged: (id: WindowID, start: CGRect)?
+    private var dragged: (id: WindowID, start: CGRect, sides: Set<Side>)?
     private var refocuses = Limiter<Int>(limit: 4, period: 5)
 
     static let echoPeriod: TimeInterval = 0.5
@@ -469,7 +469,7 @@ public struct Desk {
         let record = records[info.id]!
         let isResized = abs(info.frame.width - record.home.width) > 2 || abs(info.frame.height - record.home.height) > 2
         if isResized {
-            resizeTile(info.id, to: info.frame, from: record.home)
+            resizeTile(info.id, to: info.frame, moving: Self.movedSides(info.frame, from: record.home))
         } else {
             let center = CGPoint(x: info.frame.midX, y: info.frame.midY)
             let tab = workspaces.windows[info.id]!
@@ -505,21 +505,31 @@ public struct Desk {
         let start = dragged?.start ?? record.home
         guard abs(frame.width - start.width) > 2 || abs(frame.height - start.height) > 2 || dragged != nil,
               displayID(of: frame) == displayID(of: tile) else { return false }
-        dragged = (id, start)
-        resizeTile(id, to: frame, from: start)
+        let sides = (dragged?.sides ?? []).union(Self.movedSides(frame, from: start))
+        dragged = (id, start, sides)
+        resizeTile(id, to: frame, moving: sides)
         records[id]!.home = frame
         records[id]!.info.frame = frame
         return true
     }
 
-    private mutating func resizeTile(_ id: WindowID, to frame: CGRect, from start: CGRect) {
+    private static func movedSides(_ frame: CGRect, from start: CGRect) -> Set<Side> {
+        var sides: Set<Side> = []
+        if abs(frame.minX - start.minX) > 2 { sides.insert(.left) }
+        if abs(frame.maxX - start.maxX) > 2 { sides.insert(.right) }
+        if abs(frame.minY - start.minY) > 2 { sides.insert(.up) }
+        if abs(frame.maxY - start.maxY) > 2 { sides.insert(.down) }
+        return sides
+    }
+
+    private mutating func resizeTile(_ id: WindowID, to frame: CGRect, moving sides: Set<Side>) {
         guard let tile = records[id]?.tile, let tab = workspaces.windows[id], let area = area(of: tab)?.usable,
               workspaces.layout(of: tab).maximized != id else { return }
         var edges: [Side: CGFloat] = [:]
-        if abs(frame.minX - start.minX) > 2 { edges[.left] = frame.minX - tile.minX }
-        if abs(frame.maxX - start.maxX) > 2 { edges[.right] = frame.maxX - tile.maxX }
-        if abs(frame.minY - start.minY) > 2 { edges[.up] = frame.minY - tile.minY }
-        if abs(frame.maxY - start.maxY) > 2 { edges[.down] = frame.maxY - tile.maxY }
+        if sides.contains(.left) { edges[.left] = frame.minX - tile.minX }
+        if sides.contains(.right) { edges[.right] = frame.maxX - tile.maxX }
+        if sides.contains(.up) { edges[.up] = frame.minY - tile.minY }
+        if sides.contains(.down) { edges[.down] = frame.maxY - tile.maxY }
         let records = records
         let setup = setup
         editLayout(of: tab) {
@@ -742,7 +752,7 @@ public struct Desk {
                 if record.tile == nil && record.hasLivedFree { record.floatFrame = record.home }
                 if record.tile != frame {
                     record.tile = frame
-                    if dragged?.id != id && !Fit.close(record.home, frame) {
+                    if dragged?.id != id && record.home != frame {
                         record.home = frame
                         record.invalidate()
                     }

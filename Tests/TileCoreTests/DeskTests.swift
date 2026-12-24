@@ -10,6 +10,7 @@ final class FakeMac {
     var smallest: [WindowID: CGSize] = [:]
     var fixedSize: Set<WindowID> = []
     var moves = 0
+    var sizeStep: [WindowID: CGFloat] = [:]
     var titles: [WindowID: String] = [:]
 
     init(_ displays: [DisplayArea]) { self.displays = displays.map(\.bounds) }
@@ -33,6 +34,9 @@ final class FakeMac {
         if let size = order.size {
             let least = smallest[order.window] ?? .zero
             frame.size = CGSize(width: max(size.width, least.width), height: max(size.height, least.height))
+            if let step = sizeStep[order.window] {
+                frame.size = CGSize(width: (frame.width / step).rounded(.down) * step, height: (frame.height / step).rounded(.down) * step)
+            }
         }
         let bottom = displays.filter { $0.minX < frame.maxX && $0.maxX > frame.minX }.map(\.maxY).max() ?? 0
         frame.origin.y = min(frame.origin.y, bottom - 28)

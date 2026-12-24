@@ -61,13 +61,14 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertTrue(frames(layout(.free, 5)).isEmpty)
     }
 
-    func testGapsAppearOnlyBetweenWindows() {
+    func testGapsAppearBetweenWindowsAndAroundTheOutside() {
         for gap in TabLayout.gaps {
             var layout = layout(.even, 4)
             layout.gap = gap
             let sorted = frames(layout).values.sorted { $0.minX < $1.minX }
-            XCTAssertEqual(sorted.first?.minX, area.minX)
-            XCTAssertEqual(sorted.last?.maxX, area.maxX)
+            XCTAssertEqual(sorted.first?.minX, area.minX + gap)
+            XCTAssertTrue(sorted.allSatisfy { $0.minY == area.minY + gap && $0.maxY == area.maxY - gap })
+            XCTAssertEqual(sorted.last?.maxX, area.maxX - gap)
             for (a, b) in zip(sorted, sorted.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, gap) }
         }
     }

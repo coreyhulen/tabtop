@@ -55,7 +55,7 @@ final class DeskLayoutTests: DeskTestCase {
         var switched = start(mac, [external], saved: old)
         for id in switched.workspaces.allTabs { XCTAssertEqual(switched.workspaces.layout(of: id).kind, .even) }
         XCTAssertEqual(switched.workspaces.layout(of: tab).gap, 8)
-        XCTAssertEqual(widths(mac), [1276, 1276])
+        XCTAssertEqual(widths(mac), [1268, 1268])
         let journal = switched.journal()
         let tiles = mac.frames
         for order in switched.restoreOrders() { _ = mac.apply(order) }

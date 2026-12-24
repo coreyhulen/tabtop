@@ -43,6 +43,7 @@ Each tab has its own layout, even columns unless you change it by right-clicking
 where you put them.
 
 - Drag a border to resize neighbors. Drag a window onto another to swap them. Anywhere else, it snaps back.
+- Gaps go between windows and around the outside. A maximized window has none.
 - Windows beyond the last slot stack behind one another in the slot you used last.
 - Windows that cannot be resized, dialogs and Finder are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.

@@ -117,6 +117,7 @@ public struct TabLayout: Codable, Equatable {
     func frames(in area: CGRect, setup: String, present: (WindowID) -> Bool, minimum: (WindowID) -> CGSize) -> [WindowID: CGRect] {
         let visible = slots.map { $0.filter(present) }.filter { !$0.isEmpty }
         guard !visible.isEmpty, kind != .free else { return [:] }
+        let area = area.insetBy(dx: gap, dy: gap)
         let shape = kind.columns(for: visible.count)
         let shares = currentShares(setup, visible.count)
         func need(_ slot: Int, _ length: (CGSize) -> CGFloat) -> CGFloat { visible[slot].map { length(minimum($0)) }.max() ?? 0 }

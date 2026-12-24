@@ -27,10 +27,10 @@ extension NSMenu {
     }
 }
 
-func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+func submenu(_ title: String, enabled: Bool = true, _ items: [NSMenuItem]) -> NSMenuItem {
     let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
     item.submenu = .make(title, items)
-    item.isEnabled = !items.isEmpty
+    item.isEnabled = enabled && !items.isEmpty
     return item
 }
 
@@ -134,7 +134,7 @@ struct TabMenuBuilder {
         } + [
             .separator(),
             ActionItem("Even Out Sizes", enabled: isTiled) { act("even out") { $0.evenOut(id) } },
-            submenu("Gaps", TabLayout.gaps.map { gap in
+            submenu("Gaps", enabled: isTiled, TabLayout.gaps.map { gap in
                 ActionItem(gap == 0 ? "None" : "\(Int(gap)) Points", checked: layout.gap == gap) { act("gaps") { $0.setGap(gap, of: id) } }
             }),
             .separator(),

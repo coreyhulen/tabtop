@@ -105,8 +105,7 @@ final class AppPickerTests: XCTestCase {
 }
 
 final class TabMenuTests: XCTestCase {
-    private func menu(displays: Int, other: Bool = false) -> NSMenu {
-        let workspaces = Workspaces(displays: ["A"])
+    private func menu(displays: Int, other: Bool = false, workspaces: Workspaces = Workspaces(displays: ["A"])) -> NSMenu {
         return TabMenuBuilder(workspaces: workspaces, tab: other ? workspaces.other(on: "A")! : workspaces.strips[0].tabs[0],
                               displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
                               currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
@@ -123,6 +122,17 @@ final class TabMenuTests: XCTestCase {
     func testMoveToDisplayNeedsTwoDisplays() {
         XCTAssertNil(menu(displays: 1).item(withTitle: "Move to Display"))
         XCTAssertNotNil(menu(displays: 2).item(withTitle: "Move to Display"))
+    }
+
+    func testLayoutChoicesThatNeedTilesAreOffInAFreeTab() {
+        for kind in [LayoutKind.even, .free] {
+            var desk = Desk(displays: [DisplayArea(id: "A", bounds: .zero, usable: .zero)])
+            desk.setLayout(kind, of: desk.workspaces.strips[0].activeID)
+            let layout = menu(displays: 1, workspaces: desk.workspaces).item(withTitle: "Layout")?.submenu
+            for title in ["Gaps", "Even Out Sizes", "Tile New Windows", "Float New Windows"] {
+                XCTAssertEqual(layout?.item(withTitle: title)?.isEnabled, kind == .even, title)
+            }
+        }
     }
 
     func testOtherMenuOffersBothChoicesPerApp() {
