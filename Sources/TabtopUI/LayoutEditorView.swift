@@ -140,11 +140,20 @@ struct WindowItem: View {
 
 struct MiniWindow: View {
     static let barHeight: CGFloat = 20
+    static let pinSpacing: CGFloat = 8
     @ObservedObject var model: LayoutEditorModel
     let window: WindowID
     let size: CGSize
     let isFocused: Bool
     var hasPin = true
+
+    static func iconSide(_ size: CGSize) -> CGFloat { min(64, size.width * 0.5, (size.height - barHeight) * 0.5) }
+
+    static func pinWidth(besideIconIn size: CGSize) -> CGFloat? {
+        let side = iconSide(size)
+        let width = min(34, max(20, (side * 0.55).rounded()))
+        return side >= 14 && side + pinSpacing + width + 8 <= size.width ? width : nil
+    }
 
     var body: some View {
         let isSelected = model.selected == window
@@ -167,7 +176,7 @@ struct MiniWindow: View {
             }
             WindowLabel(model: model, window: window, showsTitle: size.width >= 50)
             Spacer(minLength: 0)
-            if hasPin, size.width >= 50 { PinButton(model: model, window: window) }
+            if hasPin, size.width >= 50, Self.pinWidth(besideIconIn: size) == nil { PinButton(model: model, window: window) }
         }
         .padding(.horizontal, size.width >= 50 ? 7 : 3).frame(height: Self.barHeight)
         .background(isSelected ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.1))
@@ -175,10 +184,13 @@ struct MiniWindow: View {
 
     @ViewBuilder private var content: some View {
         let room = CGSize(width: size.width, height: size.height - Self.barHeight)
-        let side = min(64, room.width * 0.5, room.height * 0.5)
+        let side = Self.iconSide(size)
         if side >= 14 {
             VStack(spacing: 4) {
-                AppIcon(model: model, window: window, side: side)
+                HStack(spacing: Self.pinSpacing) {
+                    AppIcon(model: model, window: window, side: side)
+                    if hasPin, let width = Self.pinWidth(besideIconIn: size) { PinButton(model: model, window: window, width: width) }
+                }
                 if room.height - side >= 30, room.width >= 50 {
                     Text(model.appName(window)).font(.system(size: 12, weight: .medium)).lineLimit(1).padding(.horizontal, 6)
                 }
@@ -190,11 +202,12 @@ struct MiniWindow: View {
 struct PinButton: View {
     @ObservedObject var model: LayoutEditorModel
     let window: WindowID
+    var width: CGFloat = 18
 
     var body: some View {
         if model.canPin(window) {
             let isPinned = model.pin(of: window) != nil
-            Button { model.togglePin(window) } label: { PinPicture(isPinned: isPinned).contentShape(Rectangle()) }
+            Button { model.togglePin(window) } label: { PinPicture(isPinned: isPinned, width: width).contentShape(Rectangle()) }
                 .buttonStyle(.plain).help(model.pinExplanation(window))
                 .popover(isPresented: Binding(get: { model.pinning == window }, set: { if !$0, model.pinning == window { model.pinning = nil } }), arrowEdge: .bottom) {
                     PinChooser(model: model, window: window)
@@ -205,13 +218,14 @@ struct PinButton: View {
 
 struct PinPicture: View {
     let isPinned: Bool
+    let width: CGFloat
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 4)
-        Image(systemName: isPinned ? "pin.fill" : "pin").font(.system(size: 9, weight: .semibold))
+        let shape = RoundedRectangle(cornerRadius: width * 0.22)
+        Image(systemName: isPinned ? "pin.fill" : "pin").font(.system(size: width * 0.5, weight: .semibold))
             .foregroundStyle(isPinned ? Color.white : Color.primary.opacity(0.75))
             .offset(y: isPinned ? 0.5 : 0)
-            .frame(width: 18, height: 15)
+            .frame(width: width, height: (width * 0.84).rounded())
             .background {
                 if isPinned {
                     shape.fill(Color.accentColor.shadow(.inner(color: .black.opacity(0.55), radius: 1.5, y: 1)))

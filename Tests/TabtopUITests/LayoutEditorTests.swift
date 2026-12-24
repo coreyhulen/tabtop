@@ -142,6 +142,14 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertNil(model.pin(of: 3))
     }
 
+    func testThePinIsBesideTheIconInEveryLayoutWithRoomForIt() {
+        for kind in LayoutKind.allCases where kind != .free {
+            let model = model(desk(kind.capacity, kind))
+            for tile in model.preview.tiles { XCTAssertNotNil(MiniWindow.pinWidth(besideIconIn: model.onCanvas(tile.frame).size), "\(kind)") }
+        }
+        XCTAssertNil(MiniWindow.pinWidth(besideIconIn: CGSize(width: 200, height: 24)))
+    }
+
     func testPinsAreDrawnPushedInAndTheChooserFits() throws {
         for dark in [false, true] {
             let model = model(desk(5, .largeLeft))
@@ -149,6 +157,9 @@ final class LayoutEditorTests: XCTestCase {
             model.pin(1, number: 1)
             model.pin(3, title: "Spring")
             try picture(editor(model, dark: dark), "editor-pins-\(dark ? "dark" : "light")")
+            let narrow = self.model(desk(4, .even))
+            narrow.pin(2, number: 1)
+            try picture(editor(narrow, dark: dark), "editor-pins-narrow-\(dark ? "dark" : "light")")
             for byTitle in [false, true] {
                 let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 280, height: 190), styleMask: [.titled], backing: .buffered, defer: false)
                 window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -486,7 +497,10 @@ final class LayoutEditorTests: XCTestCase {
         model.pin(2, number: 1)
         settle()
         XCTAssertNotNil(model.pin(of: 2))
-        let button = inWindow(CGPoint(x: pinned.maxX - 16, y: pinned.minY + 10))
+        let (side, width) = (MiniWindow.iconSide(pinned.size), MiniWindow.pinWidth(besideIconIn: pinned.size) ?? 0)
+        let rightOfTheIcon = pinned.midX + (side + MiniWindow.pinSpacing) / 2
+        XCTAssertLessThan(rightOfTheIcon + width / 2, pinned.maxX)
+        let button = inWindow(CGPoint(x: rightOfTheIcon, y: pinned.minY + MiniWindow.barHeight + (pinned.height - MiniWindow.barHeight) / 2 - 9))
         mouse(.leftMouseDown, button, in: editor)
         mouse(.leftMouseUp, button, in: editor)
         XCTAssertNil(model.pin(of: 2))

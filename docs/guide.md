@@ -38,7 +38,7 @@ Done. Cancel or Esc changes nothing.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
 - Windows stack only when you ask for it, with Option-arrows or the right-click menu. The front one fills the area, and the
   others show above it. With fewer windows than areas, the windows fill the tab.
-- The pin on a window makes its app open there. It looks pushed in while the window is pinned. The first click asks which
+- The pin beside a window's icon makes its app open there. It looks pushed in while the window is pinned. The first click asks which
   windows: by launch order, such as the 2nd window the app opens, or by title, filled in with the title the window has now.
   Another click unpins it. If you drag a pinned window to another area, the pin follows.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
