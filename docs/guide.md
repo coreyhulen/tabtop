@@ -34,19 +34,28 @@ another tab, Tabtop first asks whether to save them, drop them or keep editing.
   a grid, one large with two beside it, two rows, or free.
 - Below is a small copy of the tab. Each app fills the area its window will really take, drawn as a window with the app's icon,
   name and color, not its contents. Drag one onto another to swap their areas.
-- Drag a window to Floating to take it out of the layout, and back to put it in. It takes a free area if the layout has one.
-  If not, it replaces what is in the area you drop it on, which goes to Floating. Dragging never stacks windows.
+- Areas without a window stay empty in the copy, each with an Add button. Pick an app, or windows with a title, and its next window
+  opens there. If the app has a window open in another tab, that one comes over when you press Done. If not, the area shows the app's icon,
+  faded, until it opens. If the app is already in this tab, its windows here are pinned first and the new area waits for the next one.
+- On the screen, empty areas close up until a window opens in them, so the windows you have fill the tab.
+- Even columns have no empty areas. "Add Column" under the copy adds one.
+- Drop a window on an empty area to put it there. When only a pin can keep it there, the area says "Pin Here" and the window is pinned.
+- Drag a window to Floating to take it out of the layout, and back to put it in. Dropped on another window, it replaces that one, which
+  goes to Floating. In even columns it gets its own column while there is room. Dragging never stacks windows.
+- Floating always has an Add button too. It takes an app's next window, all of its windows, or windows with a title, and they float.
+- "Also open here" lists what opens in the tab without an area, such as all windows of an app. Click a pin to remove it, or
+  right-click for its area, "Always Float" and whether Tabtop switches to the tab when the app opens.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
 - Windows stack only when you ask for it, with Option-arrows or the right-click menu. The front one fills the area, and the
-  others show above it. With fewer windows than areas, the windows fill the tab.
+  others show above it.
 - The pin beside a window's icon makes its app open there. It looks pushed in while the window is pinned. The first click asks which
   windows: by launch order, such as the 2nd window the app opens, or by title, filled in with the title the window has now.
   The choice shows under the app's name. Another click unpins it. If you drag a pinned window to another area, the pin follows.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
-- Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area, and "Always Float".
+- Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area or for all windows of the app, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
 - "Done and Duplicate" keeps your changes, then makes another tab with the same name, color and icon.
-- At the bottom are the gaps, what new windows do, and the apps that open in this tab.
+- At the bottom are the gaps and what new windows do.
 - Reset goes back to even columns of equal width.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
 
@@ -111,8 +120,8 @@ tab's layout. For example, Chrome's first window on the left of tab 1, and its s
     tabtop app assign "Google Chrome" 1 --number 1 --area left
     tabtop app assign "Google Chrome" 2 --number 2 --area right
 
-In the app, open Edit Layout on the tab, put the window where you want it and click its pin. Or, under "Apps that open here", choose Add > Next Window of > Google Chrome, then click
-the new rule and pick its Area. Or put an open window where you want it, right-click it there and choose "Always Open This
+In the app, open Edit Layout on the tab, put the window where you want it and click its pin. Or click Add in an
+empty area and choose Google Chrome. Or put an open window where you want it, right-click it there and choose "Always Open This
 Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop app area` changes only the area.
 
 A title can have an area too. This puts Chrome windows with "Inbox" in the title on the left of tab 1:

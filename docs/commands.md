@@ -74,8 +74,8 @@ Change how a tab arranges its windows.
 - `tabtop layout next [tab]`: Switch a tab to the next layout.
 - `tabtop layout even [tab]`: Even out a tab's sizes.
 - `tabtop layout gap [tab] <points>`: Set the gap around a tab's windows.
-- `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25.
-- `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40.
+- `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25. Give one for each column now, or for each column of the full layout.
+- `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40. Give one for each row now, or for each row of the full layout.
 - `tabtop layout order <windows>... [--tab <tab>]`: Tile windows in this order, and bring them to the tab if needed.
 - `tabtop layout apply <arrangement> [--dry-run]`: Arrange several tabs and windows in one step from JSON, or change nothing. docs/command-line.md shows an example.
 - `tabtop layout new-windows [tab] <value>`: Choose what happens to new windows in a tab.

@@ -218,7 +218,7 @@ public struct Desk {
 
     private var bounds: [CGRect] { displays.map(\.bounds) }
 
-    private var setup: String { Self.setupKey(displays) }
+    var setup: String { Self.setupKey(displays) }
 
     static func setupKey(_ displays: [DisplayArea]) -> String {
         displays.map {
@@ -982,8 +982,9 @@ public struct Desk {
         Set(frames.values.compactMap { Fit.display(for: $0, displays)?.id })
     }
 
-    public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? {
-        let count = visibleSlots(in: tab)
+    public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? { sizes(of: tab, windows: visibleSlots(in: tab)) }
+
+    func sizes(of tab: TabID, windows count: Int) -> (columns: [CGFloat], rows: [[CGFloat]])? {
         guard count > 0 else { return nil }
         let shares = workspaces.layout(of: tab).currentShares(setup, count)
         return (shares.columns, shares.rows)
@@ -995,24 +996,33 @@ public struct Desk {
 
     mutating func setShares(_ sizes: [CGFloat], column: Int?, of tab: TabID) throws {
         let count = visibleSlots(in: tab)
-        guard count > 0, workspaces.layout(of: tab).kind != .free else { throw ActionError.refused("That tab has no tiled windows.") }
+        let layout = workspaces.layout(of: tab)
+        guard layout.kind != .free else { throw ActionError.refused("That tab has no tiled windows.") }
         guard sizes.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw ActionError.refused("Every size must be more than 0.") }
         let setup = setup
-        var shares = workspaces.layout(of: tab).currentShares(setup, count)
         let total = sizes.reduce(0, +)
-        if let column {
-            guard shares.rows.indices.contains(column) else { throw ActionError.refused("That tab has \(shares.rows.count) columns.") }
-            guard shares.rows[column].count == sizes.count else {
-                throw ActionError.refused("That column has \(shares.rows[column].count) rows, so give that many heights.")
+        let portions = sizes.map { $0 / total }
+        var changed: [Int: Shares] = [:]
+        for windows in Set([count, layout.kind == .even ? count : layout.kind.capacity]) where windows > 0 {
+            var shares = layout.currentShares(setup, windows)
+            if let column {
+                guard shares.rows.indices.contains(column), shares.rows[column].count == sizes.count else { continue }
+                shares.rows[column] = portions
+            } else {
+                guard shares.columns.count == sizes.count else { continue }
+                shares.columns = portions
             }
-            shares.rows[column] = sizes.map { $0 / total }
-        } else {
-            guard shares.columns.count == sizes.count else {
-                throw ActionError.refused("Give one width for each column. That tab has \(shares.columns.count).")
-            }
-            shares.columns = sizes.map { $0 / total }
+            changed[windows] = shares
         }
-        editLayout(of: tab) { $0.setShares(shares, setup, count) }
+        guard !changed.isEmpty else { throw Self.wrongShares(layout.currentShares(setup, count), count, column) }
+        editLayout(of: tab) { for (windows, shares) in changed { $0.setShares(shares, setup, windows) } }
+    }
+
+    private static func wrongShares(_ now: Shares, _ count: Int, _ column: Int?) -> ActionError {
+        guard count > 0 else { return .refused("That tab has no tiled windows.") }
+        guard let column else { return .refused("Give one width for each column. That tab has \(now.columns.count).") }
+        guard now.rows.indices.contains(column) else { return .refused("That tab has \(now.columns.count) columns.") }
+        return .refused("That column has \(now.rows[column].count) rows, so give that many heights.")
     }
 
     private func front(of slot: [WindowID]) -> WindowID? {

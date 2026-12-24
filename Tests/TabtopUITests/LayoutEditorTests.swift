@@ -116,11 +116,11 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.pin(of: 2), .window("Safari", number: 2))
         XCTAssertEqual(model.pinType(2), "2nd window")
         XCTAssertNil(model.pinType(1))
-        XCTAssertEqual(model.rules.map(\.label), ["Safari, window 2 · Middle"])
+        XCTAssertEqual(model.rules.map(\.label), ["Safari, 2nd window · Middle"])
         XCTAssertNil(desk.workspaces.slot(of: 2))
         model.drag(2, to: middle(model, 0))
         model.endDrag(at: middle(model, 0))
-        XCTAssertEqual(model.rules.map(\.label), ["Safari, window 2 · Left"])
+        XCTAssertEqual(model.rules.map(\.label), ["Safari, 2nd window · Left"])
         model.done()
         XCTAssertEqual(finished?.applied(to: desk).desk.workspaces.slots(for: "Safari").map(\.area), [1])
         model.togglePin(2)
@@ -139,10 +139,166 @@ final class LayoutEditorTests: XCTestCase {
         model.pin(3, title: "spring")
         XCTAssertEqual(model.pin(of: 3), .title("Calendar", contains: "spring"))
         XCTAssertEqual(model.pinType(3), "Title: “spring”")
-        XCTAssertEqual(model.rules.map(\.label), ["Calendar: “spring” · Right"])
+        XCTAssertEqual(model.rules.map(\.label), ["Calendar, Title: “spring” · Right"])
         XCTAssertNil(model.pin(of: 1))
         model.togglePin(3)
         XCTAssertNil(model.pin(of: 3))
+    }
+
+    private func shown(_ model: LayoutEditorModel) -> [String] {
+        let tiles = model.preview.tiles.map { ($0.area, $0.windows.map(String.init).joined(separator: "+")) }
+        let empty = model.preview.emptyAreas.map { ($0.area, $0.waiting.map { "\($0.bundleID)?" } ?? "") }
+        return (tiles + empty).sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
+    func testUnusedAreasStayEmptyWithAnAddButton() {
+        let model = model(desk(1, .thirds))
+        XCTAssertEqual(shown(model), ["1", "", ""])
+        XCTAssertNotNil(model.emptyAreasNote)
+        XCTAssertEqual(shown(self.model(desk(2, .largeRight))), ["1", "2", ""])
+        XCTAssertEqual(shown(self.model(desk(3, .thirds))), ["1", "2", "3"])
+        XCTAssertNil(self.model(desk(3, .thirds)).emptyAreasNote)
+        XCTAssertEqual(shown(self.model(desk(2, .even))), ["1", "2"])
+        XCTAssertEqual(shown(self.model(desk(0, .even))), [""])
+        XCTAssertEqual(shown(self.model(desk(2, .free))), [])
+    }
+
+    func testAddingAnAppThatIsNotOpenReservesTheArea() {
+        let start = desk(1, .thirds)
+        let model = model(start)
+        model.add("Music", to: .area(3))
+        XCTAssertEqual(shown(model), ["1", "", "Music?"])
+        XCTAssertEqual(model.floatingRules.count + model.otherRules.count, 0)
+        var saved: LayoutDraft?
+        model.onDone = { saved = $0 }
+        model.done()
+        var after = saved!.applied(to: start).desk
+        XCTAssertEqual(after.workspaces.slots(for: "Music").map(\.area), [3])
+        _ = after.observe([info(5)], arrival: .opened, versions: [:], now: 9)
+        after.arrange()
+        XCTAssertEqual(shown(self.model(after)), ["1", "", "6"])
+        model.act(.removeRule(.window("Music", number: 1)))
+        XCTAssertEqual(shown(model), ["1", "", ""])
+    }
+
+    func testAddingAnAppThatIsOpenInAnotherTabBringsItsWindow() {
+        var start = desk(1, .halves)
+        let other = start.workspaces.addTab()!
+        _ = start.observe([info(1)], arrival: .opened, versions: [:], now: 5)
+        start.moveByHand(2, to: other)
+        start.workspaces.select(start.workspaces.strips[0].tabs[0].id)
+        start.arrange()
+        let model = model(start)
+        model.add("Safari", to: .area(2))
+        XCTAssertEqual(shown(model), ["1", "2"])
+        XCTAssertEqual(model.pinType(2), "1st window")
+        XCTAssertEqual(model.selected, 2)
+        XCTAssertEqual(start.workspaces.windows[2], other)
+    }
+
+    func testAddingAnAppThatIsAlreadyHereWaitsForItsNextWindow() {
+        let model = model(desk(1, .halves))
+        model.add("Notes", to: .area(2))
+        XCTAssertEqual(shown(model), ["1", "Notes?"])
+        XCTAssertEqual(model.pinType(1), "1st window")
+        XCTAssertEqual(model.preview.emptyAreas[0].waiting, .window("Notes", number: 2))
+    }
+
+    func testFloatingTakesAppsWindowsAndTitles() {
+        let model = model(desk(2, .halves))
+        model.put(2, .shelf)
+        model.add("Music", to: .floating)
+        model.addAllWindows(of: "Maps")
+        model.add("Mail", title: " Order ", to: .floating)
+        XCTAssertEqual(Set(model.floatingRules.map(\.label)), ["Music, 1st window", "Maps, All windows", "Mail, Title: “Order”"])
+        XCTAssertEqual(model.preview.floating, [2])
+        XCTAssertEqual(shown(model), ["1", ""])
+        model.toggleFloats(model.floatingRules.first { $0.app == "Music" }!)
+        XCTAssertEqual(model.otherRules.map(\.label), ["Music, 1st window"])
+        model.add("Mail", title: "  ", to: .floating)
+        XCTAssertEqual(model.rules.count, 3)
+    }
+
+    func testDroppingOnAnEmptyAreaPinsOnlyWhenThatIsWhatKeepsItThere() {
+        let model = model(desk(2, .thirds))
+        let empty = model.onCanvas(model.preview.emptyAreas[0].frame)
+        let point = CGPoint(x: empty.midX, y: empty.midY)
+        model.drag(1, to: point)
+        XCTAssertEqual(model.highlight?.word, "Pin Here")
+        XCTAssertEqual(model.highlight?.frame, empty)
+        model.endDrag(at: point)
+        XCTAssertEqual(shown(model), ["2", "", "1"])
+        XCTAssertEqual(model.pinType(1), "1st window")
+        model.put(1, .empty(2))
+        XCTAssertEqual(shown(model), ["2", "1", ""])
+        model.put(2, .shelf)
+        XCTAssertEqual(shown(model), ["", "1", ""])
+        model.drag(2, to: middle(model, 0))
+        XCTAssertEqual(model.highlight?.word, "Replace")
+        model.put(2, .empty(1))
+        XCTAssertEqual(shown(model), ["2", "1", ""])
+        XCTAssertNil(model.pinType(2))
+    }
+
+    func testPinnedWindowsKeepTheirAreaWhileOthersMove() {
+        let model = model(desk(3, .thirds))
+        model.pin(3, number: 1)
+        model.put(1, .shelf)
+        XCTAssertEqual(shown(model), ["2", "", "3"])
+        model.put(3, .place(.swap(with: 2)))
+        XCTAssertEqual(shown(model), ["3", "2", ""])
+        model.put(3, .empty(3))
+        model.put(2, .shelf)
+        XCTAssertEqual(shown(model), ["", "", "3"])
+        model.put(1, .empty(1))
+        XCTAssertEqual(shown(model), ["1", "", "3"])
+        XCTAssertNil(model.pinType(1))
+        model.toggleFloating(2)
+        XCTAssertEqual(shown(model), ["1", "2", "3"])
+        XCTAssertEqual(model.rules.map(\.area), [3])
+    }
+
+    func testDroppingOnAnAreaThatWaitsForAnAppTradesPlaces() {
+        let model = model(desk(1, .halves))
+        model.add("Music", to: .area(2))
+        model.put(1, .empty(2))
+        XCTAssertEqual(shown(model), ["Music?", "1"])
+    }
+
+    func testTheKeyboardReachesEmptyAreas() {
+        let model = model(desk(1, .halves))
+        model.move(.right)
+        XCTAssertEqual(shown(model), ["", "1"])
+        model.move(.right)
+        XCTAssertEqual(model.preview.floating, [1])
+    }
+
+    func testBordersNextToEmptyAreasSetTheSizesOfTheFullLayout() {
+        let start = desk(1, .halves)
+        let model = model(start)
+        model.moveBorder(model.preview.borders[0], to: CGPoint(x: model.canvas.width * 0.25, y: 100))
+        XCTAssertEqual(model.summary, "25% / 75%")
+        var saved: LayoutDraft?
+        model.onDone = { saved = $0 }
+        model.done()
+        let after = saved!.applied(to: start).desk
+        XCTAssertEqual(self.model(after).summary, "25% / 75%")
+        XCTAssertFalse(self.model(after).hasChanges)
+    }
+
+    func testEmptyAreasAreDrawn() throws {
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            let model = model(desk(1, .largeLeft))
+            model.add("Music", to: .area(2))
+            model.add("Mail", title: "Order", to: .floating)
+            try picture(editor(model, dark: dark), "editor-empty-areas-\(look)")
+            try picture(editor(self.model(desk(0, .thirds)), dark: dark), "editor-nothing-open-\(look)")
+            let narrow = self.model(desk(1, .grid, screen: Self.laptop))
+            narrow.add("Music", to: .area(4))
+            narrow.act(.assignApp("Maps", to: narrow.tab))
+            try picture(editor(narrow, dark: dark, in: Self.laptop), "editor-empty-grid-\(look)")
+        }
     }
 
     func testThePinIsBesideTheIconInEveryLayoutWithRoomForIt() {
@@ -517,13 +673,12 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.preview.places, [[3], [2], [1]])
         model.toggleAlwaysOpensInThisArea(1)
         XCTAssertTrue(model.alwaysOpensHere(1) && model.alwaysOpensInThisArea(1))
-        XCTAssertEqual(model.rules.map(\.label), ["Notes, window 1 · Right"])
+        XCTAssertEqual(model.rules.map(\.label), ["Notes, 1st window · Right"])
         XCTAssertEqual(model.preview.places, [[3], [2], [1]])
         model.setArea(1, for: model.rules[0].rule)
         XCTAssertEqual(model.preview.places, [[1], [3], [2]])
-        model.assignNextWindow(MenuApp(bundleID: "Music", name: "Music"))
-        model.setArea(2, for: .window("Music", number: 1))
-        XCTAssertEqual(model.rules.map(\.label), ["Music, window 1 · Middle", "Notes, window 1 · Left"])
+        model.add("Music", to: .area(2))
+        XCTAssertEqual(model.rules.map(\.label), ["Music, 1st window · Middle", "Notes, 1st window · Left"])
         XCTAssertEqual(model.preview.places, [[1], [3], [2]])
         try picture(editor(model), "editor-areas-light")
         try picture(editor(model, dark: true), "editor-areas-dark")

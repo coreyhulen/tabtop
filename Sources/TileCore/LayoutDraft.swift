@@ -31,7 +31,7 @@ public struct LayoutDraft: Equatable {
     private var splits: [SplitKey: Split] = [:]
     private var rules: [Action] = []
     private var titlePins: [WindowID: AppRule] = [:]
-    private var moved: Set<WindowID> = []
+    private var movedTo: [WindowID: Int] = [:]
     private var crowdedOut: [WindowID] = []
 
     public static let snaps: [CGFloat] = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75]
@@ -65,10 +65,15 @@ public struct LayoutDraft: Equatable {
         if case .floatRule = rule { floats = [:] }
     }
 
+    public mutating func setFloats(_ rule: AppRule, _ value: Bool, windows: [WindowID]) {
+        rules.append(.floatRule(rule, value))
+        for window in windows { floats[window] = nil }
+    }
+
     public mutating func reserve(_ area: Int?, for rule: AppRule, window: WindowID?, from preview: LayoutPreview) {
         rules.append(.setRuleArea(rule, area))
         guard let area, let window else { return }
-        moved.remove(window)
+        movedTo[window] = nil
         floats[window] = nil
         guard places != nil else { return }
         var new = Self.without(window, preview.places)
@@ -92,13 +97,15 @@ public struct LayoutDraft: Equatable {
     public func titlePin(of window: WindowID) -> AppRule? { titlePins[window] }
 
     private func followMoves(_ places: [[WindowID]], in desk: Desk) -> [Action] {
-        let isFull = places.count == desk.workspaces.layout(of: tab).kind.capacity
+        let kind = desk.workspaces.layout(of: tab).kind
+        let followsOrder = kind == .even || places.count == kind.capacity
         let rows = desk.workspaces.rules.filter { $0.tab == tab && $0.area != nil }
         return places.enumerated().flatMap { index, windows in
             windows.compactMap { window in
-                guard isFull || moved.contains(window), let rule = titlePins[window] ?? desk.rule(of: window),
-                      let row = rows.first(where: { $0.rule == rule }), row.area != index + 1 else { return nil }
-                return .setRuleArea(rule, index + 1)
+                guard places.count == kind.capacity || movedTo[window] != nil, let rule = titlePins[window] ?? desk.rule(of: window),
+                      let row = rows.first(where: { $0.rule == rule }) else { return nil }
+                let area = followsOrder ? index + 1 : movedTo[window]!
+                return row.area == area ? nil : .setRuleArea(rule, area)
             }
         }
     }
@@ -145,10 +152,28 @@ public struct LayoutDraft: Equatable {
                 new[slot] = [window]
             }
         }
-        for (slot, windows) in new.enumerated() { moved.formUnion(windows.filter { $0 == window || preview.tile(of: $0)?.slot != slot }) }
+        rememberAreas(of: window, drop, new, in: preview)
         places = new
         floats[window] = false
         crowdedOut.removeAll { $0 == window }
+    }
+
+    private mutating func rememberAreas(of window: WindowID, _ drop: Drop, _ new: [[WindowID]], in preview: LayoutPreview) {
+        guard !preview.emptyAreas.isEmpty else {
+            for (slot, windows) in new.enumerated() {
+                for id in windows where id == window || preview.tile(of: id)?.slot != slot { movedTo[id] = slot + 1 }
+            }
+            return
+        }
+        let target: LayoutPreview.Tile?
+        switch drop {
+        case .swap(let other): target = preview.tile(of: other)
+        case .stack(let slot), .replace(let slot): target = preview.tiles.first { $0.slot == slot }
+        case .insert: target = nil
+        }
+        movedTo[window] = target?.area
+        guard let target, let own = preview.tile(of: window), own != target else { return }
+        for id in target.windows where new.contains(where: { $0.contains(id) && !$0.contains(window) }) { movedTo[id] = own.area }
     }
 
     public static func drop(_ window: WindowID, at point: CGPoint, in preview: LayoutPreview) -> Drop? {
@@ -165,7 +190,7 @@ public struct LayoutDraft: Equatable {
             guard !inside.contains(point), preview.room > 0 else { return nil }
             return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1)
         }
-        if own?.windows.count != 1, preview.room > 0 { return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1) }
+        if own?.windows.count != 1, preview.room > 0, preview.emptyAreas.isEmpty { return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1) }
         return .replace(tile.slot)
     }
 
@@ -184,7 +209,7 @@ public struct LayoutDraft: Equatable {
         let snapped = Self.snaps.min { abs($0 - position) < abs($1 - position) }.flatMap { abs($0 - position) <= Self.snapDistance ? $0 : nil }
         sizes[index] = min(max((snapped ?? position) - before, least), both - least)
         sizes[index + 1] = both - sizes[index]
-        let key = SplitKey(kind: preview.kind, count: preview.tiles.count)
+        let key = SplitKey(kind: preview.kind, count: preview.areaCount)
         var split = splits[key] ?? Split(columns: preview.columns)
         if isSideways { split.columns = sizes } else { split.rows[border.column] = sizes }
         splits[key] = split
@@ -231,10 +256,13 @@ public struct LayoutDraft: Equatable {
             if !wanted.isEmpty, wanted != mine { act(.orderWindows(tab, wanted)) }
         }
         if startsFromStandardSizes, next.hasCustomSizes(tab) { act(.evenOut(tab)) }
-        if let shown = next.preview(of: tab), let split = splits[SplitKey(kind: shown.kind, count: shown.tiles.count)] {
-            if split.columns.count == shown.columns.count, !Self.same(split.columns, next.sizes(of: tab)?.columns) { act(.setColumns(tab, split.columns)) }
-            for (column, heights) in split.rows.sorted(by: { $0.key < $1.key }) where !Self.same(heights, next.sizes(of: tab)?.rows[column]) {
-                act(.setRows(tab, column: column, heights))
+        if let shown = next.preview(of: tab) {
+            for count in Set([shown.tiles.count, shown.kind.capacity]).sorted() {
+                guard let split = splits[SplitKey(kind: shown.kind, count: count)], let sizes = next.sizes(of: tab, windows: count) else { continue }
+                if split.columns.count == sizes.columns.count, !Self.same(split.columns, sizes.columns) { act(.setColumns(tab, split.columns)) }
+                for (column, heights) in split.rows.sorted(by: { $0.key < $1.key }) where sizes.rows.indices.contains(column) && !Self.same(heights, sizes.rows[column]) {
+                    act(.setRows(tab, column: column, heights))
+                }
             }
         }
         if actions.count > count, let wasMaximized, layout.maximized == wasMaximized { act(.maximizeWindow(wasMaximized, false)) }
@@ -251,9 +279,10 @@ public struct LayoutDraft: Equatable {
 
 extension Desk {
     func hasCustomSizes(_ tab: TabID) -> Bool {
-        guard let sizes = sizes(of: tab) else { return !workspaces.layout(of: tab).shares.isEmpty }
         let kind = workspaces.layout(of: tab).kind
-        let standard = Shares.standard(kind, sizes.rows.joined().count)
-        return kind != .free && Shares(columns: sizes.columns, rows: sizes.rows) != standard
+        guard kind != .free, let now = sizes(of: tab) else { return !workspaces.layout(of: tab).shares.isEmpty }
+        return [now, sizes(of: tab, windows: kind.capacity)!].contains {
+            Shares(columns: $0.columns, rows: $0.rows) != .standard(kind, $0.rows.joined().count)
+        }
     }
 }

@@ -192,7 +192,7 @@ public struct TabLayout: Codable, Equatable {
         if stacked?.isEmpty == true { stacked = nil }
     }
 
-    private func reservedArea(_ id: WindowID, _ areas: [WindowID: Int]) -> Int? { leftArea?.contains(id) == true ? nil : areas[id] }
+    func reservedArea(_ id: WindowID, _ areas: [WindowID: Int]) -> Int? { leftArea?.contains(id) == true ? nil : areas[id] }
 
     private mutating func seat(_ id: WindowID, in area: Int, areas: [WindowID: Int]) {
         let earlier = slots.joined().filter { reservedArea($0, areas) == area }
@@ -214,7 +214,7 @@ public struct TabLayout: Codable, Equatable {
         if isPresent, let area = areas[id] { seat(id, in: area, areas: areas) }
     }
 
-    private static func orderByArea(_ areas: [Int?]) -> [Int] {
+    static func orderByArea(_ areas: [Int?]) -> [Int] {
         let reserved = areas.indices.filter { areas[$0] != nil }.sorted { (areas[$0]!, $0) < (areas[$1]!, $1) }
         var others = areas.indices.filter { areas[$0] == nil }[...]
         var order = [Int?](repeating: nil, count: areas.count)
@@ -305,6 +305,13 @@ public struct TabLayout: Codable, Equatable {
             x += widths[column] + gap
         }
         return frames
+    }
+
+    func frames(ofAreas count: Int, in area: CGRect, setup: String) -> [CGRect] {
+        var full = self
+        full.slots = (0..<count).map { [WindowID($0)] }
+        let frames = full.frames(in: area, setup: setup, present: { _ in true }, minimum: { _ in .zero })
+        return (0..<count).map { frames[WindowID($0)]! }
     }
 
     static func divide(_ length: CGFloat, _ shares: [CGFloat], needs: [CGFloat], gap: CGFloat) -> [CGFloat] {

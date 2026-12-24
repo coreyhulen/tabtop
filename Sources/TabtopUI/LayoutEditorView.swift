@@ -3,14 +3,6 @@
 import SwiftUI
 import TileCore
 
-private extension NSImage {
-    var small: NSImage {
-        let copy = self.copy() as! NSImage
-        copy.size = NSSize(width: 16, height: 16)
-        return copy
-    }
-}
-
 private extension View {
     func dragsWindow(_ window: WindowID, in model: LayoutEditorModel, isOn: Bool) -> some View {
         gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(LayoutBoard.space))
@@ -355,6 +347,9 @@ struct WindowControls: ViewModifier {
             Toggle("Always Open This Window Here", isOn: Binding(get: { model.alwaysOpensHere(window) }, set: { _ in model.toggleAlwaysOpensHere(window) }))
             Toggle("Always Open This Window in This Area", isOn: Binding(get: { model.alwaysOpensInThisArea(window) }, set: { _ in model.toggleAlwaysOpensInThisArea(window) }))
                 .disabled(model.area(of: window) == nil)
+            Toggle("Always Open All \(model.appName(window)) Windows Here", isOn: Binding(get: { model.opensAllHere(window) }, set: { _ in model.toggleAppOpensHere(window) }))
+            if let rule = model.rule(for: window) { SwitchToggle(model: model, rule: rule) }
+            Divider()
             Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
             Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
         } else {
@@ -403,9 +398,9 @@ struct LayoutBoard: View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06))
             RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.18))
-            if model.preview.isTiled && model.preview.tiles.isEmpty {
-                Text(model.preview.floating.isEmpty ? "No windows here yet" : "Drag a floating window here to tile it")
-                    .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ForEach(model.preview.emptyAreas) { empty in
+                let frame = model.onCanvas(empty.frame)
+                EmptyAreaCard(model: model, empty: empty, size: frame.size).offset(x: frame.minX, y: frame.minY)
             }
             ForEach(model.preview.tiles) { tile in
                 let frame = model.onCanvas(tile.frame)
@@ -459,17 +454,25 @@ struct LayoutBoard: View {
         let isTarget = model.drag?.target == .shelf
         return ScrollView {
             VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    heading("Floating")
+                    Spacer(minLength: 0)
+                    AddApp(model: model, spot: .floating, title: "Add").controlSize(.small)
+                }
                 if model.preview.isTiled {
-                    Text("Floating").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    if model.preview.floating.isEmpty { Text("Drag a window here to float it").font(.system(size: 11)).foregroundStyle(.secondary) }
+                    if model.preview.floating.isEmpty && model.floatingRules.isEmpty { hint("Drag a window here to float it") }
                     ForEach(model.preview.floating, id: \.self) { WindowItem(model: model, window: $0, isFocused: isFocused) }
+                    ForEach(model.floatingRules) { WaitingItem(model: model, rule: $0) }
                 } else {
-                    Text("Nothing is tiled").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                    Text("Pick another layout to arrange these windows.").font(.system(size: 11)).foregroundStyle(.secondary)
+                    hint("Pick another layout to arrange these windows.")
                 }
                 if !model.preview.away.isEmpty {
-                    Text("Not on screen").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 6)
+                    heading("Not on screen").padding(.top, 6)
                     ForEach(model.preview.away, id: \.self) { WindowItem(model: model, window: $0, isFocused: isFocused) }
+                }
+                if !model.otherRules.isEmpty {
+                    heading("Also open here").padding(.top, 6)
+                    ForEach(model.otherRules) { WaitingItem(model: model, rule: $0) }
                 }
             }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -478,11 +481,180 @@ struct LayoutBoard: View {
         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(isTarget ? Color.accentColor : Color.primary.opacity(0.18), style: StrokeStyle(lineWidth: isTarget ? 2 : 1, dash: [4, 3])) }
     }
 
+    private func heading(_ text: String) -> some View { Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary) }
+    private func hint(_ text: String) -> some View { Text(text).font(.system(size: 11)).foregroundStyle(.secondary) }
+
     @ViewBuilder private var lifted: some View {
         if let drag = model.drag {
             MiniWindow(model: model, window: drag.window, size: CGSize(width: 124, height: 76), isFocused: isFocused, hasPin: false).shadow(radius: 5, y: 2)
                 .position(x: drag.point.x, y: drag.point.y).allowsHitTesting(false).accessibilityHidden(true)
         }
+    }
+}
+
+struct SwitchToggle: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+
+    var body: some View {
+        Toggle("Switch Here When \(rule.app) Opens", isOn: Binding(get: { rule.switches }, set: { model.act(.switchToApp(rule.rule.bundleID, $0)) }))
+    }
+}
+
+struct RuleMenu: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+
+    var body: some View {
+        if rule.takesArea, model.preview.isTiled {
+            Picker("Area", selection: Binding(get: { model.preview.kind.shownArea(rule.area) }, set: { model.setArea($0, for: rule.rule) })) {
+                Text("Any").tag(Int?.none)
+                ForEach(model.preview.kind.areaChoices(keeping: rule.area), id: \.area) { Text($0.title).tag(Int?.some($0.area)) }
+            }.disabled(rule.floats)
+            Divider()
+        }
+        SwitchToggle(model: model, rule: rule)
+        Toggle("Always Float", isOn: Binding(get: { rule.floats }, set: { _ in model.toggleFloats(rule) }))
+        Divider()
+        Button("Remove") { model.act(.removeRule(rule.rule)) }
+    }
+}
+
+struct RuleIcon: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+    let side: CGFloat
+
+    var body: some View {
+        (model.look(rule.rule.bundleID).icon.map(Image.init(nsImage:)) ?? Image(systemName: "macwindow")).resizable().scaledToFit().frame(width: side, height: side)
+    }
+}
+
+struct RemoveRuleButton: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+    var width: CGFloat = 18
+
+    var body: some View {
+        Button { model.act(.removeRule(rule.rule)) } label: { PinPicture(isPinned: true, width: width).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help("Opens here. Click to remove.").accessibilityLabel("Remove \(rule.label)")
+    }
+}
+
+struct WaitingItem: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+
+    var body: some View {
+        HStack(spacing: 4) {
+            RuleIcon(model: model, rule: rule, side: 16).opacity(0.6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(rule.app).font(.system(size: 11))
+                Text(rule.kind).font(.system(size: 10)).foregroundStyle(.secondary)
+            }.lineLimit(1)
+            Spacer(minLength: 0)
+            RemoveRuleButton(model: model, rule: rule)
+        }
+        .padding(.horizontal, 5).frame(height: 36).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.15)) }
+        .contentShape(Rectangle()).help(rule.label).contextMenu { RuleMenu(model: model, rule: rule) }
+    }
+}
+
+struct EmptyAreaCard: View {
+    @ObservedObject var model: LayoutEditorModel
+    let empty: LayoutPreview.EmptyArea
+    let size: CGSize
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5)
+        content
+            .frame(width: size.width, height: size.height)
+            .background(Color.primary.opacity(0.03), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
+            .accessibilityElement(children: .contain).accessibilityLabel("\(model.preview.kind == .even ? "Tab" : model.preview.kind.areaTitle(empty.area)), empty")
+    }
+
+    @ViewBuilder private var content: some View {
+        if let rule = empty.waiting.flatMap(model.rule) {
+            let side = min(48, size.width * 0.4, size.height * 0.35)
+            VStack(spacing: 4) {
+                HStack(spacing: MiniWindow.pinSpacing) {
+                    RuleIcon(model: model, rule: rule, side: side).opacity(0.5)
+                    RemoveRuleButton(model: model, rule: rule, width: min(30, max(18, side * 0.55)))
+                }
+                if size.height >= 70 {
+                    Text(rule.app).font(.system(size: 12, weight: .medium))
+                    Text(model.pinKind(rule.rule)).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                if size.height >= 110 { Text("Not open yet").font(.system(size: 10)).foregroundStyle(.secondary) }
+            }
+            .lineLimit(1).padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle()).help(rule.label).contextMenu { RuleMenu(model: model, rule: rule) }
+        } else {
+            AddApp(model: model, spot: .area(empty.area), title: "Add")
+        }
+    }
+}
+
+struct AddApp: View {
+    @ObservedObject var model: LayoutEditorModel
+    let spot: LayoutEditorModel.Spot
+    let title: String
+    @State private var asksForTitle = false
+
+    var body: some View {
+        Menu {
+            ForEach(model.apps, id: \.bundleID) { app in Button(app.name) { model.add(app.bundleID, to: spot) } }
+            Divider()
+            if spot == .floating {
+                Menu("All Windows of") { ForEach(model.apps, id: \.bundleID) { app in Button(app.name) { model.addAllWindows(of: app.bundleID) } } }
+            }
+            Button("Windows With a Title…") { asksForTitle = true }
+        } label: { Label(title, systemImage: "plus") }
+        .labelStyle(.titleAndIcon).menuIndicator(.hidden).fixedSize()
+        .help("Choose an app whose window opens here").accessibilityLabel(spokenTitle)
+        .popover(isPresented: $asksForTitle, arrowEdge: .bottom) { TitleForm(model: model, spot: spot) { asksForTitle = false } }
+    }
+
+    private var spokenTitle: String {
+        switch spot {
+        case .area(let area): return model.preview.kind == .even ? "Add an app" : "Add an app to \(model.preview.kind.areaTitle(area))"
+        case .column: return "Add a column"
+        case .floating: return "Add an app to Floating"
+        }
+    }
+}
+
+struct TitleForm: View {
+    @ObservedObject var model: LayoutEditorModel
+    let spot: LayoutEditorModel.Spot
+    let close: () -> Void
+    @State private var app: String?
+    @State private var title = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Windows with a title").font(.headline)
+            Picker("App", selection: $app) {
+                Text("Choose an app").tag(String?.none)
+                ForEach(model.apps, id: \.bundleID) { Text($0.name.shortened(to: 40)).tag(String?.some($0.bundleID)) }
+            }.labelsHidden()
+            TextField("Text in the title", text: $title).textFieldStyle(.roundedBorder).onSubmit(add)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+                Button("Add", action: add).keyboardShortcut(.defaultAction).disabled(!isComplete)
+            }
+        }.padding(14).frame(width: 280)
+    }
+
+    private var isComplete: Bool { app != nil && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private func add() {
+        guard let app, isComplete else { return }
+        model.add(app, title: title, to: spot)
+        close()
     }
 }
 
@@ -510,7 +682,7 @@ struct TileCard: View {
             mini(tile.front, CGSize(width: size.width, height: size.height - top)).offset(y: top)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .accessibilityElement(children: .contain).accessibilityLabel("Area \(tile.slot + 1)")
+        .accessibilityElement(children: .contain).accessibilityLabel("Area \(tile.area)")
     }
 
     private func mini(_ window: WindowID, _ size: CGSize) -> some View {
@@ -535,9 +707,6 @@ struct LayoutEditorView: View {
     static let width: CGFloat = 660
     @ObservedObject var model: LayoutEditorModel
     @FocusState private var isBoardFocused: Bool
-    @State private var addsTitleRule = false
-    @State private var titleApp: String?
-    @State private var titleText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -547,11 +716,16 @@ struct LayoutEditorView: View {
                     LayoutChoices(model: model)
                     VStack(alignment: .leading, spacing: 6) {
                         LayoutBoard(model: model, isFocused: $isBoardFocused)
-                        Text(model.summary).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 12) {
+                            Text(model.summary).font(.callout.monospacedDigit()).lineLimit(1)
+                            if let note = model.emptyAreasNote { Text(note).font(.system(size: 11)).lineLimit(1) }
+                            if model.preview.kind == .even, model.preview.room > 0, !model.preview.tiles.isEmpty {
+                                AddApp(model: model, spot: .column, title: "Add Column").controlSize(.small)
+                            }
+                        }.foregroundStyle(.secondary).frame(minHeight: 20)
                     }
                     options
                     if model.displays.count > 1 { displayPicker }
-                    assigned
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }.scrollBounceBehavior(.basedOnSize)
             Divider()
@@ -628,72 +802,5 @@ struct LayoutEditorView: View {
         Picker("Display", selection: Binding(get: { model.display }, set: { model.display = $0 })) {
             ForEach(model.displays, id: \.self) { Text(model.displayName($0).shortened(to: 30)).tag($0) }
         }.fixedSize().help("The display this tab is on")
-    }
-
-    private var assigned: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
-                Text("Apps that open here")
-                Menu("Add") {
-                    ForEach(model.addableApps, id: \.bundleID) { app in Button(app.name) { model.assign(app) } }
-                    Divider()
-                    Menu("Next Window of") { ForEach(model.apps, id: \.bundleID) { app in Button(app.name) { model.assignNextWindow(app) } } }
-                    Button("Windows With a Title…") { addsTitleRule = true }
-                }.fixedSize().accessibilityLabel("Add an app")
-            }
-            if addsTitleRule { titleRule }
-            if !model.rules.isEmpty {
-                LazyVGrid(columns: [chipColumn], alignment: .leading, spacing: 6) {
-                    ForEach(model.rules, content: chip)
-                }
-            }
-        }
-    }
-
-    private var chipColumn: GridItem {
-        let namesAnArea = model.rules.contains { $0.area != nil }
-        return GridItem(.adaptive(minimum: namesAnArea ? 260 : 150, maximum: namesAnArea ? 320 : 210), spacing: 6)
-    }
-
-    private var titleRule: some View {
-        HStack {
-            Picker("App", selection: $titleApp) {
-                Text("Choose an app").tag(String?.none)
-                ForEach(model.apps, id: \.bundleID) { Text($0.name.shortened(to: 40)).tag(String?.some($0.bundleID)) }
-            }.labelsHidden().frame(width: 180)
-            TextField("Text in the window's title", text: $titleText).onSubmit(addTitleRule)
-            Button("Add", action: addTitleRule).disabled(titleApp == nil || titleText.trimmingCharacters(in: .whitespaces).isEmpty)
-            Button { addsTitleRule = false } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Do not add a title rule")
-        }
-    }
-
-    private func addTitleRule() {
-        guard let titleApp, !titleText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        model.addTitleRule(titleApp, titleText)
-        titleText = ""
-        addsTitleRule = false
-    }
-
-    private func chip(_ rule: LayoutEditorModel.Rule) -> some View {
-        HStack(spacing: 2) {
-            Menu {
-                if rule.takesArea, model.preview.isTiled {
-                    Picker("Area", selection: Binding(get: { model.preview.kind.shownArea(rule.area) }, set: { model.setArea($0, for: rule.rule) })) {
-                        Text("Any").tag(Int?.none)
-                        ForEach(model.preview.kind.areaChoices(keeping: rule.area), id: \.area) { Text($0.title).tag(Int?.some($0.area)) }
-                    }.disabled(rule.floats)
-                    Divider()
-                }
-                Toggle("Switch Here When It Opens", isOn: Binding(get: { rule.switches }, set: { model.act(.switchToApp(rule.rule.bundleID, $0)) }))
-                Toggle("Always Float", isOn: Binding(get: { rule.floats }, set: { model.act(.floatRule(rule.rule, $0)) }))
-                Divider()
-                Button("Remove") { model.act(.removeRule(rule.rule)) }
-            } label: {
-                Label { Text(rule.label).lineLimit(1).truncationMode(.middle) } icon: { model.look(rule.rule.bundleID).icon.map { Image(nsImage: $0.small) } }
-            }.menuStyle(.borderlessButton).labelStyle(.titleAndIcon)
-            Button { model.act(.removeRule(rule.rule)) } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.borderless).help("Remove this rule").accessibilityLabel("Remove \(rule.label)")
-        }
-        .padding(.horizontal, 7).frame(height: 24).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6)).help(rule.label)
     }
 }

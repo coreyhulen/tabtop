@@ -293,10 +293,10 @@ public enum Commands {
         command("layout gap", "Set the gap around a tab's windows.", [tab, .argument("points", .number, "0 to \(Int(Config.gaps.upperBound)) points.")], actions: [.setGap]) { call in
             try onLayout(call) { .setGap($0, call.numbers("points")[0]) }
         },
-        command("layout widths", "Set the column widths, for example 50 25 25.", [
+        command("layout widths", "Set the column widths, for example 50 25 25. Give one for each column now, or for each column of the full layout.", [
             .argument("widths", .number, "One number per column. Only their proportions matter.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.setColumns]) { call in try onLayout(call) { .setColumns($0, call.numbers("widths")) } },
-        command("layout heights", "Set the row heights in one column, for example 60 40.", [
+        command("layout heights", "Set the row heights in one column, for example 60 40. Give one for each row now, or for each row of the full layout.", [
             .argument("heights", .number, "One number per row. Only their proportions matter.", repeats: true),
             .option("column", .number, "The column, counted from 1.", isRequired: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.setRows]) { call in

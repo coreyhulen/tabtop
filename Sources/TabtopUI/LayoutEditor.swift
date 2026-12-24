@@ -13,7 +13,7 @@ final class LayoutEditor: NSPanel, NSWindowDelegate {
     private var whenLeft: () -> Void = {}
     private var closing: (() -> Void) -> Void = { $0() }
     private let onClose: () -> Void
-    static let size = NSSize(width: LayoutEditorView.width, height: 640)
+    static let size = NSSize(width: LayoutEditorView.width, height: 568)
 
     override var canBecomeKey: Bool { true }
 
@@ -46,7 +46,8 @@ final class LayoutEditor: NSPanel, NSWindowDelegate {
     }
 
     func place(under x: CGFloat, in area: CGRect) {
-        let content = CGRect(origin: .zero, size: CGSize(width: Self.size.width, height: Self.size.height - LayoutEditorModel.largest.height + max(model.canvas.height, 150)))
+        let displayPicker: CGFloat = model.displays.count > 1 ? 37 : 0
+        let content = CGRect(origin: .zero, size: CGSize(width: Self.size.width, height: Self.size.height + displayPicker - LayoutEditorModel.largest.height + max(model.canvas.height, 150)))
         setFrame(Self.frame(frameRect(forContentRect: content).size, under: x, in: area), display: true)
     }
 

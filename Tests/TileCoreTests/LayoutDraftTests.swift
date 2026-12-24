@@ -35,6 +35,30 @@ final class LayoutDraftTests: DeskTestCase {
         }
     }
 
+    func testSizesOfTheFullLayoutCanBeSetWhileItHasEmptyAreas() throws {
+        var (desk, tab) = tiled(2, .thirds)
+        let now = desk.sizes(of: tab)!.columns
+        try desk.perform(.setColumns(tab, [50, 25, 25]))
+        XCTAssertEqual(desk.sizes(of: tab)!.columns, now)
+        XCTAssertEqual(desk.preview(of: tab)!.tiles.count, 2)
+        XCTAssertEqual(desk.sizes(of: tab, windows: 3)!.columns, [0.5, 0.25, 0.25])
+        XCTAssertTrue(desk.hasCustomSizes(tab))
+        XCTAssertThrowsError(try desk.perform(.setColumns(tab, [1, 1, 1, 1])))
+        XCTAssertThrowsError(try desk.perform(.setRows(tab, column: 0, [1, 1])))
+        try desk.perform(.evenOut(tab))
+        XCTAssertFalse(desk.hasCustomSizes(tab))
+
+        var (stack, second) = tiled(2, .largeLeft)
+        try stack.perform(.setColumns(second, [50, 50]))
+        try stack.perform(.setRows(second, column: 1, [75, 25]))
+        XCTAssertEqual(stack.sizes(of: second)!.columns, [0.5, 0.5])
+        XCTAssertEqual(stack.sizes(of: second, windows: 3)!.columns, [0.5, 0.5])
+        XCTAssertEqual(stack.sizes(of: second, windows: 3)!.rows[1], [0.75, 0.25])
+
+        var (even, third) = tiled(2, .even)
+        XCTAssertThrowsError(try even.perform(.setColumns(third, [1, 1, 1, 1])))
+    }
+
     func testThePreviewIsWhereTheWindowsReallyGoForEveryLayoutAndCount() {
         for kind in LayoutKind.allCases {
             for count in 0...7 {
