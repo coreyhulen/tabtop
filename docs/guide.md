@@ -56,8 +56,9 @@ Tabtop waits about a second after such an app launches, so its windows are match
 
 ## Tab groups
 
-Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has a name, a color and a line along its
-tabs. Without a name it shows a dot, or its icon if you picked one.
+Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has a name, a color and a line under its
+tabs. The line goes up and around the tab you are in, as in Chrome. Without a name the group shows a dot, or its icon if
+you picked one.
 
 - Click the chip to close or open the group. Closed, it shows how many tabs are inside. Closing the group you are in
   goes to the nearest tab outside it. If there is none, the group stays open.

@@ -87,6 +87,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         var x: CGFloat
         var isMoving = false
     }
+    private static let groupLine: CGFloat = 2
     private var drag: Drag?
     private var pressedClose: TabID?
     private var editor: NSTextField?
@@ -169,10 +170,11 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             if slot == opening.right { frame.origin.x += opening.shrink }
             return frame
         }
+        func groupColor(_ slot: Int) -> TabColor? { shown.groupIndex(of: slot).map { shown.groups[$0].group.color } }
 
         for index in shown.groups.indices where !isDragged(shown.groups[index]) { drawGroup(index, in: shown, shiftedBy: 0) }
         for (slot, index) in order.enumerated() where index != model.activeIndex && shown.isShown(slot) && !lifted.contains(slot) {
-            drawTab(index, in: frame(slot), layout: layout, hit: hit)
+            drawTab(index, in: frame(slot), layout: layout, hit: hit, groupColor: groupColor(slot))
             let next = order.indices.contains(slot + 1) ? order[slot + 1] : nil
             let endsAtChip = shown.groups.contains { $0.first == slot + 1 }
             if next != model.activeIndex && !endsAtChip && slot != opening?.left && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
@@ -181,7 +183,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             }
         }
         if let active = model.activeIndex, let slot = order.firstIndex(of: active), !lifted.contains(slot) {
-            drawTab(active, in: frame(slot), layout: layout, hit: hit)
+            drawTab(active, in: frame(slot), layout: layout, hit: hit, groupColor: groupColor(slot))
         }
         if let drag, drag.isMoving, let first = lifted.first {
             let group = shown.groups.firstIndex(where: isDragged)
@@ -194,7 +196,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
                 drawGroup(group, in: shown, shiftedBy: shift)
             }
             for slot in lifted where shown.isShown(slot) {
-                drawTab(order[slot], in: shown.tab(slot).offsetBy(dx: shift, dy: 0), layout: layout, hit: nil)
+                drawTab(order[slot], in: shown.tab(slot).offsetBy(dx: shift, dy: 0), layout: layout, hit: nil, groupColor: groupColor(slot))
             }
         }
         if case .newTab(_, nil) = model.dropTarget { drawDropTarget(layout.plus.insetBy(dx: -2, dy: 0)) }
@@ -235,10 +237,16 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         shape.stroke()
     }
 
-    private func drawBackground(in frame: CGRect, isActive: Bool, isHovered: Bool) {
+    private func drawBackground(in frame: CGRect, isActive: Bool, isHovered: Bool, groupColor: TabColor? = nil) {
         if isActive {
+            let outline = tabOutline(frame, inset: groupColor == nil ? 0 : Self.groupLine / 2)
             activeColor.setFill()
-            tabShape(frame).fill()
+            filled(outline, downTo: frame.maxY).fill()
+            if let groupColor {
+                outline.lineWidth = Self.groupLine
+                groupColor.visible(on: barColor).setStroke()
+                outline.stroke()
+            }
         } else if isHovered {
             hoverColor.setFill()
             NSBezierPath(roundedRect: frame.insetBy(dx: 3, dy: 2), xRadius: 6, yRadius: 6).fill()
@@ -261,7 +269,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         shade.setFill()
         if !group.group.isCollapsed {
             let extent = layout.extent(ofGroup: index).offsetBy(dx: shift, dy: 0)
-            NSBezierPath(roundedRect: CGRect(x: extent.minX + 2, y: 0, width: extent.width - 4, height: 2), xRadius: 1, yRadius: 1).fill()
+            NSBezierPath(roundedRect: CGRect(x: extent.minX + 2, y: extent.maxY - Self.groupLine, width: extent.width - 4, height: Self.groupLine), xRadius: 1, yRadius: 1).fill()
         }
         let text = group.group.chipText(tabs: group.count)
         if text.isEmpty {
@@ -325,11 +333,11 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         layout.spot(moving: index, midX: drag.x - drag.grabOffset + layout.tabWidth / 2)
     }
 
-    private func drawTab(_ index: Int, in frame: CGRect, layout: StripLayout, hit: StripLayout.Hit?) {
+    private func drawTab(_ index: Int, in frame: CGRect, layout: StripLayout, hit: StripLayout.Hit?, groupColor: TabColor?) {
         let item = model.items[index]
         let isActive = index == model.activeIndex
         let hovered = isHovered(index, hit)
-        drawBackground(in: frame, isActive: isActive, isHovered: hovered)
+        drawBackground(in: frame, isActive: isActive, isHovered: hovered, groupColor: groupColor)
         if model.dropTarget == .tab(item.tab.id) { drawDropTarget(frame.insetBy(dx: 2, dy: 1)) }
         let showsClose = layout.showsClose(isActive: isActive, isHovered: hovered)
         let showsName = layout.showsName
@@ -349,28 +357,38 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
         if let color = item.tab.color {
             color.visible(on: isActive ? activeColor : barColor).setFill()
-            let line = CGRect(x: frame.minX + 10, y: frame.maxY - 2, width: max(frame.width - 20, 6), height: 2)
+            let bottom = frame.maxY - (groupColor == nil ? 0 : Self.groupLine + 1)
+            let line = CGRect(x: frame.minX + 10, y: bottom - 2, width: max(frame.width - 20, 6), height: 2)
             NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
         }
     }
 
-    private func tabShape(_ frame: CGRect) -> NSBezierPath {
-        let r: CGFloat = 6
+    private func tabOutline(_ frame: CGRect, inset: CGFloat) -> NSBezierPath {
+        let body = CGRect(x: frame.minX + inset, y: frame.minY + inset, width: max(frame.width - inset * 2, 0), height: frame.height - inset * 2)
+        let r = 6 - inset
         let path = NSBezierPath()
-        path.move(to: CGPoint(x: frame.minX - r, y: frame.maxY))
-        path.curve(to: CGPoint(x: frame.minX, y: frame.maxY - r), controlPoint1: CGPoint(x: frame.minX - r / 2, y: frame.maxY),
-                   controlPoint2: CGPoint(x: frame.minX, y: frame.maxY - r / 2))
-        path.line(to: CGPoint(x: frame.minX, y: frame.minY + r))
-        path.curve(to: CGPoint(x: frame.minX + r, y: frame.minY), controlPoint1: CGPoint(x: frame.minX, y: frame.minY + r / 2),
-                   controlPoint2: CGPoint(x: frame.minX + r / 2, y: frame.minY))
-        path.line(to: CGPoint(x: frame.maxX - r, y: frame.minY))
-        path.curve(to: CGPoint(x: frame.maxX, y: frame.minY + r), controlPoint1: CGPoint(x: frame.maxX - r / 2, y: frame.minY),
-                   controlPoint2: CGPoint(x: frame.maxX, y: frame.minY + r / 2))
-        path.line(to: CGPoint(x: frame.maxX, y: frame.maxY - r))
-        path.curve(to: CGPoint(x: frame.maxX + r, y: frame.maxY), controlPoint1: CGPoint(x: frame.maxX, y: frame.maxY - r / 2),
-                   controlPoint2: CGPoint(x: frame.maxX + r / 2, y: frame.maxY))
-        path.close()
+        path.move(to: CGPoint(x: body.minX - r, y: body.maxY))
+        path.curve(to: CGPoint(x: body.minX, y: body.maxY - r), controlPoint1: CGPoint(x: body.minX - r / 2, y: body.maxY),
+                   controlPoint2: CGPoint(x: body.minX, y: body.maxY - r / 2))
+        path.line(to: CGPoint(x: body.minX, y: body.minY + r))
+        path.curve(to: CGPoint(x: body.minX + r, y: body.minY), controlPoint1: CGPoint(x: body.minX, y: body.minY + r / 2),
+                   controlPoint2: CGPoint(x: body.minX + r / 2, y: body.minY))
+        path.line(to: CGPoint(x: body.maxX - r, y: body.minY))
+        path.curve(to: CGPoint(x: body.maxX, y: body.minY + r), controlPoint1: CGPoint(x: body.maxX - r / 2, y: body.minY),
+                   controlPoint2: CGPoint(x: body.maxX, y: body.minY + r / 2))
+        path.line(to: CGPoint(x: body.maxX, y: body.maxY - r))
+        path.curve(to: CGPoint(x: body.maxX + r, y: body.maxY), controlPoint1: CGPoint(x: body.maxX, y: body.maxY - r / 2),
+                   controlPoint2: CGPoint(x: body.maxX + r / 2, y: body.maxY))
         return path
+    }
+
+    private func filled(_ outline: NSBezierPath, downTo bottom: CGFloat) -> NSBezierPath {
+        let shape = outline.copy() as! NSBezierPath
+        let ends = outline.bounds
+        shape.line(to: CGPoint(x: ends.maxX, y: bottom))
+        shape.line(to: CGPoint(x: ends.minX, y: bottom))
+        shape.close()
+        return shape
     }
 
     private func nameFrame(in frame: CGRect, showsClose: Bool) -> CGRect {
