@@ -13,7 +13,7 @@ SHELL := /bin/bash
 QUIET := $(if $(VERBOSE),,@)
 WORK := --scratch-path .build/work
 
-.PHONY: help build app run test test-threads images docs install uninstall release release-pre clean check
+.PHONY: help build app run test test-threads images icon docs install uninstall release release-pre clean check
 .NOTPARALLEL:
 
 help:
@@ -25,6 +25,7 @@ help:
 	@echo "make test          Run every test, or those that match FILTER"
 	@echo "make test-threads  Look for threads that get in each other's way"
 	@echo "make images        Draw Tabtop with made-up windows and check the pictures"
+	@echo "make icon          Draw the app icon again from Sources/TabtopUI/TabtopIcon.swift"
 	@echo "make docs          Write the command list in docs/commands.md again"
 	@echo "make check         Run what GitHub runs on every push"
 	@echo "make release       Tag main as VERSION, which releases it to everyone"
@@ -71,6 +72,11 @@ images:
 	$(QUIET)swift test $(WORK) --filter TabtopUITests
 	$(QUIET)for look in light dark; do cp ".build/strip-previews/page-desktop-$$look.png" "docs/images/desktop-$$look.png"; done
 	@echo "Pictures: .build/strip-previews. The two on the web page are now in docs/images."
+
+icon:
+	$(QUIET)swift test $(WORK) --filter TabtopIconTests/testWritesEveryPicture
+	$(QUIET)iconutil --convert icns --output assets/Tabtop.icns .build/strip-previews/Tabtop.iconset
+	$(QUIET)cp .build/strip-previews/icon.png docs/images/icon.png
 
 docs:
 	$(QUIET)swift build $(WORK) --product tabtop

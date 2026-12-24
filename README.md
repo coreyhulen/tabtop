@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" alt="" width="128">
+
 # Tabtop
 
 A Mac workspace manager whose workspaces look and act like Chrome tabs.
