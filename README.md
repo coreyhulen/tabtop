@@ -99,7 +99,8 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 
 | Keys | Action |
 | --- | --- |
-| Ctrl-Cmd-1 to 8 | Go to tab |
+| Opt-1 to 9 | Go to a tab group, counted from the left |
+| Opt-1 to 9 again, with Opt still down | Go to that tab in the group |
 | Ctrl-Cmd-9 | Other when it shows, else the last tab |
 | Ctrl-Opt-Cmd-Right / Left | Next / previous tab |
 | Ctrl-Cmd-T | New tab |
@@ -117,6 +118,7 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 | Ctrl-Opt-Cmd-D | Show or hide the desktop |
 
 They act on the display that holds the focused window. Change them in Settings > Shortcuts, where you can also give Edit Layout one.
+[How the number keys work](docs/guide.md#number-keys).
 
 ## Command line
 

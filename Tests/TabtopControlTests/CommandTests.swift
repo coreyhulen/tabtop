@@ -91,7 +91,7 @@ final class CoverageTests: ControlTestCase {
         ["group", "new", "3", "--name", "N", "--color", "#111111", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
         ["group", "new-with-tab", "--name", "N", "--color", "#111111", "--icon", "star.fill", "--display", "2", "--select"],
         ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "icon", "G", "🎉"],
-        ["group", "select", "G"], ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
+        ["group", "select", "G"], ["group", "select", "G", "--number", "1"], ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
         ["window", "fill", "1"], ["window", "unfill", "1"],
@@ -156,6 +156,18 @@ final class CoverageTests: ControlTestCase {
     private func respond(_ words: [String]) throws -> Response {
         guard case .run(let invocation) = try CommandParser.parse(words) else { return Response() }
         return ControlService(host: host).respond(to: Request(invocation))
+    }
+
+    func testANumberChoosesTheTabInAGroup() throws {
+        ok("group", "new", "1", "--name", "Pair")
+        ok("group", "new-tab", "Pair")
+        let members = host.desk.workspaces.members(of: try XCTUnwrap(host.desk.workspaces.groups(on: host.desk.workspaces.strips[0].display).first).id)
+        ok("group", "select", "Pair", "--number", "2")
+        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, members[1])
+        ok("group", "select", "Pair")
+        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, members[0])
+        XCTAssertEqual(code(run("group", "select", "Pair", "--number", "3")), "refused")
+        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, members[0])
     }
 
     func testNewTabShortcutHasAnEqualCommand() throws {
