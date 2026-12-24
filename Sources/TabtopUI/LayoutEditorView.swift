@@ -105,25 +105,90 @@ struct WindowLabel: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if let icon = model.icon(window) { Image(nsImage: icon).resizable().frame(width: 16, height: 16) } else { Image(systemName: "macwindow").frame(width: 16, height: 16) }
+            AppIcon(model: model, window: window, side: 16)
             if showsTitle { Text(model.title(window)).font(.system(size: 11)).lineLimit(1).truncationMode(.tail) }
         }
+    }
+}
+
+struct AppIcon: View {
+    @ObservedObject var model: LayoutEditorModel
+    let window: WindowID
+    let side: CGFloat
+
+    var body: some View {
+        (model.icon(window).map(Image.init(nsImage:)) ?? Image(systemName: "macwindow")).resizable().scaledToFit().frame(width: side, height: side)
     }
 }
 
 struct WindowItem: View {
     @ObservedObject var model: LayoutEditorModel
     let window: WindowID
-    var showsTitle = true
+    let isFocused: Bool
+
+    var body: some View {
+        WindowLabel(model: model, window: window)
+            .padding(.horizontal, 5).frame(height: 22).frame(maxWidth: .infinity, alignment: .leading)
+            .background(model.selected == window ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+            .modifier(WindowControls(model: model, window: window))
+    }
+}
+
+struct MiniWindow: View {
+    static let barHeight: CGFloat = 20
+    @ObservedObject var model: LayoutEditorModel
+    let window: WindowID
+    let size: CGSize
     let isFocused: Bool
 
     var body: some View {
         let isSelected = model.selected == window
+        let tint = Color(nsColor: model.tint(window))
+        let shape = RoundedRectangle(cornerRadius: 5)
+        VStack(spacing: 0) {
+            bar(isSelected: isSelected)
+            if size.height > Self.barHeight { content.frame(maxWidth: .infinity, maxHeight: .infinity).background(tint.opacity(0.2)) }
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(isSelected ? Color.accentColor.opacity(isFocused ? 1 : 0.6) : Color.primary.opacity(0.25), lineWidth: isSelected ? 2 : 1) }
+    }
+
+    private func bar(isSelected: Bool) -> some View {
+        HStack(spacing: 6) {
+            if size.width >= 100 {
+                HStack(spacing: 3) { ForEach([Color.red, .yellow, .green], id: \.self) { Circle().fill($0.opacity(0.8)).frame(width: 6, height: 6) } }
+            }
+            WindowLabel(model: model, window: window, showsTitle: size.width >= 50)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, size.width >= 50 ? 7 : 3).frame(height: Self.barHeight)
+        .background(isSelected ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.1))
+    }
+
+    @ViewBuilder private var content: some View {
+        let room = CGSize(width: size.width, height: size.height - Self.barHeight)
+        let side = min(64, room.width * 0.5, room.height * 0.5)
+        if side >= 14 {
+            VStack(spacing: 4) {
+                AppIcon(model: model, window: window, side: side)
+                if room.height - side >= 30, room.width >= 50 {
+                    Text(model.appName(window)).font(.system(size: 12, weight: .medium)).lineLimit(1).padding(.horizontal, 6)
+                }
+            }
+        }
+    }
+}
+
+struct WindowControls: ViewModifier {
+    @ObservedObject var model: LayoutEditorModel
+    let window: WindowID
+
+    func body(content: Content) -> some View {
         let canMove = model.canMove(window)
         let isAway = model.preview.away.contains(window)
-        WindowLabel(model: model, window: window, showsTitle: showsTitle)
-            .padding(.horizontal, 5).frame(height: 22).frame(maxWidth: showsTitle ? .infinity : nil, alignment: .leading)
-            .background(isSelected ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+        content
             .opacity(isAway ? 0.45 : model.drag?.window == window ? 0.35 : 1)
             .contentShape(Rectangle())
             .onTapGesture { model.select(window) }
@@ -132,7 +197,7 @@ struct WindowItem: View {
             .contextMenu { menu }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window))
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAddTraits(model.selected == window ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.select(window) }
             .accessibilityActions { if canMove { actions } }
     }
@@ -203,10 +268,10 @@ struct LayoutBoard: View {
             }
             ForEach(model.preview.tiles) { tile in
                 let frame = model.onCanvas(tile.frame)
-                TileCard(model: model, tile: tile, isFocused: isFocused).frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
+                TileCard(model: model, tile: tile, size: frame.size, isFocused: isFocused).offset(x: frame.minX, y: frame.minY)
             }
             ForEach(model.looseFrames, id: \.window) { item in
-                LooseCard(model: model, window: item.window, isFocused: isFocused).frame(width: item.frame.width, height: item.frame.height)
+                MiniWindow(model: model, window: item.window, size: item.frame.size, isFocused: isFocused).modifier(WindowControls(model: model, window: item.window))
                     .offset(x: item.frame.minX, y: item.frame.minY)
             }
             ForEach(model.preview.borders, content: border)
@@ -274,50 +339,54 @@ struct LayoutBoard: View {
 
     @ViewBuilder private var lifted: some View {
         if let drag = model.drag {
-            WindowLabel(model: model, window: drag.window).padding(.horizontal, 8).padding(.vertical, 5).frame(maxWidth: 170)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7)).shadow(radius: 5, y: 2).fixedSize()
+            MiniWindow(model: model, window: drag.window, size: CGSize(width: 124, height: 76), isFocused: isFocused).shadow(radius: 5, y: 2)
                 .position(x: drag.point.x, y: drag.point.y).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }
 
 struct TileCard: View {
+    private static let peek: CGFloat = 18
+    private static let smallestFront: CGFloat = 60
     @ObservedObject var model: LayoutEditorModel
     let tile: LayoutPreview.Tile
+    let size: CGSize
     let isFocused: Bool
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .controlBackgroundColor))
-            .contentShape(Rectangle())
-            .onTapGesture { model.select(tile.front) }
-            .dragsWindow(tile.front, in: model, isOn: true)
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.25)) }
-            .overlay {
-                ViewThatFits(in: .vertical) {
-                    VStack(spacing: 4) { items(showsTitle: true) }.padding(.horizontal, 9).padding(.vertical, 5)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 26), spacing: 3)], spacing: 3) { items(showsTitle: false) }.padding(.horizontal, 7).padding(.vertical, 3)
-                    ScrollView { VStack(spacing: 4) { items(showsTitle: true) }.padding(.horizontal, 7) }
+        let behind = Array(model.backToFront(tile).dropLast())
+        let showsBars = CGFloat(behind.count) * Self.peek + Self.smallestFront <= size.height
+        let top = behind.isEmpty ? 0 : showsBars ? CGFloat(behind.count) * Self.peek : 24
+        ZStack(alignment: .top) {
+            if showsBars {
+                ForEach(Array(behind.enumerated()), id: \.element) { index, window in
+                    let inset = CGFloat(min(behind.count - index, 3)) * 3
+                    mini(window, CGSize(width: size.width - inset * 2, height: Self.peek + 6)).offset(y: CGFloat(index) * Self.peek)
+                }
+            } else {
+                icons(behind).frame(height: top)
+            }
+            mini(tile.front, CGSize(width: size.width, height: size.height - top)).offset(y: top)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .accessibilityElement(children: .contain).accessibilityLabel("Area \(tile.slot + 1)")
+    }
+
+    private func mini(_ window: WindowID, _ size: CGSize) -> some View {
+        MiniWindow(model: model, window: window, size: CGSize(width: max(size.width, 0), height: max(size.height, 0)), isFocused: isFocused)
+            .modifier(WindowControls(model: model, window: window))
+    }
+
+    private func icons(_ windows: [WindowID]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(windows, id: \.self) { window in
+                    AppIcon(model: model, window: window, side: 16).padding(3)
+                        .background(model.selected == window ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        .modifier(WindowControls(model: model, window: window))
                 }
             }
-            .padding(0.5)
-            .accessibilityElement(children: .contain).accessibilityLabel("Area \(tile.slot + 1)")
-    }
-
-    private func items(showsTitle: Bool) -> some View {
-        ForEach(tile.windows, id: \.self) { WindowItem(model: model, window: $0, showsTitle: showsTitle, isFocused: isFocused) }
-    }
-}
-
-struct LooseCard: View {
-    @ObservedObject var model: LayoutEditorModel
-    let window: WindowID
-    let isFocused: Bool
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .controlBackgroundColor))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.25)) }
-            .overlay(alignment: .top) { WindowItem(model: model, window: window, isFocused: isFocused).padding(5) }
-            .clipped()
+        }
     }
 }
 

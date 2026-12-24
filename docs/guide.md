@@ -28,10 +28,10 @@ Done. Cancel or Esc changes nothing.
 - The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
   a grid, one large with two beside it, two rows, or free.
-- Below is a small copy of the tab, with its windows where they will really be. Drag one to the middle of another to swap
-  them, or to its edge to stack it there. Drag it to Floating to take it out of the layout, and back to put it in.
+- Below is a small copy of the tab. Each app fills the area its window will really take, drawn as a window with the app's icon,
+  name and color, not its contents. Drag one to the middle of another to swap them, or to its edge to stack it there. Drag it to Floating to take it out of the layout, and back to put it in.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
-- Extra windows stack where Tabtop will put them. With fewer windows than areas, the windows fill the tab.
+- Extra windows stack where Tabtop will put them. The front one fills the area, and the others show above it. With fewer windows than areas, the windows fill the tab.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
 - Right-click a window there for Fill Screen, "Always Open This Window Here" and "Always Float".
 - With more than one display, pick the tab's display below the gaps.

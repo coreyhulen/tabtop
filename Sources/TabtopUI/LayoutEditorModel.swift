@@ -3,6 +3,22 @@
 import AppKit
 import TileCore
 
+extension NSImage {
+    var averageColor: NSColor? {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let isDrawn = pixel.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let image = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        guard isDrawn, pixel[3] > 0 else { return nil }
+        let alpha = CGFloat(pixel[3])
+        return NSColor(srgbRed: CGFloat(pixel[0]) / alpha, green: CGFloat(pixel[1]) / alpha, blue: CGFloat(pixel[2]) / alpha, alpha: 1)
+    }
+}
+
 final class LayoutEditorModel: ObservableObject {
     struct Drag: Equatable {
         let window: WindowID
@@ -45,6 +61,7 @@ final class LayoutEditorModel: ObservableObject {
     var onDone: (LayoutDraft) -> Void = { _ in }
     var onCancel: () -> Void = {}
     private var ignoresDrag = false
+    private var tints: [String: NSColor] = [:]
     private var askedFor: Set<WindowID> = []
 
     init?(tab: TabID, desk: Desk, look: @escaping (String) -> (name: String, icon: NSImage?), tabName: @escaping (Desk) -> String = { _ in "" }) {
@@ -179,6 +196,15 @@ final class LayoutEditorModel: ObservableObject {
 
     func appName(_ window: WindowID) -> String { desk.records[window].map { look($0.info.bundleID).name } ?? "Window" }
     func icon(_ window: WindowID) -> NSImage? { desk.records[window].flatMap { look($0.info.bundleID).icon } }
+
+    func tint(_ window: WindowID) -> NSColor {
+        guard let app = desk.records[window]?.info.bundleID, let icon = icon(window) else { return .gray }
+        if let known = tints[app] { return known }
+        let tint = icon.averageColor ?? .gray
+        tints[app] = tint
+        return tint
+    }
+
     func title(_ window: WindowID) -> String { titles[window] ?? appName(window) }
     func label(_ window: WindowID) -> String { titles[window].map { "\(appName(window)), \($0)" } ?? appName(window) }
 
@@ -199,6 +225,8 @@ final class LayoutEditorModel: ObservableObject {
         let recent = desk.workspaces.recent.filter(windows.contains)
         return windows.filter { !recent.contains($0) } + recent.reversed()
     }
+
+    func backToFront(_ tile: LayoutPreview.Tile) -> [WindowID] { tile.windows.filter { $0 != tile.front } + [tile.front] }
 
     var choices: [WindowID] { preview.isTiled ? preview.places.flatMap { $0 } + preview.floating : preview.floating }
     func canMove(_ window: WindowID) -> Bool { desk.canFloat(window) && !preview.away.contains(window) }
@@ -264,10 +292,11 @@ final class LayoutEditorModel: ObservableObject {
     func pick(_ side: Side) {
         guard let selected else { return self.selected = choices.first }
         if let tile = preview.tile(of: selected) {
-            if side == .up || side == .down, let index = tile.windows.firstIndex(of: selected), tile.windows.indices.contains(index + (side == .up ? -1 : 1)) {
-                self.selected = tile.windows[index + (side == .up ? -1 : 1)]
+            let stack = backToFront(tile)
+            if side == .up || side == .down, let index = stack.firstIndex(of: selected), stack.indices.contains(index + (side == .up ? -1 : 1)) {
+                self.selected = stack[index + (side == .up ? -1 : 1)]
             } else if let next = preview.neighbor(of: tile, on: side) {
-                self.selected = side == .up ? next.windows.last : next.windows.first
+                self.selected = side == .down ? backToFront(next).first : next.front
             } else if side == .right, let first = preview.floating.first {
                 self.selected = first
             }

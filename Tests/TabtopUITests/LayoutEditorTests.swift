@@ -101,7 +101,7 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.status, "Safari is in area 3 of 3.")
         model.move(.left, stacks: true)
         XCTAssertEqual(model.preview.places, [[1], [3, 2]])
-        model.pick(.up)
+        model.pick(.down)
         XCTAssertEqual(model.selected, 3)
         model.toggleFloating(3)
         XCTAssertEqual(model.preview.floating, [3])
@@ -116,6 +116,41 @@ final class LayoutEditorTests: XCTestCase {
         model.step(.left)
         model.step(.left)
         XCTAssertEqual(model.preview.kind, .even)
+    }
+
+    func testAStackIsDrawnAndPickedFromBackToFront() {
+        let model = model(desk(4, .halves))
+        let stack = model.preview.tiles[1]
+        XCTAssertEqual(stack.windows.count, 3)
+        let order = model.backToFront(stack)
+        XCTAssertEqual(order.last, stack.front)
+        XCTAssertEqual(Set(order), Set(stack.windows))
+        model.select(1)
+        model.pick(.right)
+        XCTAssertEqual(model.selected, stack.front)
+        for window in order.dropLast().reversed() {
+            model.pick(.up)
+            XCTAssertEqual(model.selected, window)
+        }
+        for window in order.dropFirst() {
+            model.pick(.down)
+            XCTAssertEqual(model.selected, window)
+        }
+    }
+
+    func testAWindowTakesTheColorOfItsAppIcon() throws {
+        let model = model(desk(2))
+        model.look = { name in
+            (name, name == "Notes" ? NSImage(size: NSSize(width: 32, height: 32), flipped: false) { area in
+                NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
+                area.insetBy(dx: 8, dy: 8).fill()
+                return true
+            } : nil)
+        }
+        let red = try XCTUnwrap(model.tint(1).usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(red.redComponent, 0.9)
+        XCTAssertLessThan(red.greenComponent, 0.2)
+        XCTAssertEqual(model.tint(2), .gray)
     }
 
     func testFinderAndMinimizedWindowsCannotBeDragged() {
@@ -283,6 +318,8 @@ final class LayoutEditorTests: XCTestCase {
         try picture(editor(dragging), "editor-drag-light")
         let free = model(desk(3, .free, screen: Self.laptop))
         try picture(editor(free, dark: true, in: Self.laptop), "editor-free-dark")
+        try picture(editor(model(desk(7, .grid))), "editor-grid-7-light")
+        try picture(editor(model(desk(7, .rows))), "editor-rows-7-light")
         let small = CGRect(x: 0, y: 0, width: 1024, height: 600)
         try picture(editor(model(desk(3, .thirds, screen: small)), in: small), "editor-small-light")
     }
@@ -348,12 +385,12 @@ final class LayoutEditorTests: XCTestCase {
     }
 
     func testDrawsTheEditorForTheWebPage() throws {
-        let symbols: [(String, NSColor)] = [("calendar", .systemRed), ("list.bullet", .systemGreen), ("note.text", .systemOrange), ("music.note", .systemPurple)]
+        let symbols: [(String, String, NSColor)] = [("Calendar", "calendar", .systemRed), ("Lists", "list.bullet", .systemGreen), ("Notes", "note.text", .systemOrange), ("Music", "music.note", .systemPurple)]
         for dark in [false, true] {
             let model = model(desk(4, .largeLeft, screen: Self.laptop))
             model.look = { name in
-                let (symbol, color) = symbols[Self.windows.firstIndex { $0.app == name } ?? 0]
-                return (name, NSImage(size: NSSize(width: 32, height: 32), flipped: false) { area in
+                let (shownName, symbol, color) = symbols[Self.windows.firstIndex { $0.app == name } ?? 0]
+                return (shownName, NSImage(size: NSSize(width: 32, height: 32), flipped: false) { area in
                     color.setFill()
                     NSBezierPath(roundedRect: area, xRadius: 8, yRadius: 8).fill()
                     let mark = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 17, weight: .semibold).applying(.init(paletteColors: [.white])))!
@@ -361,7 +398,7 @@ final class LayoutEditorTests: XCTestCase {
                     return true
                 })
             }
-            for (index, title) in ["Planting calendar", "Seed list", "Notes", "Playlist"].enumerated() { model.setTitle(title, of: WindowID(index + 1)) }
+            for (index, title) in ["Planting calendar", "Seed list", "Soil and sun", "Playlist"].enumerated() { model.setTitle(title, of: WindowID(index + 1)) }
             model.toggleFloating(4)
             model.name = "Garden plan"
             model.setIcon("leaf.fill")
