@@ -151,19 +151,28 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let shown = arranged.layout
         let order = arranged.order
         let lifted = liftedSlots(arranged)
+        var opening: StripLayout.Opening?
+        if case .newTab(_, let spot?) = model.dropTarget { opening = layout.opening(at: spot) }
+        func frame(_ slot: Int) -> CGRect {
+            var frame = shown.tab(slot)
+            guard let opening, slot == opening.left || slot == opening.right else { return frame }
+            frame.size.width -= opening.shrink
+            if slot == opening.right { frame.origin.x += opening.shrink }
+            return frame
+        }
 
         for index in shown.groups.indices where !isDragged(shown.groups[index]) { drawGroup(index, in: shown, shiftedBy: 0) }
         for (slot, index) in order.enumerated() where index != model.activeIndex && shown.isShown(slot) && !lifted.contains(slot) {
-            drawTab(index, in: shown.tab(slot), layout: layout, hit: hit)
+            drawTab(index, in: frame(slot), layout: layout, hit: hit)
             let next = order.indices.contains(slot + 1) ? order[slot + 1] : nil
             let endsAtChip = shown.groups.contains { $0.first == slot + 1 }
-            if next != model.activeIndex && !endsAtChip && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
+            if next != model.activeIndex && !endsAtChip && slot != opening?.left && !isHovered(index, hit) && !(next.map { isHovered($0, hit) } ?? false) {
                 quietTextColor.withAlphaComponent(0.35).setFill()
                 CGRect(x: shown.tab(slot).maxX - 0.5, y: shown.tab(slot).midY - 6, width: 1, height: 12).fill()
             }
         }
         if let active = model.activeIndex, let slot = order.firstIndex(of: active), !lifted.contains(slot) {
-            drawTab(active, in: shown.tab(slot), layout: layout, hit: hit)
+            drawTab(active, in: frame(slot), layout: layout, hit: hit)
         }
         if let drag, drag.isMoving, let first = lifted.first {
             let group = shown.groups.firstIndex(where: isDragged)
@@ -179,7 +188,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
                 drawTab(order[slot], in: shown.tab(slot).offsetBy(dx: shift, dy: 0), layout: layout, hit: nil)
             }
         }
-        if case .newTab = model.dropTarget { drawDropTarget(layout.plus.insetBy(dx: -2, dy: 0)) }
+        if case .newTab(_, nil) = model.dropTarget { drawDropTarget(layout.plus.insetBy(dx: -2, dy: 0)) }
         drawButton("plus", in: layout.plus, size: 10.5, isHovered: hit == .plus)
         if let other = model.other, let frame = layout.other {
             quietTextColor.withAlphaComponent(0.35).setFill()
@@ -191,8 +200,20 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             drawName(other.tab.name, in: CGRect(x: frame.minX + 29, y: frame.midY - 7.5, width: frame.width - 35, height: 15),
                      isActive: model.isOtherActive)
         }
+        if case .newTab(_, let spot?) = model.dropTarget, let opening { drawGap(at: opening.x, joining: spot.group) }
         drawButton("menubar.dock.rectangle", in: layout.desktop, size: 11.5, isHovered: hit == .desktop, isOn: model.showsDesktop)
         drawButton("gearshape.fill", in: layout.settings, size: 11.5, isHovered: hit == .settings)
+    }
+
+    private func drawGap(at x: CGFloat, joining group: GroupID?) {
+        let color = model.groups.first { $0.group.id == group }?.group.color.nsColor ?? .controlAccentColor
+        let badge = CGRect(x: x - 7, y: bounds.midY - 7, width: 14, height: 14)
+        barColor.setFill()
+        NSBezierPath(ovalIn: badge.insetBy(dx: -1.5, dy: -1.5)).fill()
+        color.setFill()
+        NSBezierPath(roundedRect: CGRect(x: x - 1.5, y: 1, width: 3, height: bounds.height - 2), xRadius: 1.5, yRadius: 1.5).fill()
+        NSBezierPath(ovalIn: badge).fill()
+        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: .white)
     }
 
     private func drawDropTarget(_ frame: CGRect) {

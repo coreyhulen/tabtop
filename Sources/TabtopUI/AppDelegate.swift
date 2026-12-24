@@ -256,7 +256,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func isShown(_ target: DropTarget, on display: DisplayID, _ workspaces: Workspaces) -> Bool {
         switch target {
         case .tab(let tab), .dock(let tab, _): return workspaces.strip(holding: tab)?.display == display
-        case .newTab(let place): return place == display
+        case .newTab(let place, _): return place == display
         }
     }
 

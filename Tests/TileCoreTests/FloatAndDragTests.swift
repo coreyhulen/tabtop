@@ -353,6 +353,66 @@ final class WindowDragTests: DeskTestCase {
         XCTAssertEqual(desk.workspaces.windows[1], desk.workspaces.strip(on: "ext")!.tabs[2].id)
     }
 
+    func testDroppingBetweenTabsMakesATabThere() {
+        for x in [strip { $0.tab(0).maxX - 4 }, strip { $0.tab(1).minX + 4 }] {
+            let drag = target(3, x)
+            XCTAssertEqual(drag.target, .newTab("ext", at: TabSpot(index: 1)))
+        }
+        XCTAssertEqual(target(3, strip { $0.tab(0).minX + 2 }).target, .newTab("ext", at: TabSpot(index: 0)))
+        XCTAssertEqual(target(3, strip { $0.tab(1).maxX - 2 }).target, .newTab("ext", at: TabSpot(index: 2)))
+        XCTAssertTrue(desk.drop(3, on: .newTab("ext", at: TabSpot(index: 1))))
+        mac.run(&desk, now: 6)
+        let tabs = desk.workspaces.strip(on: "ext")!.tabs.map(\.id)
+        XCTAssertEqual(tabs.count, 3)
+        XCTAssertEqual([tabs[0], tabs[2]], [tab, second])
+        XCTAssertEqual(desk.workspaces.windows[3], tabs[1])
+        XCTAssertTrue(desk.isFloating(3))
+        XCTAssertEqual(desk.active(), tab)
+        check(desk, mac)
+    }
+
+    func testTheGapSticksDuringADrag() {
+        var drag = target(3, strip { $0.tab(1).minX + 2 })
+        drag.update(pointer: strip { $0.tab(1).minX + $0.gapReach + 2 }, desk: desk, now: 6)
+        XCTAssertEqual(drag.target, .newTab("ext", at: TabSpot(index: 1)))
+        drag.update(pointer: strip { $0.tab(1).midX }, desk: desk, now: 7)
+        XCTAssertEqual(drag.target, .tab(second))
+        drag.update(pointer: strip { $0.tab(1).minX + $0.gapReach + 2 }, desk: desk, now: 8)
+        XCTAssertEqual(drag.target, .tab(second))
+    }
+
+    func testTheOnlyWindowLeavesAnEmptyTabAndKeepsItsRule() {
+        desk.assignApp("a", to: second)
+        mac.run(&desk, now: 2)
+        desk.drop(1, on: .newTab("ext", at: TabSpot(index: 1)))
+        mac.run(&desk, now: 3)
+        XCTAssertEqual(desk.workspaces.windows(in: second), [])
+        XCTAssertNotNil(desk.workspaces.tab(second))
+        XCTAssertEqual(desk.workspaces.appRules["a"], second)
+        XCTAssertEqual(desk.workspaces.layout(of: desk.workspaces.windows[1]!).kind, .even)
+        XCTAssertFalse(desk.workspaces.tab(desk.workspaces.windows[1]!)!.hasOwnName)
+        check(desk, mac)
+    }
+
+    func testDroppingBetweenTabsOnAnotherDisplay() {
+        let drag = target(1, strip(laptopRight) { $0.tab(0).minX + 2 })
+        XCTAssertEqual(drag.target, .newTab("lap", at: TabSpot(index: 0)))
+        desk.drop(1, on: drag.target!)
+        mac.run(&desk, now: 6)
+        XCTAssertEqual(desk.workspaces.windows[1], desk.workspaces.strip(on: "lap")!.tabs[0].id)
+        check(desk, mac)
+    }
+
+    func testDroppingBetweenTabsAfterTheStripChanged() {
+        let group = desk.workspaces.addToNewGroup(second)!
+        desk.workspaces.ungroup(group)
+        XCTAssertTrue(desk.drop(1, on: .newTab("ext", at: TabSpot(index: 9, group: group))))
+        let made = desk.workspaces.windows[1]!
+        XCTAssertEqual(desk.workspaces.strip(on: "ext")!.tabs.last?.id, made)
+        XCTAssertNil(desk.workspaces.group(of: made))
+        assertGroupsAreTidy(desk.workspaces)
+    }
+
     func testDroppingOnOtherHandsItOver() {
         mac.add(4, "d", small)
         _ = observe(&desk, mac, now: 2)

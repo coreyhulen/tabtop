@@ -269,6 +269,65 @@ final class GroupedStripTests: XCTestCase {
         XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(4).midX, y: 9), activeIndex: 0), .tab(4))
     }
 
+    func testGapsInsideAGroupJoinItAndOuterEdgesDoNot() {
+        let layout = strip(6, [(1, 2, false), (4, 1, true)])
+        let group = layout.groups[0].group.id
+        XCTAssertEqual(layout.gap(at: layout.tab(0).minX + 3), TabSpot(index: 0))
+        XCTAssertEqual(layout.gap(at: layout.tab(0).maxX - 3), TabSpot(index: 1))
+        XCTAssertEqual(layout.gap(at: layout.chip(0).minX + 2), TabSpot(index: 1))
+        XCTAssertNil(layout.gap(at: layout.chip(0).midX))
+        XCTAssertEqual(layout.gap(at: layout.tab(1).minX + 3), TabSpot(index: 1, group: group))
+        XCTAssertEqual(layout.gap(at: layout.tab(1).maxX - 3), TabSpot(index: 2, group: group))
+        XCTAssertEqual(layout.gap(at: layout.tab(2).minX + 3), TabSpot(index: 2, group: group))
+        XCTAssertEqual(layout.gap(at: layout.tab(2).maxX - 3), TabSpot(index: 3))
+        XCTAssertEqual(layout.gap(at: layout.tab(3).minX + 3), TabSpot(index: 3))
+        XCTAssertEqual(layout.gap(at: layout.chip(1).minX + 2), TabSpot(index: 4))
+        XCTAssertEqual(layout.gap(at: layout.chip(1).maxX - 2), TabSpot(index: 5))
+        XCTAssertEqual(layout.gap(at: layout.tab(5).maxX - 2), TabSpot(index: 6))
+        for x in [layout.plus.midX, layout.other!.minX + 2, layout.other!.maxX - 2, layout.settings.midX, layout.desktop.midX] {
+            XCTAssertNil(layout.gap(at: x))
+        }
+    }
+
+    func testBothTargetsStayReachableAtEveryTabWidth() {
+        for count in [1, 5, 12, 20, 30, 40] {
+            for width: CGFloat in [1280, 1512, 2560] {
+                let layout = strip(count, [], width: width)
+                XCTAssertLessThanOrEqual(layout.gapReach, 24)
+                XCTAssertGreaterThanOrEqual(layout.gapReach, 7)
+                XCTAssertGreaterThanOrEqual(layout.tabWidth - layout.gapReach * 2, 8, "\(count) in \(width)")
+                for index in 0..<count {
+                    XCTAssertNil(layout.gap(at: layout.tab(index).midX))
+                    XCTAssertNil(layout.gap(at: layout.tab(index).midX, keeping: TabSpot(index: index)))
+                    XCTAssertEqual(layout.gap(at: layout.tab(index).minX + 1), TabSpot(index: index))
+                }
+            }
+        }
+    }
+
+    func testAGapIsKeptALittlePastItsEdge() {
+        let layout = strip(5, [])
+        let spot = TabSpot(index: 2)
+        let edge = layout.tab(2).minX + layout.gapReach
+        XCTAssertNil(layout.gap(at: edge + 2))
+        XCTAssertEqual(layout.gap(at: edge + 2, keeping: spot), spot)
+        XCTAssertNil(layout.gap(at: edge + 5, keeping: spot))
+        XCTAssertNil(layout.gap(at: edge + 2, keeping: TabSpot(index: 3)))
+    }
+
+    func testTheOpeningIsBesideTheTabsItSeparates() {
+        let layout = strip(6, [(1, 2, false), (4, 1, true)])
+        let group = layout.groups[0].group.id
+        func sides(_ spot: TabSpot) -> [Int?] { [layout.opening(at: spot).left, layout.opening(at: spot).right] }
+        XCTAssertEqual(sides(TabSpot(index: 0)), [nil, 0])
+        XCTAssertEqual(sides(TabSpot(index: 1)), [0, nil])
+        XCTAssertEqual(sides(TabSpot(index: 1, group: group)), [nil, 1])
+        XCTAssertEqual(sides(TabSpot(index: 2, group: group)), [1, 2])
+        XCTAssertEqual(sides(TabSpot(index: 3)), [2, 3])
+        XCTAssertEqual(sides(TabSpot(index: 5)), [nil, 5])
+        XCTAssertEqual(sides(TabSpot(index: 6)), [5, nil])
+    }
+
     func testATabReleasedWhereItWasStaysPut() {
         let layout = strip(8, [(1, 2, false), (3, 1, false), (5, 2, true)])
         for index in 0..<8 where layout.isShown(index) {

@@ -104,6 +104,19 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
+    func testGapsBetweenTabsRender() throws {
+        for dark in [false, true] {
+            for count in [6, 20] {
+                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+                view.model = grouped(count, named: true, collapsed: false)
+                for (name, spot) in [("plain", TabSpot(index: 4)), ("before-group", TabSpot(index: 1)), ("inside", TabSpot(index: 2, group: view.model.groups[0].group.id))] {
+                    view.model.dropTarget = .newTab("A", at: spot)
+                    _ = try render(view, dark: dark, to: "gap-\(count)-\(name)-\(dark ? "dark" : "light")")
+                }
+            }
+        }
+    }
+
     func testClickingAChipTogglesItAndDraggingMovesIt() throws {
         let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
         view.model = grouped(6, named: true, collapsed: false)

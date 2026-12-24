@@ -139,6 +139,49 @@ public struct StripLayout: Equatable {
         return .tab(index)
     }
 
+    static let gapStickiness: CGFloat = 4
+    public var gapReach: CGFloat { min(max(tabWidth * 0.25, 8), 24, tabWidth / 3) }
+
+    public func gap(at x: CGFloat, keeping current: TabSpot? = nil) -> TabSpot? {
+        if let current, gap(at: x, reach: gapReach + Self.gapStickiness) == current { return current }
+        return gap(at: x, reach: gapReach)
+    }
+
+    private func gap(at x: CGFloat, reach: CGFloat) -> TabSpot? {
+        for (index, group) in groups.enumerated() where x >= chips[index].minX && x < chips[index].maxX {
+            if x < chips[index].minX + 6 { return TabSpot(index: group.first) }
+            return group.group.isCollapsed && x >= chips[index].maxX - 6 ? TabSpot(index: group.tabs.upperBound) : nil
+        }
+        for index in 0..<count where isShown(index) {
+            let frame = tab(index)
+            guard x >= frame.minX, x < frame.maxX else { continue }
+            let group = groupIndex(of: index).map { groups[$0].group.id }
+            if x < frame.minX + reach { return TabSpot(index: index, group: group) }
+            guard x >= frame.maxX - reach else { return nil }
+            let continues = index + 1 < count && groupIndex(of: index + 1) == groupIndex(of: index)
+            return TabSpot(index: index + 1, group: continues ? group : nil)
+        }
+        return nil
+    }
+
+    public struct Opening: Equatable {
+        public let x: CGFloat
+        public let left: Int?
+        public let right: Int?
+        public let shrink: CGFloat
+    }
+
+    public func opening(at spot: TabSpot) -> Opening {
+        let index = min(max(spot.index, 0), count)
+        let chip = groups.firstIndex { $0.first == index }
+        let isAfterChip = chip != nil && spot.group != nil
+        let left = index > 0 && !isAfterChip && isShown(index - 1) ? index - 1 : nil
+        let right = index < count && (chip == nil || isAfterChip) && isShown(index) ? index : nil
+        let boundary = chip != nil && !isAfterChip ? chips[chip!].minX : tab(index).minX
+        let shift: CGFloat = left != nil && right != nil ? 0 : right != nil ? 7 : left != nil ? -7 : -2
+        return Opening(x: boundary + shift, left: left, right: right, shrink: min(shift == 0 ? 9 : 16, max(tabWidth - 16, 0)))
+    }
+
     public struct Arrangement: Equatable {
         public let layout: StripLayout
         public let order: [Int]

@@ -3,7 +3,7 @@ import Foundation
 
 public enum DropTarget: Equatable {
     case tab(TabID)
-    case newTab(DisplayID)
+    case newTab(DisplayID, at: TabSpot? = nil)
     case dock(TabID, slot: Int)
 }
 
@@ -23,11 +23,13 @@ public struct WindowDrag {
     }
 
     public mutating func update(pointer: CGPoint, desk: Desk, now: TimeInterval) {
+        var gap: TabSpot?
+        if case .newTab(_, let spot) = target { gap = spot }
         target = nil
         preview = nil
-        switch desk.dropZone(at: pointer, for: window) {
+        switch desk.dropZone(at: pointer, for: window, keeping: gap) {
         case .tab(let tab): target = .tab(tab)
-        case .newTab(let display): target = .newTab(display)
+        case .newTab(let display, let spot): target = .newTab(display, at: spot)
         case .dock(let tab):
             if hover?.tab != tab { hover = (tab, now) }
             if now - hover!.since >= Self.hoverPeriod, let choice = desk.dockingChoice(for: window, in: tab, at: pointer) {
@@ -42,11 +44,11 @@ public struct WindowDrag {
 }
 
 extension Desk {
-    enum DropZone: Equatable { case tab(TabID), newTab(DisplayID), dock(TabID) }
+    enum DropZone: Equatable { case tab(TabID), newTab(DisplayID, at: TabSpot?), dock(TabID) }
 
     static let dockBand: CGFloat = 24
 
-    func dropZone(at pointer: CGPoint, for window: WindowID) -> DropZone? {
+    func dropZone(at pointer: CGPoint, for window: WindowID, keeping gap: TabSpot?) -> DropZone? {
         guard records[window] != nil, let display = displays.first(where: { $0.bounds.contains(pointer) }),
               let strip = workspaces.strip(on: display.id) else { return nil }
         let height = workspaces.settings.stripHeight
@@ -57,13 +59,15 @@ extension Desk {
         let other = workspaces.showsOther(on: display.id) ? workspaces.other(on: display.id) : nil
         let layout = StripLayout(width: display.bounds.width, count: strip.tabs.count,
                                  groups: workspaces.stripGroups(on: display.id), hasOther: other != nil, height: height)
-        switch layout.hit(CGPoint(x: pointer.x - display.bounds.minX, y: pointer.y - top), activeIndex: strip.activeIndex) {
+        let x = pointer.x - display.bounds.minX
+        if let spot = layout.gap(at: x, keeping: gap) { return .newTab(display.id, at: spot) }
+        switch layout.hit(CGPoint(x: x, y: pointer.y - top), activeIndex: strip.activeIndex) {
         case .tab(let index), .close(let index): return landing(window, on: strip.tabs[index].id, strip)
         case .group(let index):
             let group = layout.groups[index].group
             return group.isCollapsed ? workspaces.lastUsedTab(in: group.id).flatMap { landing(window, on: $0, strip) } : nil
         case .other: return other.flatMap { landing(window, on: $0.id, strip) }
-        case .plus: return .newTab(display.id)
+        case .plus: return .newTab(display.id, at: nil)
         case .empty: return docking(window, on: strip)
         case .desktop, .settings: return nil
         }
@@ -104,8 +108,9 @@ extension Desk {
         case .tab(let tab):
             guard workspaces.tab(tab) != nil, tab != old else { return false }
             move(window, from: old, to: tab)
-        case .newTab(let display):
+        case .newTab(let display, let spot):
             guard let tab = workspaces.addTab(on: display, selecting: false) else { return false }
+            if let spot { workspaces.place(tab, at: spot) }
             move(window, from: old, to: tab)
         }
         return true
