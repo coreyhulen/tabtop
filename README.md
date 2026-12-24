@@ -31,12 +31,20 @@ The [guide](docs/guide.md) explains each of these.
 ## What you need
 
 - macOS 14 or later. It has only been run on macOS 15 on Apple silicon.
-- Xcode to build it. Only Xcode 26.2 has been tried. There is no download yet.
 - No other window manager running. Tabtop waits until AeroSpace has quit.
 
-## Build and install
+## Install
 
 In Terminal:
+
+    curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash
+
+This downloads the latest [release](https://github.com/coreyhulen/tabtop/releases), checks its signature and puts Tabtop in
+your Applications folder. Run it again to update. It never asks for your password, and stops if Tabtop is running.
+
+## Build it yourself
+
+You need Xcode. Only Xcode 26.2 has been tried. In Terminal:
 
     git clone https://github.com/coreyhulen/tabtop.git
     cd tabtop
@@ -140,9 +148,12 @@ first, and keeps a copy of the setup it replaces.
 ## Uninstall
 
 1. Turn off Open Tabtop at login in Settings > General, if you turned it on.
-2. If you installed the command, find its link with `which tabtop` and delete it.
-3. Quit Tabtop, so that your windows go back.
-4. Delete Tabtop.app, or run `make uninstall`. Then delete the folder `~/Library/Application Support/Tabtop`.
+2. Quit Tabtop, so that your windows go back.
+3. Run this in Terminal. It removes Tabtop and the link to its command, and keeps your saved tabs and settings:
+
+       curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash -s -- uninstall
+
+4. To delete those too, delete the folder `~/Library/Application Support/Tabtop`.
 5. Remove Tabtop under System Settings > Privacy & Security > Accessibility, and from any AI app you connected.
 
 ## Known limits

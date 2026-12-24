@@ -52,6 +52,11 @@ write to `.build/strip-previews`, in light and dark.
 
 It also copies two of them to `docs/images`. Commit those only when the look changed.
 
+## Release
+
+Only the owner releases. Put the new number in `VERSION`, commit, push, and run `make release`. It lists anything that is
+missing, such as the certificate, and builds nothing until all is there. The result is a draft on GitHub.
+
 ## Safety
 
 - The owner uses Tabtop on this Mac. Never start it, never run `tabtop bench`, `tabtop parktest` or `tabtop restore`, and

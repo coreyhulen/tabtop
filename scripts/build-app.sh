@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-app="dist/Tabtop.app"
+app="${APP:-dist/Tabtop.app}"
+version="$(cat VERSION)"
+build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 config="${CONFIG:-release}"
 sign="${SIGN:-auto}"
 scripts/stop-if-running.sh "$app"
@@ -26,8 +28,8 @@ cat > "$staging/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.coreyhulen.tabtop</string>
     <key>CFBundleName</key><string>Tabtop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.3</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>$version</string>
+    <key>CFBundleVersion</key><string>$build</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Corey Hulen. MIT License.</string>
     <key>TabtopCommit</key><string>$commit</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -60,12 +62,13 @@ case "$sign" in
         kind="$sign"
         ;;
 esac
-codesign --force --timestamp=none --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
-codesign --force --timestamp=none --sign "$identity" "$staging"
+if [ -n "${NOTARIZE:-}" ]; then flags=(--options runtime --timestamp); else flags=(--timestamp=none); fi
+codesign --force "${flags[@]}" --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
+codesign --force "${flags[@]}" --sign "$identity" "$staging"
 codesign --verify --strict "$staging"
 
 scripts/stop-if-running.sh "$app"
-mkdir -p dist
+mkdir -p "$(dirname "$app")"
 rm -rf "$app"
 mv "$staging" "$app"
 echo "Signed with: $kind"

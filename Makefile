@@ -3,7 +3,7 @@
 CONFIG :=
 SIGN := auto
 ARCH := native
-DEST := /Applications
+DEST :=
 FILTER :=
 VERBOSE :=
 export CONFIG SIGN ARCH DEST FILTER VERBOSE
@@ -12,7 +12,7 @@ SHELL := /bin/bash
 QUIET := $(if $(VERBOSE),,@)
 WORK := --scratch-path .build/work
 
-.PHONY: help build app run test test-threads images docs install uninstall clean check
+.PHONY: help build app run test test-threads images docs install uninstall release clean check
 .NOTPARALLEL:
 
 help:
@@ -26,13 +26,14 @@ help:
 	@echo "make images        Draw Tabtop with made-up windows and check the pictures"
 	@echo "make docs          Write the command list in docs/commands.md again"
 	@echo "make check         Run what GitHub runs on every push"
+	@echo "make release       Build the version in VERSION for everyone and draft a GitHub release"
 	@echo "make clean         Delete the build files and dist/Tabtop.app"
 	@echo
 	@echo "Options, such as make app SIGN=adhoc"
 	@echo "  CONFIG   debug or release. Default: debug for build, release for the app"
 	@echo "  SIGN     auto, adhoc or the name of a certificate. Default: auto"
 	@echo "  ARCH     native, arm64, x86_64 or universal. Default: native"
-	@echo "  DEST     Folder for install and uninstall. Default: /Applications"
+	@echo "  DEST     Folder for install and uninstall. Default: /Applications, or ~/Applications if you cannot write there"
 	@echo "  FILTER   Tests to run, such as FILTER=ParityTests. Default: all"
 	@echo "  VERBOSE  1 shows every step. Default: off"
 
@@ -48,12 +49,15 @@ run:
 	$(QUIET)open dist/Tabtop.app
 
 install:
-	$(QUIET)scripts/install-app.sh check
+	$(QUIET)scripts/install.sh check
 	$(QUIET)scripts/build-app.sh
-	$(QUIET)scripts/install-app.sh install
+	$(QUIET)scripts/install.sh install dist/Tabtop.app
 
 uninstall:
-	$(QUIET)scripts/install-app.sh uninstall
+	$(QUIET)scripts/install.sh uninstall
+
+release:
+	$(QUIET)scripts/release.sh
 
 test:
 	$(QUIET)swift test $(WORK) $${FILTER:+--filter "$$FILTER"}
