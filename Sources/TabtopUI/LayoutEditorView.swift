@@ -153,6 +153,8 @@ struct WindowItem: View {
             Toggle("Fill Screen", isOn: Binding(get: { model.fillsScreen(window) }, set: { _ in model.toggleFillScreen(window) })).disabled(!model.canFillScreen(window))
             Divider()
             Toggle("Always Open This Window Here", isOn: Binding(get: { model.alwaysOpensHere(window) }, set: { _ in model.toggleAlwaysOpensHere(window) }))
+            Toggle("Always Open This Window in This Area", isOn: Binding(get: { model.alwaysOpensInThisArea(window) }, set: { _ in model.toggleAlwaysOpensInThisArea(window) }))
+                .disabled(model.area(of: window) == nil)
             Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
             Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
         } else {
@@ -426,16 +428,22 @@ struct LayoutEditorView: View {
                 Menu("Add") {
                     ForEach(model.addableApps, id: \.bundleID) { app in Button(app.name) { model.assign(app) } }
                     Divider()
+                    Menu("Next Window of") { ForEach(model.apps, id: \.bundleID) { app in Button(app.name) { model.assignNextWindow(app) } } }
                     Button("Windows With a Title…") { addsTitleRule = true }
                 }.fixedSize().accessibilityLabel("Add an app")
             }
             if addsTitleRule { titleRule }
             if !model.rules.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 6)], alignment: .leading, spacing: 6) {
+                LazyVGrid(columns: [chipColumn], alignment: .leading, spacing: 6) {
                     ForEach(model.rules, content: chip)
                 }
             }
         }
+    }
+
+    private var chipColumn: GridItem {
+        let namesAnArea = model.rules.contains { $0.area != nil }
+        return GridItem(.adaptive(minimum: namesAnArea ? 260 : 150, maximum: namesAnArea ? 320 : 210), spacing: 6)
     }
 
     private var titleRule: some View {
@@ -460,6 +468,13 @@ struct LayoutEditorView: View {
     private func chip(_ rule: LayoutEditorModel.Rule) -> some View {
         HStack(spacing: 2) {
             Menu {
+                if case .window = rule.rule, model.preview.isTiled {
+                    Picker("Area", selection: Binding(get: { model.preview.kind.shownArea(rule.area) }, set: { model.setArea($0, for: rule.rule) })) {
+                        Text("Any").tag(Int?.none)
+                        ForEach(model.preview.kind.areaChoices(keeping: rule.area), id: \.area) { Text($0.title).tag(Int?.some($0.area)) }
+                    }.disabled(rule.floats)
+                    Divider()
+                }
                 Toggle("Switch Here When It Opens", isOn: Binding(get: { rule.switches }, set: { model.act(.switchToApp(rule.rule.bundleID, $0)) }))
                 Toggle("Always Float", isOn: Binding(get: { rule.floats }, set: { model.act(.floatRule(rule.rule, $0)) }))
                 Divider()

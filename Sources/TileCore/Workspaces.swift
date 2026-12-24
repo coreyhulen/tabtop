@@ -68,6 +68,7 @@ public struct ClosedTab: Codable, Equatable {
     struct SlotName: Codable, Equatable {
         let bundleID: String
         let number: Int
+        var area: Int?
     }
 }
 
@@ -361,14 +362,14 @@ public struct Workspaces: Codable, Equatable {
     }
 
     @discardableResult
-    mutating func addSlot(of bundleID: String, to tab: TabID) -> Int? {
+    mutating func addSlot(of bundleID: String, to tab: TabID, number: Int? = nil) -> Int? {
         guard bundleID != Self.finder, self.tab(tab) != nil, !isOther(tab) else { return nil }
-        return addSlot(of: bundleID, to: tab, window: nil)
+        return addSlot(of: bundleID, to: tab, window: nil, number: number)
     }
 
-    private mutating func addSlot(of bundleID: String, to tab: TabID, window: WindowID?) -> Int {
+    private mutating func addSlot(of bundleID: String, to tab: TabID, window: WindowID?, number wanted: Int? = nil) -> Int {
         var list = slots(for: bundleID)
-        let number = (1...).first { candidate in !list.contains { $0.number == candidate } }!
+        let number = wanted ?? (1...).first { candidate in !list.contains { $0.number == candidate } }!
         list.append(WindowSlot(number: number, tab: tab, window: window))
         slots = (slots ?? [:]).merging([bundleID: list.sorted { $0.number < $1.number }]) { $1 }
         forgetClosedSlot(bundleID, number)
@@ -376,8 +377,20 @@ public struct Workspaces: Codable, Equatable {
     }
 
     mutating func moveSlot(_ number: Int, of bundleID: String, to tab: TabID) {
-        editSlots { if $0 == bundleID && $1.number == number { $1.tab = tab } }
+        editSlots { if $0 == bundleID && $1.number == number { $1.move(to: tab) } }
         forgetClosedSlot(bundleID, number)
+    }
+
+    mutating func setArea(_ area: Int?, ofSlot number: Int, of bundleID: String) {
+        editSlots { if $0 == bundleID && $1.number == number { $1.area = area } }
+    }
+
+    func areas(in tab: TabID) -> [WindowID: Int] {
+        var areas: [WindowID: Int] = [:]
+        for list in (slots ?? [:]).values {
+            for slot in list where slot.tab == tab { if let window = slot.window { areas[window] = slot.area } }
+        }
+        return areas
     }
 
     mutating func removeSlot(_ number: Int, of bundleID: String) {
@@ -526,9 +539,9 @@ public struct Workspaces: Codable, Equatable {
                                 appRules: appRules.filter { $0.value == id }.keys.sorted(),
                                 titleRules: titleRules.filter { $0.tab == id }, layout: layout(of: id),
                                 slots: slottedApps.flatMap { app in
-                                    slots(for: app).filter { $0.tab == id }.map { .init(bundleID: app, number: $0.number) }
+                                    slots(for: app).filter { $0.tab == id }.map { .init(bundleID: app, number: $0.number, area: $0.area) }
                                 }, group: group(of: id)))
-        editSlots { _, slot in if slot.tab == id { slot.tab = neighbor } }
+        editSlots { _, slot in if slot.tab == id { slot.move(to: neighbor) } }
         if beforeOther?[strips[s].display] == id { beforeOther?[strips[s].display] = neighbor }
         layouts?[id] = nil
         if closed.count > Self.closedLimit { closed.removeFirst() }
@@ -578,7 +591,9 @@ public struct Workspaces: Codable, Equatable {
         if let layout = last.layout { setLayout(layout, of: last.tab.id) }
         for window in last.windows where windows[window] != nil { assign(window, to: last.tab.id) }
         editSlots { bundleID, slot in
-            if last.slots?.contains(.init(bundleID: bundleID, number: slot.number)) == true { slot.tab = last.tab.id }
+            guard let old = last.slots?.first(where: { $0.bundleID == bundleID && $0.number == slot.number }) else { return }
+            slot.tab = last.tab.id
+            slot.area = old.area
         }
         for bundleID in last.appRules where appRules[bundleID] == nil { appRules[bundleID] = last.tab.id }
         for rule in last.titleRules
@@ -703,11 +718,11 @@ public struct Workspaces: Codable, Equatable {
     public var rules: [RuleRow] {
         let apps = Set(appRules.keys).union(floatingApps ?? []).union(slottedApps).union(titleRules.map(\.bundleID))
         return apps.sorted().flatMap { bundleID -> [RuleRow] in
-            func row(_ rule: AppRule, _ tab: TabID?) -> RuleRow {
-                RuleRow(rule: rule, tab: tab, floats: floats(rule), switches: !stayPut.contains(bundleID))
+            func row(_ rule: AppRule, _ tab: TabID?, area: Int? = nil) -> RuleRow {
+                RuleRow(rule: rule, tab: tab, floats: floats(rule), switches: !stayPut.contains(bundleID), area: area)
             }
             let every = appRules[bundleID] != nil || floats(.all(bundleID)) ? [row(.all(bundleID), appRules[bundleID])] : []
-            return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab) }
+            return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab, area: $0.area) }
                 + titleRules.filter { $0.bundleID == bundleID }.map { row(.title(bundleID, contains: $0.contains), $0.tab) }
         }
     }
@@ -868,14 +883,14 @@ extension Workspaces {
 
     mutating func replaceStayPut(_ apps: Set<String>) { stayPut = apps }
 
-    mutating func replaceRules(_ rules: [(rule: AppRule, tab: TabID?, floats: Bool?)], staysPut: Set<String>) {
+    mutating func replaceRules(_ rules: [(rule: AppRule, tab: TabID?, floats: Bool?, area: Int?)], staysPut: Set<String>) {
         let old = slots ?? [:]
         appRules = [:]
         titleRules = []
         slots = [:]
         floatingApps = []
         stayPut = staysPut
-        for (rule, tab, floats) in rules {
+        for (rule, tab, floats, area) in rules {
             switch rule {
             case .all(let bundleID):
                 if let tab { appRules[bundleID] = tab }
@@ -884,13 +899,14 @@ extension Workspaces {
                 guard let tab, slots?[bundleID]?.contains(where: { $0.number == number }) != true else { continue }
                 var slot = old[bundleID]?.first { $0.number == number } ?? WindowSlot(number: number, tab: tab)
                 slot.tab = tab
+                slot.area = area
                 slots?[bundleID, default: []].append(slot)
                 slots?[bundleID]?.sort { $0.number < $1.number }
             case .title(let bundleID, let text):
                 if let tab { addTitleRule(bundleID: bundleID, contains: text, tab: tab) }
             }
         }
-        for (rule, _, floats) in rules {
+        for (rule, _, floats, _) in rules {
             if case .all = rule { continue }
             if let floats { setFloats(rule, floats) }
         }

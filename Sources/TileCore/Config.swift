@@ -43,6 +43,7 @@ public struct Config: Codable, Equatable {
         public var window: Int?
         public var titleContains: String?
         public var floats: Bool?
+        public var area: Int?
     }
 
     public var version = 1
@@ -54,6 +55,7 @@ public struct Config: Codable, Equatable {
     public var staysPut: [String]?
 
     public static let gaps: ClosedRange<CGFloat> = 0...100
+    static let windowNumbers = 1...999
     static let longestName = 200
     static let mostTabs = 200
 
@@ -145,7 +147,7 @@ extension Desk {
         }
         config.rules = workspaces.rules.map { row in
             var rule = Config.Rule(app: row.rule.bundleID, tab: row.tab?.uuidString, floats: row.floats)
-            if case .window(_, let number) = row.rule { rule.window = number }
+            if case .window(_, let number) = row.rule { (rule.window, rule.area) = (number, row.area) }
             if case .title(_, let text) = row.rule { rule.titleContains = text }
             return rule
         }
@@ -256,7 +258,11 @@ extension Desk {
             guard !rule.app.isEmpty, rule.app != Workspaces.finder else { throw fail("Finder takes no rules.") }
             if rule.tab != nil || rule.window != nil || rule.titleContains != nil { _ = try tabID(rule.tab, for: rule.app) }
             guard rule.window == nil || rule.titleContains == nil else { throw fail("A rule for \(rule.app) names both a window and a title.") }
-            if let number = rule.window, !(1...999).contains(number) { throw fail("Window numbers go from 1 to 999.") }
+            if let number = rule.window, !Config.windowNumbers.contains(number) { throw fail("Window numbers go from 1 to \(Config.windowNumbers.upperBound).") }
+            if let area = rule.area {
+                guard rule.window != nil else { throw fail("A rule for \(rule.app) has an area but no window number.") }
+                guard (1...LayoutKind.mostAreas).contains(area) else { throw fail("Areas go from 1 to \(LayoutKind.mostAreas).") }
+            }
             if let text = rule.titleContains, text.trimmingCharacters(in: .whitespaces).isEmpty { throw fail("A title rule for \(rule.app) is empty.") }
         }
 
@@ -267,7 +273,7 @@ extension Desk {
                 let tab = rule.tab.flatMap { tabIDs[$0] }
                 let kind: AppRule = rule.window.map { .window(rule.app, number: $0) }
                     ?? rule.titleContains.map { .title(rule.app, contains: $0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? .all(rule.app)
-                return (kind, tab, rule.floats)
+                return (kind, tab, rule.floats, rule.area)
             }, staysPut: Set(config.staysPut ?? Array(workspaces.stayPut)))
         } else if let staysPut = config.staysPut {
             workspaces.replaceStayPut(Set(staysPut))

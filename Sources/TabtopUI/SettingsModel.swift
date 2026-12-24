@@ -29,6 +29,7 @@ struct SettingsState: Equatable {
     struct TabChoice: Equatable, Identifiable {
         let id: TabID
         let name: String
+        var layout = LayoutKind.even
     }
     struct AIChange: Equatable, Identifiable {
         let id: Int
@@ -52,6 +53,20 @@ enum NewRuleKind: String, CaseIterable, Identifiable {
     case window = "One window"
     case title = "Title contains"
     var id: Self { self }
+}
+
+enum RuleArrangement: Hashable {
+    case tile, area(Int), float
+
+    init(_ row: RuleRow, in layout: LayoutKind) { self = row.floats ? .float : layout.shownArea(row.area).map(Self.area) ?? .tile }
+
+    func explanation(in layout: LayoutKind) -> String {
+        switch self {
+        case .tile: return "Tiled wherever there is room"
+        case .area(let area): return layout == .free ? "This tab's layout is free, so it has no areas" : "Tiled in this area of the tab: \(layout.areaTitle(area))"
+        case .float: return "Floats over the layout"
+        }
+    }
 }
 
 struct SetupPanels {
@@ -222,6 +237,12 @@ final class SettingsModel: ObservableObject {
         if let tab { act(.moveRule(rule, to: tab)) } else if case .all(let bundleID) = rule { act(.unassignApp(bundleID)) }
     }
 
+    func arrange(_ row: RuleRow, _ choice: RuleArrangement) {
+        if row.floats != (choice == .float) { act(.floatRule(row.rule, choice == .float)) }
+        guard case .window = row.rule, choice != .float else { return }
+        if case .area(let area) = choice { act(.setRuleArea(row.rule, area)) } else if row.area != nil { act(.setRuleArea(row.rule, nil)) }
+    }
+
     func add(_ kind: NewRuleKind, _ bundleID: String, title: String, tab: TabID) {
         switch kind {
         case .all: act(.assignApp(bundleID, to: tab))
@@ -229,6 +250,8 @@ final class SettingsModel: ObservableObject {
         case .title: act(.addTitleRule(bundleID, contains: title, to: tab))
         }
     }
+
+    func layout(of tab: TabID?) -> LayoutKind { state.tabs.first { $0.id == tab }?.layout ?? .free }
 
     func startRecording(_ action: ShortcutAction) {
         stopRecording()

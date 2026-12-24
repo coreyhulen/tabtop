@@ -309,6 +309,33 @@ final class LayoutEditorTests: XCTestCase {
         settle(0.03)
     }
 
+    func testRulesInTheEditorChooseAnArea() throws {
+        let start = desk(3, .thirds)
+        let model = model(start)
+        XCTAssertFalse(model.alwaysOpensInThisArea(1))
+        model.put(1, .place(.swap(with: 3)))
+        XCTAssertEqual(model.preview.places, [[3], [2], [1]])
+        model.toggleAlwaysOpensInThisArea(1)
+        XCTAssertTrue(model.alwaysOpensHere(1) && model.alwaysOpensInThisArea(1))
+        XCTAssertEqual(model.rules.map(\.label), ["Notes, window 1 · Right"])
+        XCTAssertEqual(model.preview.places, [[3], [2], [1]])
+        model.setArea(1, for: model.rules[0].rule)
+        XCTAssertEqual(model.preview.places, [[1], [3], [2]])
+        model.assignNextWindow(MenuApp(bundleID: "Music", name: "Music"))
+        model.setArea(2, for: .window("Music", number: 1))
+        XCTAssertEqual(model.rules.map(\.label), ["Music, window 1 · Middle", "Notes, window 1 · Left"])
+        XCTAssertEqual(model.preview.places, [[1], [3], [2]])
+        try picture(editor(model), "editor-areas-light")
+        try picture(editor(model, dark: true), "editor-areas-dark")
+        model.toggleAlwaysOpensInThisArea(1)
+        XCTAssertTrue(model.alwaysOpensHere(1))
+        XCTAssertFalse(model.alwaysOpensInThisArea(1))
+        var saved: LayoutDraft?
+        model.onDone = { saved = $0 }
+        model.done()
+        XCTAssertEqual(try XCTUnwrap(saved).applied(to: start).desk.workspaces.slots(for: "Music").map(\.area), [2])
+    }
+
     func testRealMouseAndKeyEventsReachTheBoard() {
         let model = model(desk(3))
         let editor = HiddenWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 640), styleMask: [.titled], backing: .buffered, defer: false)

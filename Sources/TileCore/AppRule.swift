@@ -27,6 +27,7 @@ public struct RuleRow: Equatable, Identifiable {
     public let tab: TabID?
     public let floats: Bool
     public let switches: Bool
+    public let area: Int?
     public var id: AppRule { rule }
 }
 
