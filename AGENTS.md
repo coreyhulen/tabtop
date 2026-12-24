@@ -52,6 +52,9 @@ write to `.build/strip-previews`, in light and dark.
 
 It also copies two of them to `docs/images`. Commit those only when the look changed.
 
+The app icon and the menu bar icon are drawn in `Sources/TabtopUI/TabtopIcon.swift`. After a change there, run `make icon` and
+commit `assets/Tabtop.icns` and `docs/images/icon.png`.
+
 ## Release
 
 Only the owner releases. The tag is the version, and no file holds it:

@@ -181,6 +181,10 @@ struct AboutSettings: View {
     var body: some View {
         Form {
             Section {
+                HStack(spacing: 12) {
+                    Image(nsImage: TabtopIcon.image(size: 64)).accessibilityHidden(true)
+                    Text("Tabtop").font(.title2.bold())
+                }
                 LabeledContent("Version", value: AppInfo.version)
                 LabeledContent("Commit", value: AppInfo.commit)
                 LabeledContent("Made by", value: About.author)

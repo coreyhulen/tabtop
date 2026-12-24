@@ -651,7 +651,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func addStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Tabtop")
+        item.button?.image = TabtopIcon.menuBarImage()
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
