@@ -66,7 +66,7 @@ enum AITools {
             Focus, send, float, tile, maximize or place one window. A floating window's place is in points from the top left of the tab area, or in percent of it. \
             Windows cannot be closed or typed into.
             """, ["window focus", "window swap", "window send", "window new-tab", "window float", "window tile", "window maximize", "window unmaximize", "window frame"]),
-        operations("edit_layout", "Change a tab's layout", "Change how one tab arranges its tiled windows.", [
+        operations("edit_layout", "Change a tab's layout", "Change how one tab arranges its tiled windows. To see the result first, use apply_layout with dry_run.", [
             "layout set", "layout next", "layout order", "layout even", "layout gap", "layout widths", "layout heights", "layout new-windows", "layout apply-defaults",
         ]),
         operations("edit_app_rules", "Choose where apps open", """
@@ -95,10 +95,10 @@ enum AITools {
         },
         single("undo_import", "Undo the last import", "Go back to the setup from before the last import, whoever did it. Refused if something changed since, unless force is true.", "config undo-import",
                protected: "the whole setup", removesThings: true, shows: [.rules, .settings]),
-        operations("open_things", "Open apps, Settings and links", """
-            Open an app in the current tab, Tabtop's own Settings window, or a page Tabtop links to. Only do this when the person asks. \
+        operations("open_things", "Open apps, Settings, the layout editor and links", """
+            Open an app in the current tab, Tabtop's own Settings window, the layout editor for a tab, or a page Tabtop links to. Only do this when the person asks. \
             Accessibility and login-items open System Settings, where only the person can change anything.
-            """, ["app open", "settings open", "settings close", "open-link"]),
+            """, ["app open", "settings open", "settings close", "layout edit", "layout close-editor", "open-link"]),
         single("install_command", "Install the tabtop command", "Make a link to the tabtop command in a folder where Terminal looks for commands. It replaces nothing.", "install-cli",
                protected: "which commands are installed"),
         single("quit_tabtop", "Quit Tabtop", "Quit Tabtop and put every window back where it was. Nothing can start it again from here.", "quit", protected: "whether Tabtop runs", removesThings: true),
@@ -116,7 +116,7 @@ enum AITools {
         let protected = ["open-at-login", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. strip-height is compact or regular, new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
-            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
+            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. auto-collapse-groups collapses a tab group when the person switches to a tab outside it. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
             """, isRepeatable: true,
                       input: Schema.object(["name": Schema.choice(Call.settingNames, "The setting."), "value": Schema.value(["string", "number", "boolean"], "The new value.")], required: ["name", "value"]),
                       actions: [.change, .openAtLogin], commands: ["settings set"], shows: [.settings]) { run in

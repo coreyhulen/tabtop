@@ -27,13 +27,14 @@ extension Desk {
         records[id]!.invalidate()
     }
 
-    mutating func order(_ ids: [WindowID], in tab: TabID) {
+    mutating func order(_ places: [[WindowID]], in tab: TabID) {
+        let ids = places.flatMap { $0 }
         for id in ids {
             if records[id]!.tile == nil { records[id]!.floatFrame = records[id]!.home }
             if workspaces.windows[id] != tab { moveByHand(id, to: tab) }
             records[id]!.settledTab = tab
         }
-        editLayout(of: tab) { $0.order(ids) }
+        editLayout(of: tab) { $0.order(places) }
         ids.forEach { resend($0) }
     }
 

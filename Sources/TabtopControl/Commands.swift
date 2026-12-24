@@ -268,6 +268,15 @@ public enum Commands {
         command("layout set", "Set a tab's layout.", [tab, .argument("layout", .choice(layouts), layouts.joined(separator: ", ") + ".")], actions: [.setLayout]) { call in
             try onLayout(call) { .setLayout($0, LayoutKind(word: call.text("layout")!)!) }
         },
+        command("layout edit", "Open the layout editor for a tab.", [tab], actions: [.openLayoutEditor]) { call in
+            let tab = try call.normalTab()
+            try call.act(.openLayoutEditor(tab), asksForFocus: true)
+            return Answer(result: .null, message: "Opened the layout editor for tab \(call.label(tab)).")
+        },
+        command("layout close-editor", "Close the layout editor without changing anything.", actions: [.closeLayoutEditor]) { call in
+            try call.act(.closeLayoutEditor)
+            return Answer(result: .null, message: "Closed the layout editor.")
+        },
         command("layout next", "Switch a tab to the next layout.", [tab], actions: [.setLayout]) { call in
             try onLayout(call) { .setLayout($0, call.workspaces.layout(of: $0).kind.next) }
         },
@@ -286,10 +295,13 @@ public enum Commands {
             return try onLayout(call) { .setRows($0, column: column, call.numbers("heights")) }
         },
         command("layout order", "Tile windows in this order, and bring them to the tab if needed.", [
-            .argument("windows", .window, "Window ids, first place first.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
+            .argument("windows", .window, "Window ids, first place first. Join ids with + to stack them in one place, such as 12 34+56.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.orderWindows]) { call in
-            let windows = try call.arguments["windows"]!.map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
-            return try onLayout(call) { .orderWindows($0, windows) }
+            let places = try call.arguments["windows"]!.map { word in
+                let ids = word.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+                return try (ids.allSatisfy { WindowID($0) != nil } ? ids : [word]).map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
+            }
+            return try onLayout(call) { .orderWindows($0, places) }
         },
         command("layout apply", "Arrange several tabs and windows in one step from JSON, or change nothing. docs/command-line.md shows an example.", [
             .argument("arrangement", .document, "A file, or - for standard input."), .flag("dry-run", "Only check it."),

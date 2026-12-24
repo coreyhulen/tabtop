@@ -16,6 +16,12 @@ public struct StripGroup: Equatable {
     }
 
     public var tabs: Range<Int> { first..<(first + count) }
+
+    public var expanded: StripGroup {
+        var group = group
+        group.isCollapsed = false
+        return StripGroup(group: group, first: first, count: count)
+    }
 }
 
 public struct StripLayout: Equatable {

@@ -90,6 +90,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     private static let groupLine: CGFloat = 2
     private var drag: Drag?
     private var pressedClose: TabID?
+    private var groupsHeldOpen: Set<GroupID> = []
+    private var pendingRelease: DispatchWorkItem?
     private var editor: NSTextField?
     private var edited: Item?
 
@@ -98,7 +100,27 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     private var layout: StripLayout {
-        StripLayout(width: bounds.width, count: model.items.count, groups: model.groups, hasOther: model.other != nil, height: bounds.height)
+        let groups = model.groups.map { groupsHeldOpen.contains($0.group.id) ? $0.expanded : $0 }
+        return StripLayout(width: bounds.width, count: model.items.count, groups: groups, hasOther: model.other != nil, height: bounds.height)
+    }
+
+    private func holdOpenGroups() {
+        groupsHeldOpen.formUnion(model.groups.filter { !$0.group.isCollapsed }.map(\.group.id))
+    }
+
+    private func releaseGroupsAfterDoubleClickTime() {
+        pendingRelease?.cancel()
+        guard !groupsHeldOpen.isEmpty else { return }
+        let release = DispatchWorkItem { [weak self] in self?.releaseGroups() }
+        pendingRelease = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: release)
+    }
+
+    func releaseGroups() {
+        guard drag == nil, editor == nil, !groupsHeldOpen.isEmpty else { return }
+        groupsHeldOpen = []
+        updateToolTips()
+        needsDisplay = true
     }
 
     private func index(of tab: TabID) -> Int? { model.items.firstIndex { $0.tab.id == tab } }
@@ -486,6 +508,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             let id = model.items[index].tab.id
             if event.clickCount == 2 { return beginRenaming(id) }
             drag = Drag(item: .tab(id), grabOffset: point.x - layout.tab(index).minX, startX: point.x, x: point.x)
+            holdOpenGroups()
             onAction(.select(id))
         }
     }
@@ -511,10 +534,15 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
                 if drag.isMoving, let index = index(of: id) { onAction(.place(id, spot(of: drag, movingTab: index, layout))) }
             case .group(let id):
                 guard let index = index(ofGroup: id) else { break }
+                if !drag.isMoving, groupsHeldOpen.contains(id), model.groups[index].group.isCollapsed {
+                    releaseGroups()
+                    break
+                }
                 onAction(drag.isMoving ? .moveGroup(id, layout.spot(movingGroup: index, minX: drag.x - drag.grabOffset)) : .toggleGroup(id))
             }
             needsDisplay = true
         }
+        releaseGroupsAfterDoubleClickTime()
         hoverPoint = bounds.contains(point) ? point : nil
     }
 
@@ -534,6 +562,11 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .other: break
         case .plus, .desktop, .settings, .empty: onAction(.emptyMenu(event))
         }
+    }
+
+    func middle(of id: TabID) -> CGFloat {
+        guard let index = index(of: id), layout.isShown(index) else { return bounds.midX }
+        return layout.tab(index).midX
     }
 
     func beginRenaming(_ id: TabID) {
@@ -592,6 +625,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             }
         }
         onAction(.finishedRenaming)
+        releaseGroupsAfterDoubleClickTime()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

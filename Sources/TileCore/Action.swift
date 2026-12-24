@@ -4,17 +4,18 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case tallStrip(Bool), switchesToOpenedApps(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case tallStrip(Bool), switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case tallStrip, switchesToOpenedApps, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case tallStrip, switchesToOpenedApps, autoCollapsesGroups, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
         switch self {
         case .tallStrip: return .tallStrip
         case .switchesToOpenedApps: return .switchesToOpenedApps
+        case .autoCollapsesGroups: return .autoCollapsesGroups
         case .defaultLayout: return .defaultLayout
         case .defaultGap: return .defaultGap
         case .allowsAI: return .allowsAI
@@ -35,7 +36,7 @@ public enum Action: Equatable {
     case renameGroup(GroupID, String), colorGroup(GroupID, TabColor), iconGroup(GroupID, String?), collapseGroup(GroupID, Bool)
     case moveGroup(GroupID, to: Int), sendGroup(GroupID, to: DisplayID), ungroup(GroupID), closeGroup(GroupID)
     case focusWindow(WindowID), dropWindow(WindowID, DropTarget), floatWindow(WindowID, Bool), maximizeWindow(WindowID, Bool)
-    case placeWindow(WindowID, CGRect), orderWindows(TabID, [WindowID])
+    case placeWindow(WindowID, CGRect), orderWindows(TabID, [[WindowID]])
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
@@ -45,7 +46,7 @@ public enum Action: Equatable {
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case rememberColor(TabColor), applyConfig(Config)
-    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLink(AppLink), installCommand
+    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, openLink(AppLink), installCommand
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
     public enum Kind: String, CaseIterable {
@@ -57,7 +58,7 @@ public enum Action: Equatable {
         case assignApp, assignWindow, addWindowRule, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
-        case openAtLogin, openApp, openSettings, closeSettings, openLink, installCommand, undoAI, undoImport, quit
+        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, openLink, installCommand, undoAI, undoImport, quit
     }
 
     public var kind: Kind {
@@ -122,6 +123,8 @@ public enum Action: Equatable {
         case .openApp: return .openApp
         case .openSettings: return .openSettings
         case .closeSettings: return .closeSettings
+        case .openLayoutEditor: return .openLayoutEditor
+        case .closeLayoutEditor: return .closeLayoutEditor
         case .openLink: return .openLink
         case .installCommand: return .installCommand
         case .undoAI: return .undoAI
@@ -180,6 +183,7 @@ extension Desk {
         case .float: return window.map { .floatWindow($0, !isFloating($0)) }
         case .nextLayout: return .setLayout(active, workspaces.layout(of: active).kind.next)
         case .evenOut: return .evenOut(active)
+        case .editLayout: return workspaces.isOther(active) ? nil : .openLayoutEditor(active)
         case .focus(let side): return .focusSide(side)
         case .swap(let side): return .swapSide(side)
         case .send(let position):
@@ -327,15 +331,17 @@ extension Desk {
         case .placeWindow(let window, let frame):
             try needWindow(window)
             try place(window, at: frame)
-        case .orderWindows(let tab, let windows):
+        case .orderWindows(let tab, let places):
+            let windows = places.flatMap { $0 }
             try needTab(tab)
+            try need(!places.contains(where: \.isEmpty), "Every place needs a window.")
             try need(!windows.isEmpty && Set(windows).count == windows.count, "Name each window once.")
             try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
             for window in windows {
                 try needWindow(window)
                 try need(!records[window]!.isFinder && records[window]!.info.isResizable, "Window \(window) cannot be tiled. Finder and windows with a fixed size always float.")
             }
-            order(windows, in: tab)
+            order(places, in: tab)
         case .focusSide(let side):
             try need(neighbor(on: side) != nil, "There is no window on that side.")
             focusNeighbor(on: side)
@@ -413,6 +419,7 @@ extension Desk {
                 switch change {
                 case .tallStrip(let value): $0.usesTallStrip = value
                 case .switchesToOpenedApps(let value): $0.switchesToOpenedApps = value
+                case .autoCollapsesGroups(let value): $0.autoCollapsesGroups = value
                 case .defaultLayout(let kind): $0.defaultLayout = kind
                 case .defaultGap(let gap): $0.defaultGap = gap
                 case .allowsAI(let value): $0.allowsAI = value
@@ -428,7 +435,7 @@ extension Desk {
         case .resetShortcuts: changeSettings { $0.shortcuts = Shortcuts() }
         case .rememberColor(let color): workspaces.rememberColor(color)
         case .applyConfig(let config): try apply(config)
-        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLink, .installCommand, .undoAI, .undoImport, .quit: throw ActionError.needsApp
+        case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .undoAI, .undoImport, .quit: throw ActionError.needsApp
         }
         return ActionResult()
     }

@@ -281,13 +281,18 @@ public struct Workspaces: Codable, Equatable {
         if isOther(id), !isOther(holder.activeID) {
             beforeOther = (beforeOther ?? [:]).merging([holder.display: holder.activeID]) { $1 }
         }
+        let left = group(of: holder.activeID)?.id
+        let entered = group(of: id)?.id
         strips[s].activeID = id
         dropVisitors()
-        if let group = strips[s].tabs.first(where: { $0.id == id })?.group {
-            editGroup(group) {
+        if let entered {
+            editGroup(entered) {
                 $0.isCollapsed = false
                 $0.lastUsed = id
             }
+        }
+        if let left, left != entered, settings.autoCollapsesGroups, hasVisibleTab(outside: left, in: strips[s]) {
+            editGroup(left) { $0.isCollapsed = true }
         }
     }
 

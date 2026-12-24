@@ -4,14 +4,14 @@ import Carbon.HIToolbox
 
 public enum ShortcutAction: Hashable, CaseIterable {
     case goTo(Int), last, next, previous, newTab, closeTab, reopen, moveRight, moveLeft, send(Int)
-    case maximize, float, nextLayout, evenOut, focus(Side), swap(Side), desktop
+    case maximize, float, nextLayout, evenOut, editLayout, focus(Side), swap(Side), desktop
 
     public static let positions = 1...8
 
     public static let allCases: [ShortcutAction] = positions.map { .goTo($0) }
         + [.last, .next, .previous, .newTab, .closeTab, .reopen, .moveRight, .moveLeft, .desktop]
         + positions.map { .send($0) }
-        + [.maximize, .float, .nextLayout, .evenOut] + Side.allCases.map { .focus($0) } + Side.allCases.map { .swap($0) }
+        + [.maximize, .float, .nextLayout, .evenOut, .editLayout] + Side.allCases.map { .focus($0) } + Side.allCases.map { .swap($0) }
 
     public var id: String {
         switch self {
@@ -39,6 +39,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
         case .float: return "Float window"
         case .nextLayout: return "Next layout"
         case .evenOut: return "Even out sizes"
+        case .editLayout: return "Edit layout"
         case .focus(let side): return "Focus window \(side.direction)"
         case .swap(let side): return "Swap with window \(side.direction)"
         case .desktop: return "Show desktop"
@@ -50,7 +51,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
         self = action
     }
 
-    var standard: Shortcut {
+    var standard: Shortcut? {
         func digit(_ position: Int) -> Int { Shortcut.digits[position - 1] }
         switch self {
         case .goTo(let position): return Shortcut(digit(position), .controlCommand)
@@ -67,6 +68,7 @@ public enum ShortcutAction: Hashable, CaseIterable {
         case .float: return Shortcut(kVK_ANSI_P, .controlCommand)
         case .nextLayout: return Shortcut(kVK_ANSI_L, .controlCommand)
         case .evenOut: return Shortcut(kVK_ANSI_E, .controlCommand)
+        case .editLayout: return nil
         case .focus(let side): return Shortcut(side.arrow, .controlCommand)
         case .swap(let side): return Shortcut(side.arrow, [.controlCommand, .shift])
         case .desktop: return Shortcut(kVK_ANSI_D, [.controlCommand, .option])
@@ -220,6 +222,6 @@ public struct Shortcuts: Codable, Equatable {
 
     public mutating func clear(_ action: ShortcutAction) {
         changed[action.id] = nil
-        cleared.insert(action.id)
+        if action.standard != nil { cleared.insert(action.id) }
     }
 }

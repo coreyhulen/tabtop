@@ -11,7 +11,9 @@ Examples:
     tabtop window frame 1234 --at top-right --width 40% --height 50%
     tabtop tab new "Email" --color blue --icon envelope.fill
     tabtop app assign Mail Email
-    tabtop layout set Email wide-plus-two
+    tabtop layout set Email 33-67
+    tabtop layout order 12 34+56 --tab Email
+    tabtop layout edit Email
     tabtop window send current 3
     tabtop config export > tabtop.json
     tabtop watch
@@ -26,6 +28,8 @@ Examples:
   `{"error": {"code", "message"}}` to standard error.
 - `layout apply` takes what the MCP tool `apply_layout` takes:
   `{"tabs": [{"name": "Mail", "apps": ["Mail"]}, {"tab": 1, "layout": "grid", "windows": [12, 34]}]}`.
+  In `windows`, a list such as `[12, [34, 56]]` stacks windows in one place. `layout order` writes that as `12 34+56`.
+- `layout edit` opens the layout editor for a tab. While you have edits in it, commands cannot open or close it.
 - Exit codes: 0 done, 1 something failed, 2 bad command or no such thing, 3 Tabtop is not running, 4 refused.
 - While Tabtop waits for permission or for AeroSpace to quit, only `quit`, `open-link` and `install-cli` work.
 - While Tabtop is not running, `list`, `get` and `config export` show what it saved last. Nothing can be changed.

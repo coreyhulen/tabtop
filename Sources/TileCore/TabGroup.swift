@@ -64,6 +64,10 @@ extension Workspaces {
 
     public func isVisibleInStrip(_ tab: TabID) -> Bool { group(of: tab)?.isCollapsed != true }
 
+    func hasVisibleTab(outside group: GroupID, in strip: Strip) -> Bool {
+        strip.tabs.contains { $0.group != group && isVisibleInStrip($0.id) }
+    }
+
     public func lastUsedTab(in group: GroupID) -> TabID? {
         let members = members(of: group)
         return self.group(group)?.lastUsed.flatMap { members.contains($0) ? $0 : nil } ?? members.first

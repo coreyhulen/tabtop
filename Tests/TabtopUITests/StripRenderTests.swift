@@ -59,6 +59,7 @@ final class StripRenderTests: XCTestCase {
 
     private func grouped(_ count: Int, named: Bool, collapsed: Bool) -> StripModel {
         var workspaces = Workspaces(displays: ["A"])
+        workspaces.settings.autoCollapsesGroups = false
         while workspaces.strips[0].tabs.count < count { workspaces.addTab() }
         let tabs = workspaces.strips[0].tabs.map(\.id)
         for (range, name) in [(1..<3, "Work"), (4..<min(count, 8), "Client projects")] where range.count > 0 {
@@ -83,6 +84,64 @@ final class StripRenderTests: XCTestCase {
     private func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 12), modifierFlags: [], timestamp: 0,
                                          windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    private func collapseFirstGroup(_ view: StripView) {
+        view.model.groups = view.model.groups.enumerated().map { index, group in
+            var look = group.group
+            if index == 0 { look.isCollapsed = true }
+            return StripGroup(group: look, first: group.first, count: group.count)
+        }
+    }
+
+    func testTabsStayUnderThePointerWhileAClickCollapsesAGroup() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+        view.model = grouped(6, named: true, collapsed: false)
+        let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        var selected: [TabID] = []
+        var others = 0
+        view.onAction = { [unowned self] action in
+            guard case .select(let id) = action else { others += 1; return }
+            selected.append(id)
+            self.collapseFirstGroup(view)
+        }
+        let clicked = view.model.items[3].tab.id
+        let x = layout.tab(3).minX + 30
+        for _ in 0..<2 {
+            view.mouseDown(with: try mouse(.leftMouseDown, x))
+            view.mouseUp(with: try mouse(.leftMouseUp, x))
+        }
+        XCTAssertEqual(selected, [clicked, clicked])
+
+        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
+        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX))
+        XCTAssertEqual(others, 0)
+
+        let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        XCTAssertTrue(view.model.groups[0].group.isCollapsed)
+        view.mouseDown(with: try mouse(.leftMouseDown, folded.tab(4).minX + 30))
+        XCTAssertEqual(selected.last, view.model.items[4].tab.id)
+    }
+
+    func testAGroupHeldOpenCollapsesAfterTheClick() throws {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
+        view.model = grouped(6, named: true, collapsed: false)
+        let open = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        var selected: [TabID] = []
+        view.onAction = { [unowned self] action in
+            guard case .select(let id) = action else { return }
+            selected.append(id)
+            self.collapseFirstGroup(view)
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown, open.tab(3).minX + 30))
+        view.releaseGroups()
+        view.mouseUp(with: try mouse(.leftMouseUp, open.tab(3).minX + 30))
+        let waited = expectation(description: "double-click time")
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval + 0.1) { waited.fulfill() }
+        wait(for: [waited], timeout: NSEvent.doubleClickInterval + 2)
+        let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+        view.mouseDown(with: try mouse(.leftMouseDown, folded.tab(4).minX + 30))
+        XCTAssertEqual(selected.last, view.model.items[4].tab.id)
     }
 
     func testGroupsRender() throws {
@@ -293,13 +352,13 @@ final class TabMenuTests: XCTestCase {
         return desk
     }
 
-    private func menu(displays: Int = 1, _ desk: Desk? = nil, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
+    private func menu(displays: Int = 1, _ desk: Desk? = nil, editLayout: @escaping () -> Void = {}, onRead: @escaping () -> Void = {}, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
         let desk = desk ?? self.desk()
         let tab = desk.workspaces.strips[0].tabs[0]
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
         return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
-                              currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              windows: windows, act: act, rename: {}, newGroup: { act(.newGroup(tab.id)) }, addTitleRule: {}, pickColor: {}, pickIcon: {}).build()
+                              currentApp: MenuApp(bundleID: "a", name: "Mail"), windows: { onRead(); return windows }, act: act,
+                              editLayout: editLayout, newGroup: { act(.newGroup(tab.id)) }).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
@@ -315,7 +374,7 @@ final class TabMenuTests: XCTestCase {
         let tab = desk.workspaces.strips[0].tabs[0].id
         XCTAssertNil(menu(desk).item(withTitle: "Remove from Group"))
         XCTAssertEqual(menu(desk).item(withTitle: "Add Tab to Group")?.isEnabled, false)
-        press(menu(desk) { _ = try? desk.perform($0) }.item(withTitle: "Add Tab to New Group"))
+        press(menu(desk, act: { _ = try? desk.perform($0) }).item(withTitle: "Add Tab to New Group"))
         let group = desk.workspaces.group(of: tab)!
         XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
         func groupMenu(_ displays: Int) -> NSMenu {
@@ -336,36 +395,30 @@ final class TabMenuTests: XCTestCase {
         XCTAssertNotNil(menu(displays: 2).item(withTitle: "Move to Display"))
     }
 
-    func testLayoutChoicesThatNeedTilesAreOffInAFreeTab() {
-        for kind in [LayoutKind.even, .free] {
-            let layout = menu(desk(kind)).item(withTitle: "Layout")?.submenu
-            for title in ["Gaps", "Even Out Sizes", "Tile New Windows", "Float New Windows"] {
-                XCTAssertEqual(layout?.item(withTitle: title)?.isEnabled, kind == .even, title)
-            }
-        }
+    func testEditingTheTabAndItsLayoutHappensInTheEditorOnly() {
+        var edited = 0
+        let menu = menu(displays: 2, desk(windows: 2), editLayout: { edited += 1 })
+        XCTAssertEqual(menu.items.map(\.title), [
+            "Edit Layout…", "", "New Tab to the Right", "Duplicate", "Move to Display", "Add Tab to New Group", "Add Tab to Group", "",
+            "Bring to Front", "Always Open All Mail Windows Here", "", "Close Tab", "Close Other Tabs", "Close Tabs to the Right",
+        ])
+        press(menu.items[0])
+        XCTAssertEqual(edited, 1)
     }
 
-    func testFloatItemsListEveryWindowAndChangeOnlyThatWindow() {
+    func testTitlesAreReadOnlyWhenTheirMenuOpens() {
         var desk = desk(windows: 2)
-        let menu = menu(desk) { _ = try? desk.perform($0) }
-        let windows = menu.item(withTitle: "Windows")!.submenu!
-        let names = ["Parallels 1: macOS VM", "Parallels 2"]
-        XCTAssertEqual(windows.items.map(\.title), ["Bring to Front"] + names + ["", "Float"] + names)
-        press(windows.items[1])
+        var reads = 0
+        let menu = menu(desk, onRead: { reads += 1 }, act: { _ = try? desk.perform($0) })
+        let front = menu.item(withTitle: "Bring to Front")!
+        XCTAssertEqual(reads, 0)
+        XCTAssertTrue(front.isEnabled)
+        front.submenu!.delegate!.menuNeedsUpdate!(front.submenu!)
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(front.submenu!.items.map(\.title), ["Parallels 1: macOS VM", "Parallels 2"])
+        press(front.submenu!.items[0])
         XCTAssertEqual(desk.workspaces.recent.first, 1)
-        XCTAssertFalse(desk.isFloating(1))
-        press(windows.items[5])
-        XCTAssertTrue(desk.isFloating(1))
-        XCTAssertFalse(desk.isFloating(2))
-        press(menu.item(withTitle: "Always Float All Parallels Windows"))
-        XCTAssertTrue(desk.workspaces.floats(.all("vm")))
-        XCTAssertTrue(desk.isFloating(2))
-        XCTAssertEqual(self.menu(desk).item(withTitle: "Always Float All Parallels Windows")?.state, .on)
-    }
-
-    func testFloatItemsAreOffInAFreeTabAndAnEmptyTab() {
-        XCTAssertEqual(menu(desk(.free, windows: 1)).item(withTitle: "Float This Parallels Window")?.isEnabled, false)
-        XCTAssertEqual(menu().item(withTitle: "Windows")?.isEnabled, false)
+        XCTAssertEqual(self.menu().item(withTitle: "Bring to Front")?.isEnabled, false)
     }
 
     func testEveryTabIconExists() {

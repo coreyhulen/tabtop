@@ -339,6 +339,15 @@ final class WindowManager {
         return found
     }
 
+    func readTitles(of ids: [WindowID], _ found: @escaping (WindowID, String?) -> Void) {
+        for target in targets(ids) {
+            target.worker.submit {
+                let title = target.worker.title(target.window)
+                DispatchQueue.main.async { found(target.window.id, title) }
+            }
+        }
+    }
+
     func menuWindows(in tab: TabID) -> [MenuWindow] {
         let ids = desk.workspaces.windows(in: tab).filter { desk.records[$0] != nil }
         let found = titles(of: ids, patience: 0.15)
