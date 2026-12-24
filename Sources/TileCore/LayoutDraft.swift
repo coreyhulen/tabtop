@@ -21,6 +21,9 @@ public struct LayoutDraft: Equatable {
     public var icon: String??
     public var gap: CGFloat?
     public var tilesNewWindows: Bool?
+    public var display: DisplayID?
+    public var duplicates = false
+    private var fill: [WindowID: Bool] = [:]
     private var kind: LayoutKind?
     private var startsFromStandardSizes = false
     private var places: [[WindowID]]?
@@ -41,6 +44,10 @@ public struct LayoutDraft: Equatable {
     }
 
     public mutating func reset(from preview: LayoutPreview) { choose(.even, from: preview) }
+
+    public var showsAnotherView: Bool { duplicates || display != nil || !fill.isEmpty }
+
+    public mutating func fillScreen(_ window: WindowID, _ value: Bool) { fill = [window: value] }
 
     public mutating func change(_ rule: Action) {
         rules.append(rule)
@@ -131,6 +138,7 @@ public struct LayoutDraft: Equatable {
         guard let old = next.workspaces.tab(tab), !next.workspaces.isOther(tab) else { return (desk, []) }
         var layout: TabLayout { next.workspaces.layout(of: tab) }
         let wasMaximized = layout.maximized
+        if let display, display != next.workspaces.strip(holding: tab)?.display { act(.sendTab(tab, to: display)) }
 
         if let name, name.trimmingCharacters(in: .whitespacesAndNewlines) != (old.hasOwnName ? old.name : "") { act(.renameTab(tab, name)) }
         if let color, color != old.color {
@@ -162,6 +170,8 @@ public struct LayoutDraft: Equatable {
             }
         }
         if actions.count > count, let wasMaximized, layout.maximized == wasMaximized { act(.maximizeWindow(wasMaximized, false)) }
+        for (window, value) in fill where next.workspaces.windows[window] == tab && next.isFilling(window) != value { act(.fillScreen(window, value)) }
+        if duplicates { act(.newTab(after: tab, copying: tab)) }
         return (next, actions)
     }
 

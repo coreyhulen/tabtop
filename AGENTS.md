@@ -48,6 +48,19 @@ write to `.build/strip-previews`, in light and dark.
 
     swift test --scratch-path .build/work --filter TabtopUITests
 
+## Try a branch
+
+The owner does this, not an AI app. Quit Tabtop first, because a second copy cannot run beside it. Then, in the branch's worktree:
+
+    scripts/build-app.sh && open dist/Tabtop.app
+
+- The build goes to that worktree's own `dist`. The one in the main checkout stays, so going back is quitting and opening it.
+- Both copies use the same saved tabs and settings. A file saved with something new may not load in an older build.
+- A build signed with the same Apple certificate counts as the same app to macOS, so it should keep the Accessibility
+  permission. Without a certificate, macOS may ask again after every build.
+- AI apps and an installed `tabtop` link keep the path they were set up with, so they go on running the command from that
+  copy. It talks to whichever Tabtop is running, but does not know commands that only the branch has.
+
 ## Safety
 
 - The owner uses Tabtop on this Mac. Never start it, never run `tabtop bench`, `tabtop parktest` or `tabtop restore`, and
@@ -68,8 +81,10 @@ write to `.build/strip-previews`, in light and dark.
 
 ## Ways of working
 
-- Build unfinished work in a git worktree under `.worktrees`, and bring it into the main checkout when it is done and tested.
+- One worktree under `.worktrees`, one branch and one pull request per piece of work. Branch from GitHub's current `main`.
+- Never commit to `main` or merge into it, on this Mac or on GitHub. The owner reviews the pull request, and merging waits
+  for the owner's word. Do not turn on automatic merging, and never force push.
 - Files saved by older versions must keep loading. Add a test for that when you change what is saved.
-- Push nothing unless asked.
+- Push only your own branch, and only when it is tested.
 - No comments in code. Names and tests carry the meaning. Only the license line stays at the top of each file.
 - Pictures in `docs/images` come from the UI tests, with made-up windows. Never use a picture of a real screen.

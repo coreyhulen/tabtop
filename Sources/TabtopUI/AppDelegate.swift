@@ -281,6 +281,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         guard let model else { throw ActionError.refused("That tab has no layout to edit.") }
         replacePicker { layoutEditor?.close() }
+        model.displayName = { [weak self] in self?.screen(for: $0)?.localizedName ?? "Display" }
         model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
         model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
         model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { _ in } }
@@ -327,7 +328,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if !actions.isEmpty {
             do {
                 try imports.watching(actions, on: self) {
-                    registeringNewShortcuts(manager) { manager.adopt(next, after: actions, trigger: "edit layout", focusing: .never) }
+                    if draft.showsAnotherView { replacePicker { layoutEditor?.close() } }
+                    registeringNewShortcuts(manager) {
+                        manager.adopt(next, after: actions, trigger: "edit layout", focusing: draft.showsAnotherView ? .always : .never)
+                    }
                 }
             } catch { log.info("The edited layout was refused") }
         }
@@ -563,7 +567,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let builder = TabMenuBuilder(
             desk: desk, tab: tab,
             displayNames: displayNames(desk),
-            currentApp: lastFocusedApp(desk),
             windows: { [weak manager] in manager?.menuWindows(in: id) ?? [] },
             act: { [weak self] in self?.perform($0) },
             editLayout: { [weak self] in self?.perform(.openLayoutEditor(id)) },
@@ -593,17 +596,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                                            self?.pickIcon(current: group.icon, on: display) { self?.manager?.restyle(.iconGroup(id, $0)) }
                                        })
         openMenu(builder.build(), event, for: strip, on: display)
-    }
-
-    private func lastFocusedApp(_ desk: Desk) -> MenuApp? {
-        if let app = NSWorkspace.shared.frontmostApplication, let bundleID = app.bundleIdentifier, app.activationPolicy == .regular,
-           bundleID != Engine.appBundleID, bundleID != Workspaces.finder {
-            let focused = desk.focused.flatMap { desk.records[$0]?.info.pid == app.processIdentifier ? $0 : nil }
-            return MenuApp(bundleID: bundleID, name: app.localizedName ?? bundleID, window: focused ?? desk.lastUsed(bundleID))
-        }
-        guard let window = desk.workspaces.recent.first(where: { desk.records[$0].map { $0.info.bundleID != Workspaces.finder } ?? false }),
-              let bundleID = desk.records[window]?.info.bundleID else { return nil }
-        return MenuApp(bundleID: bundleID, name: look(of: bundleID).name, window: window)
     }
 
     private func showEmptyMenu(_ event: NSEvent, on display: DisplayID) {
