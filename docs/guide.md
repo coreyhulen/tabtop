@@ -164,6 +164,22 @@ Chrome. A new group gets a random emoji as its icon. Pick another, or No Icon, i
 The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts, AI and About.
 Settings are saved in `tabs.json` with everything else.
 
+### Recordings and shared screens
+
+"Hide tab and group names in recordings and shared screens" in Settings > General is on by default. You see everything as
+always. In what others see, a gray box covers each name in the strip, and Tabtop's menus, hover text, layout editor, Settings
+and other windows are left out. `tabtop settings set hide-names-from-viewers off` turns it off.
+
+- It covers the names all the time, not only while something records, so screenshots have the gray boxes too. Turn it off to
+  take a picture of Tabtop.
+- App icons, tab icons, emoji and colors stay visible, and so does everything in other apps, such as their window titles or a
+  terminal that shows `tabtop tab list`.
+- macOS has no official way to hide only part of a window, so this uses a private call. It was tested on macOS 15.7 with
+  Tabtop's own test windows. Make a short test recording with the app you share with before you rely on it, and again after
+  a macOS update. If the call is missing in some version of macOS, Tabtop asks macOS to leave out the whole strip instead.
+- A camera, or a screen connected by cable, shows what you see.
+- AI apps can change this only if you let them change protected things. An imported setup never changes it.
+
 ### Updates
 
 Settings > About shows whether there is a newer Tabtop. Check Now asks GitHub, and Install and Restart installs what it found.
@@ -217,4 +233,5 @@ is saved.
 
 Switch timings: `log stream --info --predicate 'subsystem == "com.coreyhulen.tabtop"'`
 
-It uses one private macOS call, `_AXUIElementGetWindow`, to identify windows.
+It uses private macOS calls for two things: `_AXUIElementGetWindow` identifies windows, and `SLSSetWindowCaptureExcludeShape`,
+with `CGSMainConnectionID` and `CGSNewRegionWithRectList`, covers names in recordings.

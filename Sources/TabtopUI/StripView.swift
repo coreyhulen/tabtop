@@ -61,6 +61,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
     }
     var onAction: (StripAction) -> Void = { _ in }
+    var onNamesDrawn: ([CGRect]) -> Void = { _ in }
+    private var drawnNames: [CGRect] = []
     var hoverPoint: CGPoint? { didSet { needsDisplay = true } }
 
     private enum Item: Equatable { case tab(TabID), group(GroupID) }
@@ -160,6 +162,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 
     override func draw(_ dirtyRect: NSRect) {
+        drawnNames = editor.map { [$0.frame] } ?? []
+        defer { onNamesDrawn(drawnNames.map { $0.insetBy(dx: -1, dy: -1).integral }) }
         barColor.setFill()
         bounds.fill()
         let layout = layout
@@ -310,6 +314,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         style.alignment = .center
+        if !group.name.isEmpty { drawnNames.append(place) }
         NSAttributedString(string: group.name, attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: textColor, .paragraphStyle: style,
         ]).draw(with: place, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -408,6 +413,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     private func drawName(_ name: String, in frame: CGRect, isActive: Bool) {
         guard frame.width > 6 else { return }
+        drawnNames.append(frame)
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         NSAttributedString(string: name, attributes: [

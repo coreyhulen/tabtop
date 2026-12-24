@@ -330,6 +330,7 @@ public struct Call {
         case "switch-to-opened-apps": return (settings.switchesToOpenedApps ? "on" : "off", "on, off")
         case "auto-collapse-groups": return (settings.autoCollapsesGroups ? "on" : "off", "on, off")
         case "check-for-updates": return (settings.checksForUpdates ? "on" : "off", "on, off")
+        case "hide-names-from-viewers": return (settings.hidesNamesFromViewers ? "on" : "off", "on, off")
         case "new-tab-layout": return (settings.defaultLayout.word, LayoutKind.allCases.map(\.word).joined(separator: ", "))
         case "new-tab-gap": return (JSONValue.number(Double(settings.defaultGap)).plain, "0 to \(Int(Config.gaps.upperBound))")
         case "ai-access": return (settings.allowsAI ? "on" : "off", "on, off")
@@ -355,6 +356,7 @@ public struct Call {
         case "switch-to-opened-apps": return .change(.switchesToOpenedApps(try onOff()))
         case "auto-collapse-groups": return .change(.autoCollapsesGroups(try onOff()))
         case "check-for-updates": return .change(.checksForUpdates(try onOff()))
+        case "hide-names-from-viewers": return .change(.hidesNamesFromViewers(try onOff()))
         case "new-tab-layout":
             guard let kind = LayoutKind(word: value) else { throw ControlError.usage("Layouts are \(LayoutKind.allCases.map(\.word).joined(separator: ", ")).") }
             return .change(.defaultLayout(kind))
@@ -412,6 +414,7 @@ extension SettingChange.Kind {
         case .switchesToOpenedApps: return "switch-to-opened-apps"
         case .autoCollapsesGroups: return "auto-collapse-groups"
         case .checksForUpdates: return "check-for-updates"
+        case .hidesNamesFromViewers: return "hide-names-from-viewers"
         case .defaultLayout: return "new-tab-layout"
         case .defaultGap: return "new-tab-gap"
         case .allowsAI: return "ai-access"
@@ -425,6 +428,7 @@ extension SettingChange.Kind {
         case .switchesToOpenedApps: return "Switch to an app's tab when it opens"
         case .autoCollapsesGroups: return "Collapse a tab group when you leave it"
         case .checksForUpdates: return "Check for updates every day"
+        case .hidesNamesFromViewers: return "Hide tab and group names in recordings and shared screens"
         case .defaultLayout: return "Layout of new tabs"
         case .defaultGap: return "Gaps of new tabs"
         case .allowsAI: return "Access for AI apps"
