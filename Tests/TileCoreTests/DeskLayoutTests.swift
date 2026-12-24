@@ -316,10 +316,11 @@ final class DeskLayoutTests: DeskTestCase {
         XCTAssertEqual(mac.frames[2], before[2])
     }
 
-    func testFocusAndSwapByDirectionAndCyclingAStack() {
+    func testFocusAndSwapByDirectionAndCyclingAStack() throws {
         let (mac, start, _) = tiled(5)
         var desk = start
-        XCTAssertEqual(desk.workspaces.layout(of: desk.workspaces.strips[0].activeID).slots.map(\.count).max(), 2)
+        try desk.perform(.orderWindows(desk.workspaces.strips[0].activeID, [[1], [2], [3], [4, 5]]))
+        mac.run(&desk, focusing: false, now: 1)
         focus(2, &desk)
         XCTAssertEqual(desk.neighbor(on: .right), 3)
         let stack = desk.workspaces.layout(of: desk.workspaces.strips[0].activeID).slots.first { $0.count == 2 }!

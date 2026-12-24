@@ -42,7 +42,7 @@ public enum Action: Equatable {
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
-    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
+    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID, number: Int? = nil), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
     case addTitleRule(String, contains: String, to: TabID), moveRule(AppRule, to: TabID), unassignApp(String), removeRule(AppRule)
     case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool)
     case showDesktop(DisplayID, Bool)
@@ -142,7 +142,7 @@ public enum Action: Equatable {
 
     public var titleRuleApp: String? {
         switch self {
-        case .addTitleRule(let bundleID, _, _), .moveRule(.title(let bundleID, _), _): return bundleID
+        case .addTitleRule(let bundleID, _, _), .moveRule(.title(let bundleID, _), _), .setRuleArea(.title(let bundleID, _), _): return bundleID
         default: return nil
         }
     }
@@ -338,7 +338,7 @@ extension Desk {
         case .floatWindow(let window, let value):
             try needWindow(window)
             try need(canFloat(window), "That window cannot switch between floating and tiled. Finder always floats, and nothing is tiled in the free layout or in Other.")
-            setFloating(window, value)
+            setFloating(window, value, replacing: true)
         case .maximizeWindow(let window, let value):
             try needWindow(window)
             try need(setMaximized(window, value), "That window cannot be maximized.")
@@ -394,11 +394,12 @@ extension Desk {
         case .unassignApp(let bundleID):
             try need(workspaces.appRules[bundleID] != nil, "That app has no tab for all of its windows.")
             assignApp(bundleID, to: nil)
-        case .assignWindow(let window, let tab):
+        case .assignWindow(let window, let tab, let number):
             try needWindow(window)
             try needApp(records[window]!.info.bundleID)
             try needTab(tab)
-            assignWindow(window, to: tab)
+            try need(number.map(Config.windowNumbers.contains) ?? true, "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
+            assignWindow(window, to: tab, number: number)
         case .addWindowRule(let bundleID, let tab, let number):
             try needApp(bundleID)
             try needTab(tab)
@@ -408,9 +409,12 @@ extension Desk {
             addWindowRule(bundleID, to: tab, number: number)
         case .setRuleArea(let rule, let area):
             try needRule(rule)
-            guard case .window(let bundleID, let number) = rule else { throw ActionError.refused("Only a rule for one window of an app can choose an area.") }
             try need(area.map((1...LayoutKind.mostAreas).contains) ?? true, "Areas go from 1 to \(LayoutKind.mostAreas).")
-            setArea(area, ofWindow: number, of: bundleID)
+            switch rule {
+            case .all: throw ActionError.refused("A rule for all windows of an app cannot choose an area. Use a window number or a title.")
+            case .window(let bundleID, let number): setArea(area, ofWindow: number, of: bundleID)
+            case .title(let bundleID, let text): setArea(area, ofTitleRule: text, for: bundleID)
+            }
         case .addTitleRule(let bundleID, let text, let tab):
             try needApp(bundleID)
             try needTab(tab)

@@ -128,8 +128,9 @@ final class LayoutDraftTests: DeskTestCase {
 
     func testAFloatingWindowReplacesAWholeStack() {
         var (desk, tab) = tiled(4, .halves)
+        try! desk.perform(.orderWindows(tab, [[1], [2, 3]]))
+        settle(&desk)
         var draft = LayoutDraft(tab: tab)
-        draft.float(4, from: desk.preview(of: tab)!)
         let preview = shown(draft, desk)
         let slot = preview.tiles.first { $0.windows.count == 2 }!.slot
         let replaced = preview.places[slot]
@@ -228,13 +229,14 @@ final class LayoutDraftTests: DeskTestCase {
             var (desk, tab) = tiled(WindowID(kind.capacity) + 1, kind)
             let rules = (1...WindowID(kind.capacity) + 1).map { ($0, rule(for: $0, tab, &desk)) }
             var draft = LayoutDraft(tab: tab)
-            draft.float(shown(draft, desk).tiles.first { $0.windows.count > 1 }!.windows[0], from: shown(draft, desk))
+            XCTAssertEqual(shown(draft, desk).floating.count, 1)
             for step in 0..<8 {
                 let preview = shown(draft, desk)
                 let id = (preview.places.flatMap { $0 } + preview.floating).randomElement(using: &random)!
-                switch Int.random(in: 0..<4, using: &random) {
+                switch Int.random(in: 0..<6, using: &random) {
                 case 0: draft.float(id, from: preview)
-                case 1: draft.reserve(Int.random(in: 1...kind.capacity, using: &random), for: rules.first { $0.0 == id }!.1, window: id, from: preview)
+                case 4: draft.choose(LayoutKind.allCases.filter { $0 != .free }.randomElement(using: &random)!, from: preview)
+                case 1: draft.reserve(Int.random(in: 1...preview.kind.capacity, using: &random), for: rules.first { $0.0 == id }!.1, window: id, from: preview)
                 default:
                     let point = CGPoint(x: .random(in: 0...2560, using: &random), y: .random(in: 25...1440, using: &random))
                     if let drop = LayoutDraft.drop(id, at: point, in: preview) { draft.tile(id, drop, from: preview) }

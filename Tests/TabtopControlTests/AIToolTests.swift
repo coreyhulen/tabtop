@@ -59,8 +59,8 @@ final class AIToolTests: AITestCase {
         ("edit_app_rules", ["operation": "app_assign", "app": "Google Chrome", "tab": 2, "number": 2, "area": "right"]),
         ("edit_app_rules", ["operation": "app_area", "app": "Google Chrome", "number": 1, "area": 2]),
         ("edit_app_rules", ["operation": "app_assign_window", "app": "Google Chrome", "tab": 1]),
-        ("edit_app_rules", ["operation": "app_assign_window", "app": "Mail", "tab": 2, "window": 3]),
-        ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),
+        ("edit_app_rules", ["operation": "app_assign_window", "app": "Mail", "tab": 2, "window": 3, "number": 2]),
+        ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2, "area": 1]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),
         ("edit_app_rules", ["operation": "app_switch", "app": "Mail", "value": false]), ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome", "number": 1]),
         ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome"]), ("edit_app_rules", ["operation": "window_always_float", "window": 1, "value": true]),
         ("show_desktop", ["operation": "show"]), ("show_desktop", ["operation": "hide", "display": 1]), ("show_desktop", ["operation": "toggle"]),
@@ -289,10 +289,11 @@ final class ApplyLayoutTests: AITestCase {
         XCTAssertEqual(tabNames, ["B", "A"])
     }
 
-    func testMoreWindowsThanPlacesStackInTheLast() {
+    func testMoreWindowsThanPlacesFloat() {
         for number in 4...6 { host.open(WindowID(number), "com.google.Chrome") }
         done("apply_layout", ["tabs": [["tab": 1, "windows": [6, 5, 4, 3, 2, 1]]]])
-        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots.map(Set.init), [[6], [5], [4], [3, 2, 1]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots, [[6], [5], [4], [3]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).floating, [1, 2])
     }
 
     func testFloatingPlaces() {

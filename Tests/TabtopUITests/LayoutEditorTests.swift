@@ -101,6 +101,68 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.preview.floating, [2])
     }
 
+    func testThePinButtonPinsByLaunchNumberAndUnpins() {
+        let desk = desk(3, .thirds)
+        let model = model(desk)
+        var finished: LayoutDraft?
+        model.onDone = { finished = $0 }
+        XCTAssertNil(model.pin(of: 2))
+        model.togglePin(2)
+        XCTAssertEqual(model.pinning, 2)
+        XCTAssertEqual(model.launchNumber(of: 2), 1)
+        XCTAssertEqual(model.launchChoices(for: 2).map(\.title), ["1st window", "2nd window", "3rd window", "4th window"])
+        model.pin(2, number: 2)
+        XCTAssertNil(model.pinning)
+        XCTAssertEqual(model.pin(of: 2), .window("Safari", number: 2))
+        XCTAssertEqual(model.rules.map(\.label), ["Safari, window 2 · Middle"])
+        XCTAssertNil(desk.workspaces.slot(of: 2))
+        model.drag(2, to: middle(model, 0))
+        model.endDrag(at: middle(model, 0))
+        XCTAssertEqual(model.rules.map(\.label), ["Safari, window 2 · Left"])
+        model.done()
+        XCTAssertEqual(finished?.applied(to: desk).desk.workspaces.slots(for: "Safari").map(\.area), [1])
+        model.togglePin(2)
+        XCTAssertNil(model.pin(of: 2))
+        XCTAssertNil(model.pinning)
+        XCTAssertEqual(model.rules.count, 0)
+    }
+
+    func testThePinButtonPinsByTheTitleOfTheWindow() {
+        let model = model(desk(3, .thirds))
+        XCTAssertEqual(model.fullTitle(3), "Spring")
+        XCTAssertFalse(model.canPin(3, title: "  "))
+        XCTAssertFalse(model.canPin(3, title: "Autumn"))
+        model.pin(3, title: "Autumn")
+        XCTAssertNil(model.pin(of: 3))
+        model.pin(3, title: "spring")
+        XCTAssertEqual(model.pin(of: 3), .title("Calendar", contains: "spring"))
+        XCTAssertEqual(model.rules.map(\.label), ["Calendar: “spring” · Right"])
+        XCTAssertNil(model.pin(of: 1))
+        model.togglePin(3)
+        XCTAssertNil(model.pin(of: 3))
+    }
+
+    func testPinsAreDrawnPushedInAndTheChooserFits() throws {
+        for dark in [false, true] {
+            let model = model(desk(5, .largeLeft))
+            model.put(5, .shelf)
+            model.pin(1, number: 1)
+            model.pin(3, title: "Spring")
+            try picture(editor(model, dark: dark), "editor-pins-\(dark ? "dark" : "light")")
+            for byTitle in [false, true] {
+                let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 280, height: 190), styleMask: [.titled], backing: .buffered, defer: false)
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let content = NSHostingView(rootView: PinChooser(model: model, window: 2, byTitle: byTitle))
+                window.contentView = content
+                window.setContentSize(content.fittingSize)
+                content.layoutSubtreeIfNeeded()
+                settle()
+                XCTAssertEqual(outside(content, of: content), [])
+                try picture(window, "pin-\(byTitle ? "title" : "launch")-\(dark ? "dark" : "light")")
+            }
+        }
+    }
+
     func testTheKeyboardPicksAndMovesWindows() {
         let model = model(desk(3))
         XCTAssertEqual(model.selected, 1)
@@ -130,13 +192,19 @@ final class LayoutEditorTests: XCTestCase {
     }
 
     func testAStackIsDrawnAndPickedFromBackToFront() {
-        let model = model(desk(4, .halves))
+        let model = model(desk(4, .thirds))
+        model.select(3)
+        model.move(.left, stacks: true)
+        model.select(1)
+        model.move(.right, stacks: true)
+        XCTAssertEqual(model.preview.places.map(\.count), [3])
+        model.put(4, .place(.insert(at: 0)))
         let stack = model.preview.tiles[1]
         XCTAssertEqual(stack.windows.count, 3)
         let order = model.backToFront(stack)
         XCTAssertEqual(order.last, stack.front)
         XCTAssertEqual(Set(order), Set(stack.windows))
-        model.select(1)
+        model.select(4)
         model.pick(.right)
         XCTAssertEqual(model.selected, stack.front)
         for window in order.dropLast().reversed() {
@@ -255,7 +323,8 @@ final class LayoutEditorTests: XCTestCase {
         desk.moveByHand(3, to: model.tab)
         XCTAssertTrue(model.update(to: desk))
         XCTAssertEqual(model.preview.kind, .rows)
-        XCTAssertEqual(model.preview.places.joined().count, 3)
+        XCTAssertEqual(model.preview.places.map(\.count), [1, 1])
+        XCTAssertEqual(model.preview.floating, [3])
         XCTAssertEqual(model.title(3), "Spring")
         _ = desk.workspaces.addTab()
         desk.workspaces.close(model.tab)
@@ -283,7 +352,7 @@ final class LayoutEditorTests: XCTestCase {
         return editor
     }
 
-    private func picture(_ editor: LayoutEditor, _ name: String) throws {
+    private func picture(_ editor: NSWindow, _ name: String) throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/strip-previews").standardizedFileURL
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let view = editor.contentView!.superview!
@@ -410,6 +479,18 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.preview.places, [[3, 1], [2]])
         key(3, "f", in: editor)
         XCTAssertEqual(model.preview.floating, [1])
+        let pinned = model.onCanvas(model.preview.tiles[1].frame)
+        model.pin(3, number: 1)
+        settle()
+        XCTAssertEqual(model.preview.tiles[1].front, 2)
+        model.pin(2, number: 1)
+        settle()
+        XCTAssertNotNil(model.pin(of: 2))
+        let button = inWindow(CGPoint(x: pinned.maxX - 16, y: pinned.minY + 10))
+        mouse(.leftMouseDown, button, in: editor)
+        mouse(.leftMouseUp, button, in: editor)
+        XCTAssertNil(model.pin(of: 2))
+        model.togglePin(3)
 
         let line = model.onCanvas(model.preview.borders[0].line)
         mouse(.leftMouseDown, inWindow(CGPoint(x: line.midX, y: 40)), in: editor)

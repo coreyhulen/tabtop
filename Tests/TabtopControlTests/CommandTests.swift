@@ -99,7 +99,8 @@ final class CoverageTests: ControlTestCase {
         ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
         ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
         ["app", "assign", "Chrome", "2", "--number", "2", "--area", "right"], ["app", "area", "Chrome", "right", "--number", "1"],
-        ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
+        ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "assign-window", "Mail", "2", "--window", "3", "--number", "2"],
+        ["app", "title-rule", "Mail", "Inbox", "2", "--area", "left"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "strip-height", "regular"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
@@ -397,6 +398,24 @@ final class WindowAreaCommandTests: ControlTestCase {
         XCTAssertEqual(rule(2)?["area"], .null)
         ok("app", "area", "Mail", "1", "--number", "2")
         XCTAssertEqual(rule(2)?["areaName"], "left")
+    }
+
+    func testATitleRuleTakesAnAreaAndAnOpenWindowTakesANumber() {
+        func title() -> JSONValue? { Call(host: host, arguments: [:]).rules.array?.first { $0["titleContains"] == "Inbox" } }
+        ok("layout", "set", "1", "50-50")
+        ok("app", "title-rule", "Mail", "Inbox", "1", "--area", "right")
+        XCTAssertEqual(title()?["areaName"], "right")
+        ok("app", "area", "Mail", "left", "--title", "Inbox")
+        XCTAssertEqual(title()?["areaName"], "left")
+        ok("app", "assign", "Mail", "1", "--title", "Inbox", "--area", "right")
+        XCTAssertEqual(title()?["areaName"], "right")
+        ok("app", "unassign", "Mail", "--title", "Inbox")
+        XCTAssertNil(title())
+        ok("app", "assign-window", "Mail", "1", "--window", "3", "--number", "2", "--area", "left")
+        XCTAssertEqual(rule(2)?["areaName"], "left")
+        XCTAssertEqual(host.desk.workspaces.slot(of: 3)?.slot.number, 2)
+        XCTAssertEqual(code(run("app", "assign-window", "Mail", "1", "--number", "2")), "usage")
+        XCTAssertEqual(code(run("app", "area", "Mail", "left")), "usage")
     }
 
     func testWrongAreasChangeNothing() {

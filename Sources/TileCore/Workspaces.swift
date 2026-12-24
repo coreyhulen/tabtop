@@ -52,6 +52,7 @@ public struct TitleRule: Codable, Equatable {
     public let contains: String
     public var tab: TabID
     var floats: Bool?
+    public internal(set) var area: Int?
 }
 
 public struct ClosedTab: Codable, Equatable {
@@ -376,6 +377,16 @@ public struct Workspaces: Codable, Equatable {
         return number
     }
 
+    mutating func giveSlot(_ number: Int, of bundleID: String, to window: WindowID, in tab: TabID) {
+        if let own = slots(for: bundleID).first(where: { $0.window == window }), own.number != number { removeSlot(own.number, of: bundleID) }
+        guard slots(for: bundleID).contains(where: { $0.number == number }) else {
+            _ = addSlot(of: bundleID, to: tab, window: window, number: number)
+            return
+        }
+        fillSlots(of: bundleID, [number: window])
+        moveSlot(number, of: bundleID, to: tab)
+    }
+
     mutating func moveSlot(_ number: Int, of bundleID: String, to tab: TabID) {
         editSlots { if $0 == bundleID && $1.number == number { $1.move(to: tab) } }
         forgetClosedSlot(bundleID, number)
@@ -653,16 +664,21 @@ public struct Workspaces: Codable, Equatable {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, bundleID != Self.finder, !isOther(tab) else { return }
         func isSame(_ rule: TitleRule) -> Bool { rule.bundleID == bundleID && rule.contains.caseInsensitiveCompare(text) == .orderedSame }
-        let floats = titleRules.first(where: isSame)?.floats
+        let old = titleRules.first(where: isSame)
         titleRules.removeAll(where: isSame)
-        titleRules.append(TitleRule(bundleID: bundleID, contains: text, tab: tab, floats: floats))
+        titleRules.append(TitleRule(bundleID: bundleID, contains: text, tab: tab, floats: old?.floats, area: old?.tab == tab ? old?.area : nil))
     }
 
     mutating func removeTitleRule(_ rule: TitleRule) { titleRules.removeAll { $0 == rule } }
 
     mutating func moveTitleRule(_ bundleID: String, contains text: String, to tab: TabID) {
         guard !isOther(tab), let index = titleRules.firstIndex(where: { $0.bundleID == bundleID && $0.contains == text }) else { return }
+        if titleRules[index].tab != tab { titleRules[index].area = nil }
         titleRules[index].tab = tab
+    }
+
+    mutating func setArea(_ area: Int?, ofTitleRule text: String, for bundleID: String) {
+        for index in titleRules.indices where titleRules[index].bundleID == bundleID && titleRules[index].contains == text { titleRules[index].area = area }
     }
 
     func rule(for bundleID: String, title: String?, window: WindowID) -> AppRule {
@@ -723,7 +739,7 @@ public struct Workspaces: Codable, Equatable {
             }
             let every = appRules[bundleID] != nil || floats(.all(bundleID)) ? [row(.all(bundleID), appRules[bundleID])] : []
             return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab, area: $0.area) }
-                + titleRules.filter { $0.bundleID == bundleID }.map { row(.title(bundleID, contains: $0.contains), $0.tab) }
+                + titleRules.filter { $0.bundleID == bundleID }.map { row(.title(bundleID, contains: $0.contains), $0.tab, area: $0.area) }
         }
     }
 
@@ -904,6 +920,7 @@ extension Workspaces {
                 slots?[bundleID]?.sort { $0.number < $1.number }
             case .title(let bundleID, let text):
                 if let tab { addTitleRule(bundleID: bundleID, contains: text, tab: tab) }
+                setArea(area, ofTitleRule: text, for: bundleID)
             }
         }
         for (rule, _, floats, _) in rules {

@@ -39,6 +39,163 @@ class PlacementTestCase: DeskTestCase {
     }
 }
 
+final class FullLayoutTests: PlacementTestCase {
+    private func full() -> (mac: FakeMac, desk: Desk, first: TabID, second: TabID) {
+        let (mac, start, first, second) = twoTabs()
+        var desk = start
+        desk.setLayout(.halves, of: first)
+        desk.assignApp("c", to: first)
+        launch(3, "c", mac, &desk)
+        XCTAssertEqual(slots(desk, first), [[1], [3]])
+        return (mac, desk, first, second)
+    }
+
+    private func slots(_ desk: Desk, _ tab: TabID) -> [[WindowID]] { desk.workspaces.layout(of: tab).slots }
+
+    func testAWindowThatOpensInAFullLayoutFloatsInFrontAndKeepsItsSize() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        let before = mac.frames
+        launch(4, "c", mac, &desk)
+        XCTAssertEqual(slots(desk, first), [[1], [3]])
+        XCTAssertTrue(desk.isFloating(4))
+        XCTAssertEqual(mac.frames[1], before[1])
+        XCTAssertEqual(mac.frames[3], before[3])
+        XCTAssertEqual(mac.frames[4]?.size, small.size)
+        check(desk, mac)
+        let again = try restart(mac, desk)
+        XCTAssertEqual(slots(again, first), [[1], [3]])
+        XCTAssertTrue(again.isFloating(4))
+    }
+
+    func testAWindowDraggedOntoATabWithAFullLayoutFloatsThere() throws {
+        let (mac, start, first, second) = full()
+        var desk = start
+        try desk.perform(.dropWindow(2, .tab(first)))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), [[1], [3]])
+        XCTAssertEqual(desk.workspaces.windows[2], first)
+        XCTAssertTrue(desk.isFloating(2))
+        XCTAssertEqual(slots(desk, second), [])
+        check(desk, mac)
+    }
+
+    func testAWindowDroppedOnAPlaceReplacesWhatIsThere() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        try desk.perform(.dropWindow(2, .dock(first, slot: 0)))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), [[2], [3]])
+        XCTAssertTrue(desk.isFloating(1))
+        check(desk, mac)
+    }
+
+    func testPickingASmallerLayoutFloatsTheExtraWindowsAndALargerOneTakesThemBack() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        try desk.perform(.setLayout(first, .even))
+        launch(4, "c", mac, &desk)
+        launch(5, "c", mac, &desk)
+        let before = mac.frames
+        let order = slots(desk, first)
+        XCTAssertEqual(order.map(\.count), [1, 1, 1, 1])
+        try desk.perform(.setLayout(first, .rows))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), Array(order.prefix(2)))
+        XCTAssertEqual(desk.workspaces.layout(of: first).floating, Set(order.suffix(2).joined()))
+        check(desk, mac)
+        var again = try restart(mac, desk)
+        try again.perform(.setLayout(first, .even))
+        mac.run(&again, now: 13)
+        XCTAssertEqual(slots(again, first), order)
+        XCTAssertEqual(mac.frames, before)
+        check(again, mac)
+    }
+
+    func testAWindowFloatedByHandStaysFloatingInALargerLayout() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        try desk.perform(.floatWindow(3, true))
+        try desk.perform(.setLayout(first, .even))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), [[1]])
+        launch(4, "c", mac, &desk)
+        try desk.perform(.setLayout(first, .halves))
+        launch(5, "c", mac, &desk)
+        try desk.perform(.floatWindow(5, true))
+        try desk.perform(.setLayout(first, .grid))
+        mac.run(&desk, now: 13)
+        XCTAssertEqual(slots(desk, first), [[1], [4]])
+    }
+
+    func testPickingASmallerLayoutKeepsAPinnedWindowInTheLayout() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        try desk.perform(.setLayout(first, .thirds))
+        try desk.perform(.addWindowRule("web", to: first, number: 1))
+        try desk.perform(.setRuleArea(.window("web", number: 1), 3))
+        launch(11, "web", mac, &desk)
+        XCTAssertEqual(slots(desk, first), [[1], [3], [11]])
+        try desk.perform(.setLayout(first, .halves))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), [[1], [11]])
+        XCTAssertTrue(desk.isFloating(3))
+    }
+
+    func testTilingAFloatingWindowInAFullLayoutReplacesTheOneUsedLast() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        launch(4, "c", mac, &desk)
+        try desk.perform(.focusWindow(1))
+        try desk.perform(.floatWindow(4, false))
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), [[4], [3]])
+        XCTAssertTrue(desk.isFloating(1))
+        check(desk, mac)
+    }
+
+    func testHidingAndMinimizingNeverFloatsAWindow() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        var info = desk.records[3]!.info
+        info.isMinimized = true
+        _ = desk.observe([info], arrival: .existing, versions: [:], now: 12)
+        mac.run(&desk, now: 12)
+        XCTAssertEqual(slots(desk, first), [[1]])
+        info.isMinimized = false
+        _ = desk.observe([info], arrival: .existing, versions: [:], now: 13)
+        mac.run(&desk, now: 13)
+        XCTAssertEqual(slots(desk, first), [[1], [3]])
+        XCTAssertFalse(desk.isFloating(3))
+    }
+
+    func testTheEditorKeepsTheDraggedOrderAndBringsWindowsBack() throws {
+        let (mac, start, first, _) = full()
+        var desk = start
+        try desk.perform(.setLayout(first, .even))
+        launch(4, "c", mac, &desk)
+        XCTAssertEqual(slots(desk, first), [[1], [3], [4]])
+        var draft = LayoutDraft(tab: first)
+        func shown() -> LayoutPreview { draft.applied(to: desk).desk.preview(of: first)! }
+        draft.tile(4, .insert(at: 0), from: shown())
+        draft.choose(.halves, from: shown())
+        XCTAssertEqual(shown().places, [[4], [1]])
+        XCTAssertEqual(shown().floating, [3])
+        draft.choose(.free, from: shown())
+        draft.choose(.thirds, from: shown())
+        XCTAssertEqual(shown().places, [[4], [1], [3]])
+        XCTAssertEqual(shown().floating, [])
+    }
+
+    func testLayoutsSavedWithAStackStillLoad() throws {
+        let old = #"{"kind":"halves","gap":0,"tilesNewWindows":true,"slots":[[1],[2,3]],"floating":[],"seats":[],"shares":{}}"#
+        let layout = try JSONDecoder().decode(TabLayout.self, from: Data(old.utf8))
+        XCTAssertEqual(layout.slots, [[1], [2, 3]])
+        XCTAssertNil(layout.crowdedOut)
+        XCTAssertNil(layout.stacked)
+    }
+}
+
 final class OtherTabTests: PlacementTestCase {
     func testUnassignedAppOpensInOtherAndOtherLeavesWhenEmpty() {
         let (mac, start, first, second) = twoTabs()

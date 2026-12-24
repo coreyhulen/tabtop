@@ -87,9 +87,9 @@ Choose where apps open.
 
 - `tabtop app list`: List the rules that decide where apps open.
 - `tabtop app assign <app> [tab] [--number <number>] [--title <title>] [--area <area>]`: Open all of an app's windows in a tab. With --number, only the first, second or later window it opens. With --title, move that rule.
-- `tabtop app assign-window <app> [tab] [--window <window>] [--area <area>]`: Open one window of an app in a tab.
-- `tabtop app area <app> <area> --number <number>`: Choose the area where one window of an app opens in its tab.
-- `tabtop app title-rule <app> <text> [tab]`: Open an app's windows in a tab when their title contains some text.
+- `tabtop app assign-window <app> [tab] [--window <window>] [--number <number>] [--area <area>]`: Open one window of an app in a tab.
+- `tabtop app area <app> <area> [--number <number>] [--title <title>]`: Choose the area where one window of an app, or windows with a title, open in their tab.
+- `tabtop app title-rule <app> <text> [tab] [--area <area>]`: Open an app's windows in a tab when their title contains some text.
 - `tabtop app unassign <app> [--number <number>] [--title <title>]`: Remove an app's rule for all windows, or one rule with --number or --title.
 - `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
 - `tabtop app switch <app> <value>`: Switch to an app's tab when it opens. Off makes it stay put.

@@ -16,7 +16,7 @@ final class GapTests: DeskTestCase {
 
     func testEveryGapStepShowsAtOnceInEveryTiledLayout() {
         for kind in [LayoutKind.even, .widePlusTwo, .grid] {
-            for count: WindowID in 1...5 {
+            for count in 1...WindowID(kind.capacity) {
                 let (mac, start, tab) = tiled(count, kind)
                 var desk = start
                 let plain = mac.frames

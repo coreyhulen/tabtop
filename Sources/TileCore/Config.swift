@@ -140,7 +140,7 @@ extension Desk {
         config.rules = workspaces.rules.map { row in
             var rule = Config.Rule(app: row.rule.bundleID, tab: row.tab?.uuidString, floats: row.floats)
             if case .window(_, let number) = row.rule { (rule.window, rule.area) = (number, row.area) }
-            if case .title(_, let text) = row.rule { rule.titleContains = text }
+            if case .title(_, let text) = row.rule { (rule.titleContains, rule.area) = (text, row.area) }
             return rule
         }
         config.staysPut = workspaces.stayPut.sorted()
@@ -224,7 +224,7 @@ extension Desk {
                         tab.group = known
                     }
                     var plan = workspaces.tab(id) == nil ? TabLayout(kind: preferences.defaultLayout) : workspaces.layout(of: id)
-                    if let kind = try wanted.layout.map(layout), kind != plan.kind { plan.setKind(kind, focused: nil) }
+                    if let kind = try wanted.layout.map(layout), kind != plan.kind { plan.setKind(kind) }
                     if let value = try wanted.gap.map(gap) { plan.gap = value }
                     if let word = wanted.newWindows {
                         guard ["tile", "float"].contains(word) else { throw fail("New windows either tile or float.") }
@@ -252,7 +252,7 @@ extension Desk {
             guard rule.window == nil || rule.titleContains == nil else { throw fail("A rule for \(rule.app) names both a window and a title.") }
             if let number = rule.window, !Config.windowNumbers.contains(number) { throw fail("Window numbers go from 1 to \(Config.windowNumbers.upperBound).") }
             if let area = rule.area {
-                guard rule.window != nil else { throw fail("A rule for \(rule.app) has an area but no window number.") }
+                guard rule.window != nil || rule.titleContains != nil else { throw fail("A rule for \(rule.app) has an area but no window number or title.") }
                 guard (1...LayoutKind.mostAreas).contains(area) else { throw fail("Areas go from 1 to \(LayoutKind.mostAreas).") }
             }
             if let text = rule.titleContains, text.trimmingCharacters(in: .whitespaces).isEmpty { throw fail("A title rule for \(rule.app) is empty.") }

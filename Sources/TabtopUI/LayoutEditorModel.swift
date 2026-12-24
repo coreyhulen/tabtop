@@ -35,6 +35,7 @@ final class LayoutEditorModel: ObservableObject {
         let floats: Bool
         let area: Int?
         var id: AppRule { rule }
+        var takesArea: Bool { if case .all = rule { return false } else { return true } }
     }
 
     @Published private(set) var draft: LayoutDraft
@@ -43,6 +44,7 @@ final class LayoutEditorModel: ObservableObject {
     @Published private(set) var selected: WindowID?
     @Published private(set) var drag: Drag?
     @Published private(set) var status = ""
+    @Published var pinning: WindowID?
     @Published var movingBorder: LayoutPreview.Border.ID?
     @Published var apps: [MenuApp] = []
 
@@ -64,6 +66,7 @@ final class LayoutEditorModel: ObservableObject {
     private var ignoresDrag = false
     private var tints: [String: NSColor] = [:]
     private var askedFor: Set<WindowID> = []
+    private var exactTitles: [WindowID: String] = [:]
 
     init?(tab: TabID, desk: Desk, look: @escaping (String) -> (name: String, icon: NSImage?), tabName: @escaping (Desk) -> String = { _ in "" }) {
         let draft = LayoutDraft(tab: tab)
@@ -98,6 +101,7 @@ final class LayoutEditorModel: ObservableObject {
         if shown != preview { preview = shown }
         if selected.map({ !choices.contains($0) }) ?? true { selected = choices.first }
         if let drag, !choices.contains(drag.window) { self.drag = nil }
+        if let pinning, !windows.contains(pinning) { self.pinning = nil }
         askForTitles()
     }
 
@@ -109,6 +113,7 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     func setTitle(_ title: String?, of window: WindowID) {
+        exactTitles[window] = title
         if let title, !title.isEmpty, title != appName(window) { titles[window] = title }
     }
 
@@ -145,9 +150,14 @@ final class LayoutEditorModel: ObservableObject {
         set { change { $0.tilesNewWindows = newValue } }
     }
 
+    private var pinned: Set<WindowID> {
+        let withArea = Set(rules.filter { $0.area != nil }.map(\.rule))
+        return Set(windows.filter { pin(of: $0).map(withArea.contains) ?? false })
+    }
+
     func choose(_ kind: LayoutKind) {
         let shown = preview
-        change { $0.choose(kind, from: shown) }
+        change { $0.choose(kind, from: shown, keeping: pinned) }
         say("\(kind.title). \(summary)")
     }
 
@@ -159,7 +169,7 @@ final class LayoutEditorModel: ObservableObject {
 
     func reset() {
         let shown = preview
-        change { $0.reset(from: shown) }
+        change { $0.reset(from: shown, keeping: pinned) }
         say("Even columns.")
     }
 
@@ -355,7 +365,7 @@ final class LayoutEditorModel: ObservableObject {
             switch row.rule {
             case .all: label = app
             case .window(_, let number): label = "\(app), window \(number)" + (row.area.map { " · \(preview.kind.areaTitle($0))" } ?? "")
-            case .title(_, let text): label = "\(app): “\(text.shortened(to: 24))”"
+            case .title(_, let text): label = "\(app): “\(text.shortened(to: 24))”" + (row.area.map { " · \(preview.kind.areaTitle($0))" } ?? "")
             }
             return Rule(rule: row.rule, label: label, switches: row.switches, floats: row.floats, area: row.area)
         }
@@ -367,8 +377,12 @@ final class LayoutEditorModel: ObservableObject {
     func assignNextWindow(_ app: MenuApp) { act(.addWindowRule(app.bundleID, to: tab)) }
 
     func setArea(_ area: Int?, for rule: AppRule) {
-        guard case .window(let app, let number) = rule else { return }
         let shown = preview
+        if case .title(_, let text) = rule {
+            change { $0.reserve(area, for: rule, window: nil, from: shown) }
+            return say(area.map { "Windows with “\(text)” open in area \($0)." } ?? "Windows with “\(text)” open wherever there is room.")
+        }
+        guard case .window(let app, let number) = rule else { return }
         let window = desk.workspaces.slots(for: app).first { $0.number == number }?.window
         change { $0.reserve(area, for: rule, window: window.flatMap { windows.contains($0) && canMove($0) ? $0 : nil }, from: shown) }
         say(area.map { "\(look(app).name), window \(number), opens in area \($0)." } ?? "\(look(app).name), window \(number), opens wherever there is room.")
@@ -385,6 +399,87 @@ final class LayoutEditorModel: ObservableObject {
         if !alwaysOpensHere(window) { act(.assignWindow(window, to: tab)) }
         guard let (app, slot) = desk.workspaces.slot(of: window) else { return }
         setArea(area, for: .window(app, number: slot.number))
+    }
+
+    func canPin(_ window: WindowID) -> Bool { desk.records[window].map { $0.info.bundleID != Workspaces.finder } ?? false }
+
+    func pin(of window: WindowID) -> AppRule? {
+        guard canPin(window), let info = desk.records[window]?.info else { return nil }
+        if let rule = draft.titlePin(of: window), desk.workspaces.rules.contains(where: { $0.rule == rule && $0.tab == tab }) { return rule }
+        if let rule = desk.workspaces.titleRule(for: info.bundleID, title: exactTitles[window] ?? info.title) {
+            return rule.tab == tab ? .title(info.bundleID, contains: rule.contains) : nil
+        }
+        return desk.workspaces.slot(of: window).flatMap { $0.slot.tab == tab ? .window($0.bundleID, number: $0.slot.number) : nil }
+    }
+
+    func pinExplanation(_ window: WindowID) -> String {
+        let place = area(of: window).map { "the \(preview.kind.areaTitle($0)) area of this tab" } ?? "this tab"
+        switch pin(of: window) {
+        case .window(_, let number)?: return "Pinned. The \(Self.ordinal(number)) window \(appName(window)) opens goes here. Click to unpin."
+        case .title(_, let text)?: return "Pinned. \(appName(window)) windows with “\(text)” in the title open here. Click to unpin."
+        default: return "Pin to \(place)"
+        }
+    }
+
+    func togglePin(_ window: WindowID) {
+        guard canPin(window) else { return }
+        select(window)
+        if let rule = pin(of: window) {
+            act(.removeRule(rule))
+            say("\(appName(window)) is no longer pinned.")
+        } else {
+            pinning = pinning == window ? nil : window
+        }
+    }
+
+    static func ordinal(_ number: Int) -> String {
+        let format = NumberFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.numberStyle = .ordinal
+        return format.string(from: NSNumber(value: number)) ?? "\(number)"
+    }
+
+    private func siblings(of window: WindowID) -> [WindowID] {
+        guard let app = desk.records[window]?.info.bundleID else { return [] }
+        return desk.records.values.filter { $0.info.bundleID == app }.map(\.info.id).sorted()
+    }
+
+    func launchNumber(of window: WindowID) -> Int {
+        desk.workspaces.slot(of: window)?.slot.number ?? (siblings(of: window).firstIndex(of: window) ?? 0) + 1
+    }
+
+    func launchChoices(for window: WindowID) -> [(number: Int, title: String)] {
+        guard let app = desk.records[window]?.info.bundleID else { return [] }
+        let slots = desk.workspaces.slots(for: app)
+        let most = max(siblings(of: window).count, slots.map(\.number).max() ?? 0, 3) + 1
+        return (1...most).map { number in
+            let isTaken = slots.contains { $0.number == number && $0.window != window }
+            return (number, "\(Self.ordinal(number)) window" + (isTaken ? " (moves its pin here)" : ""))
+        }
+    }
+
+    func fullTitle(_ window: WindowID) -> String { exactTitles[window] ?? title(window) }
+
+    func canPin(_ window: WindowID, title: String) -> Bool {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty && (exactTitles[window]?.range(of: text, options: .caseInsensitive) != nil || exactTitles[window] == nil)
+    }
+
+    func pin(_ window: WindowID, number: Int) {
+        guard let app = desk.records[window]?.info.bundleID else { return }
+        let area = area(of: window)
+        pinning = nil
+        act(.assignWindow(window, to: tab, number: number))
+        if let area { setArea(area, for: .window(app, number: number)) }
+        say("Pinned. The \(Self.ordinal(number)) window \(appName(window)) opens goes here.")
+    }
+
+    func pin(_ window: WindowID, title: String) {
+        guard let app = desk.records[window]?.info.bundleID, canPin(window, title: title) else { return }
+        let area = area(of: window)
+        pinning = nil
+        change { $0.pin(window, app, title: title, area: area) }
+        say("Pinned. \(appName(window)) windows with this title open here.")
     }
 
     func addTitleRule(_ app: String, _ text: String) { act(.addTitleRule(app, contains: text, to: tab)) }

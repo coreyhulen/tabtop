@@ -8,7 +8,10 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
 
 - Drag a border to resize neighbors. Drag a window onto another to swap them. Anywhere else, it snaps back.
 - Gaps go between windows and around the outside. A maximized window has none.
-- Windows beyond the last slot stack behind one another in the slot you used last.
+- When every area is taken, the next window floats instead of stacking. That goes for a window that opens, one you drag onto the
+  tab, and the extra ones when you pick a layout with fewer areas. A window with a chosen area stays in the layout.
+  Pick a larger layout, and the windows that had no room go back in.
+- Tiling a floating window in a full layout, or dropping it on an area, floats the one that was there.
 - Windows that cannot be resized, dialogs and Finder are never tiled.
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
@@ -33,7 +36,11 @@ Done. Cancel or Esc changes nothing.
 - Drag a window to Floating to take it out of the layout, and back to put it in. It takes a free area if the layout has one.
   If not, it replaces what is in the area you drop it on, which goes to Floating. Dragging never stacks windows.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
-- Extra windows stack where Tabtop will put them. The front one fills the area, and the others show above it. With fewer windows than areas, the windows fill the tab.
+- Windows stack only when you ask for it, with Option-arrows or the right-click menu. The front one fills the area, and the
+  others show above it. With fewer windows than areas, the windows fill the tab.
+- The pin on a window makes its app open there. It looks pushed in while the window is pinned. The first click asks which
+  windows: by launch order, such as the 2nd window the app opens, or by title, filled in with the title the window has now.
+  Another click unpins it. If you drag a pinned window to another area, the pin follows.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
 - Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
@@ -42,8 +49,8 @@ Done. Cancel or Esc changes nothing.
 - Reset goes back to even columns of equal width.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
 
-With the keyboard: arrows pick a window, Shift-arrows move it, Option-arrows stack it on its neighbor, and F floats it or puts
-it back. Tab goes to the layouts, where arrows pick one. VoiceOver reads each window with its area and offers the same moves.
+With the keyboard: arrows pick a window, Shift-arrows move it, Option-arrows stack it on its neighbor, F floats it or puts it
+back, and P pins or unpins it. Tab goes to the layouts, where arrows pick one. VoiceOver reads each window with its area and offers the same moves.
 
 Window titles are shown in the editor only. There is no shortcut for it until you set one in Settings > Shortcuts.
 `tabtop layout edit` opens it too.
@@ -103,9 +110,16 @@ tab's layout. For example, Chrome's first window on the left of tab 1, and its s
     tabtop app assign "Google Chrome" 1 --number 1 --area left
     tabtop app assign "Google Chrome" 2 --number 2 --area right
 
-In the app, open Edit Layout on the tab. Under "Apps that open here", choose Add > Next Window of > Google Chrome, then click
+In the app, open Edit Layout on the tab, put the window where you want it and click its pin. Or, under "Apps that open here", choose Add > Next Window of > Google Chrome, then click
 the new rule and pick its Area. Or put an open window where you want it, right-click it there and choose "Always Open This
 Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop app area` changes only the area.
+
+A title can have an area too. This puts Chrome windows with "Inbox" in the title on the left of tab 1:
+
+    tabtop app title-rule "Google Chrome" Inbox 1 --area left
+
+To give an open window a number, use `tabtop app assign-window "Google Chrome" 1 --window 12 --number 2`. If another window had
+that number, it loses it.
 
 - An area is left, right, top-left and so on, or its number. Each layout has its own. In a layout with fewer areas, the
   last one is used. The free layout has none. Moving a rule to another tab clears its area.

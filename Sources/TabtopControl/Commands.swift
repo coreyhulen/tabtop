@@ -346,13 +346,20 @@ public enum Commands {
         let slots = call.workspaces.slots(for: app)
         var number: Int?
         switch action {
-        case .assignWindow(let window, _): number = slots.first { $0.window == window }?.number
+        case .assignWindow(let window, _, _): number = slots.first { $0.window == window }?.number
         case .moveRule(.window(_, let moved), _): number = moved
         default: number = slots.map(\.number).first { !old.contains($0) }
         }
         guard let number else { throw ControlError.refused("The rule could not be made.") }
         if call.has("area") { try call.act(.setRuleArea(.window(app, number: number), area)) }
         return Answer(result: call.rules, message: "\(call.host.appName(app)), window \(number), opens in tab \(call.label(tab))\(area.map { ", in area \($0)" } ?? "").")
+    }
+
+    private static func onTitleRule(_ call: Call, _ rule: AppRule, in tab: TabID, _ action: Action, _ message: String) throws -> Answer {
+        let area = try call.area(in: tab)
+        try call.act(action)
+        if call.has("area") { try call.act(.setRuleArea(rule, area)) }
+        return Answer(result: call.rules, message: message + (area.map { ", in area \($0)" } ?? "") + ".")
     }
 
     private static let apps: [Command] = [
@@ -366,32 +373,39 @@ public enum Commands {
                 let isKnown = call.workspaces.slots(for: app).contains { $0.number == number }
                 return try onWindowRule(call, app, in: tab, isKnown ? .moveRule(rule, to: tab) : .addWindowRule(app, to: tab, number: number))
             }
-            if call.has("area") { throw ControlError.usage("--area needs --number, because each window has its own area.") }
-            if case .all(let app) = rule { return try onRules(call, .assignApp(app, to: tab), "\(call.host.appName(app)) opens in tab \(call.label(tab)).") }
-            return try onRules(call, .moveRule(rule, to: tab), "Moved the rule to tab \(call.label(tab)).")
+            if case .all(let app) = rule {
+                if call.has("area") { throw ControlError.usage("--area needs --number or --title, because each window has its own area.") }
+                return try onRules(call, .assignApp(app, to: tab), "\(call.host.appName(app)) opens in tab \(call.label(tab)).")
+            }
+            return try onTitleRule(call, rule, in: tab, .moveRule(rule, to: tab), "Moved the rule to tab \(call.label(tab))")
         },
         command("app assign-window", "Open one window of an app in a tab.", [
-            app, tab, .option("window", .window, "Which open window. Without it, the next one without a rule."), area,
+            app, tab, .option("window", .window, "Which open window. Without it, the next one without a rule."),
+            .option("number", .number, "The number it gets, counted in the order the app opens windows. Without it, the lowest free one. Needs --window."), area,
         ], actions: [.assignWindow, .addWindowRule, .setRuleArea]) { call in
             let (app, tab) = (try call.app(), try call.normalTab())
+            let number = try call.whole("number")
+            if number != nil && !call.has("window") { throw ControlError.usage("--number needs --window. To give a number to a window that is not open yet, use app assign.") }
             guard call.has("window") else { return try onWindowRule(call, app, in: tab, .addWindowRule(app, to: tab)) }
             let window = try call.window()
             guard call.desk.records[window]?.info.bundleID == app else { throw ControlError.refused("Window \(window) does not belong to \(call.host.appName(app)).") }
-            return try onWindowRule(call, app, in: tab, .assignWindow(window, to: tab))
+            return try onWindowRule(call, app, in: tab, .assignWindow(window, to: tab, number: number))
         },
-        command("app area", "Choose the area where one window of an app opens in its tab.", [
-            app, .argument("area", .area, areaHelp), .option("number", .number, "Which window, counted in the order they open.", isRequired: true),
+        command("app area", "Choose the area where one window of an app, or windows with a title, open in their tab.", [
+            app, .argument("area", .area, areaHelp), .option("number", .number, "Which window, counted in the order they open."), title,
         ], actions: [.setRuleArea]) { call in
             let rule = try call.rule()
+            if case .all = rule { throw ControlError.usage("app area needs --number or --title.") }
             guard let tab = call.workspaces.rules.first(where: { $0.rule == rule })?.tab else { throw ControlError.notFound("There is no such rule. Make it with app assign.") }
             let area = try call.area(in: tab)
             return try onRules(call, .setRuleArea(rule, area), area.map { "It opens in area \($0) of tab \(call.label(tab))." } ?? "It opens wherever there is room in tab \(call.label(tab)).")
         },
         command("app title-rule", "Open an app's windows in a tab when their title contains some text.", [
-            app, .argument("text", .text, "Text in the title. Upper and lower case do not matter."), tab,
-        ], actions: [.addTitleRule]) { call in
+            app, .argument("text", .text, "Text in the title. Upper and lower case do not matter."), tab, area,
+        ], actions: [.addTitleRule, .setRuleArea]) { call in
             let tab = try call.normalTab()
-            return try onRules(call, .addTitleRule(try call.app(), contains: call.text("text")!, to: tab), "Matching windows open in tab \(call.label(tab)).")
+            let (app, text) = (try call.app(), call.text("text")!.trimmingCharacters(in: .whitespacesAndNewlines))
+            return try onTitleRule(call, .title(app, contains: text), in: tab, .addTitleRule(app, contains: text, to: tab), "Matching windows open in tab \(call.label(tab))")
         },
         command("app unassign", "Remove an app's rule for all windows, or one rule with --number or --title.", [app, number, title],
                 actions: [.unassignApp, .removeRule]) { call in

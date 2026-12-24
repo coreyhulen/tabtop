@@ -127,7 +127,11 @@ struct WindowItem: View {
     let isFocused: Bool
 
     var body: some View {
-        WindowLabel(model: model, window: window)
+        HStack(spacing: 4) {
+            WindowLabel(model: model, window: window)
+            Spacer(minLength: 0)
+            PinButton(model: model, window: window)
+        }
             .padding(.horizontal, 5).frame(height: 22).frame(maxWidth: .infinity, alignment: .leading)
             .background(model.selected == window ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             .modifier(WindowControls(model: model, window: window))
@@ -140,6 +144,7 @@ struct MiniWindow: View {
     let window: WindowID
     let size: CGSize
     let isFocused: Bool
+    var hasPin = true
 
     var body: some View {
         let isSelected = model.selected == window
@@ -157,11 +162,12 @@ struct MiniWindow: View {
 
     private func bar(isSelected: Bool) -> some View {
         HStack(spacing: 6) {
-            if size.width >= 100 {
+            if size.width >= 110 {
                 HStack(spacing: 3) { ForEach([Color.red, .yellow, .green], id: \.self) { Circle().fill($0.opacity(0.8)).frame(width: 6, height: 6) } }
             }
             WindowLabel(model: model, window: window, showsTitle: size.width >= 50)
             Spacer(minLength: 0)
+            if hasPin, size.width >= 50 { PinButton(model: model, window: window) }
         }
         .padding(.horizontal, size.width >= 50 ? 7 : 3).frame(height: Self.barHeight)
         .background(isSelected ? Color.accentColor.opacity(isFocused ? 0.45 : 0.25) : Color.primary.opacity(0.1))
@@ -181,6 +187,94 @@ struct MiniWindow: View {
     }
 }
 
+struct PinButton: View {
+    @ObservedObject var model: LayoutEditorModel
+    let window: WindowID
+
+    var body: some View {
+        if model.canPin(window) {
+            let isPinned = model.pin(of: window) != nil
+            Button { model.togglePin(window) } label: { PinPicture(isPinned: isPinned).contentShape(Rectangle()) }
+                .buttonStyle(.plain).help(model.pinExplanation(window))
+                .popover(isPresented: Binding(get: { model.pinning == window }, set: { if !$0, model.pinning == window { model.pinning = nil } }), arrowEdge: .bottom) {
+                    PinChooser(model: model, window: window)
+                }
+        }
+    }
+}
+
+struct PinPicture: View {
+    let isPinned: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4)
+        Image(systemName: isPinned ? "pin.fill" : "pin").font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(isPinned ? Color.white : Color.primary.opacity(0.75))
+            .offset(y: isPinned ? 0.5 : 0)
+            .frame(width: 18, height: 15)
+            .background {
+                if isPinned {
+                    shape.fill(Color.accentColor.shadow(.inner(color: .black.opacity(0.55), radius: 1.5, y: 1)))
+                } else {
+                    shape.fill(Color(nsColor: .controlColor)).shadow(color: .black.opacity(0.35), radius: 0.8, y: 0.6)
+                }
+            }
+            .overlay { shape.strokeBorder(Color.black.opacity(isPinned ? 0.3 : 0.12), lineWidth: 0.5) }
+    }
+}
+
+struct PinChooser: View {
+    private enum Kind { case launch, title }
+
+    @ObservedObject var model: LayoutEditorModel
+    let window: WindowID
+    @State private var kind = Kind.launch
+    @State private var number: Int
+    @State private var title: String
+
+    init(model: LayoutEditorModel, window: WindowID, byTitle: Bool = false) {
+        self.model = model
+        self.window = window
+        _kind = State(initialValue: byTitle ? .title : .launch)
+        _number = State(initialValue: model.launchNumber(of: window))
+        _title = State(initialValue: model.fullTitle(window))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(heading).font(.headline).lineLimit(1)
+            Picker("Which windows open here", selection: $kind) {
+                Text("By launch order").tag(Kind.launch)
+                Text("By title").tag(Kind.title)
+            }.pickerStyle(.segmented).labelsHidden()
+            if kind == .launch {
+                Picker("Window", selection: $number) {
+                    ForEach(model.launchChoices(for: window), id: \.number) { Text($0.title).tag($0.number) }
+                }.labelsHidden()
+                Text("Counted in the order \(model.appName(window)) opens its windows.").font(.system(size: 11)).foregroundStyle(.secondary)
+            } else {
+                TextField("Text in the title", text: $title).textFieldStyle(.roundedBorder).onSubmit(pin)
+                Text("Windows whose title contains this text. It has to fit this window too.").font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { model.pinning = nil }.keyboardShortcut(.cancelAction)
+                Button("Pin", action: pin).keyboardShortcut(.defaultAction).disabled(kind == .title && !model.canPin(window, title: title))
+            }
+        }.padding(14).frame(width: 280)
+    }
+
+    private var heading: String {
+        let place = model.area(of: window).map { ": \(model.preview.kind.areaTitle($0))" } ?? " to this tab"
+        return "Pin \(model.appName(window).shortened(to: 20))\(place)"
+    }
+
+    private func pin() {
+        if kind == .title { model.pin(window, title: title) } else { model.pin(window, number: number) }
+    }
+}
+
 struct WindowControls: ViewModifier {
     @ObservedObject var model: LayoutEditorModel
     let window: WindowID
@@ -196,10 +290,13 @@ struct WindowControls: ViewModifier {
             .help(isAway ? "\(model.label(window)). Minimized, hidden or full screen, so it takes no area now." : model.label(window))
             .contextMenu { menu }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window))
+            .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window) + (model.pin(of: window) == nil ? "" : " Pinned."))
             .accessibilityAddTraits(model.selected == window ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.select(window) }
-            .accessibilityActions { if canMove { actions } }
+            .accessibilityActions {
+                if model.canPin(window) { Button(model.pin(of: window) == nil ? "Pin" : "Unpin") { model.togglePin(window) } }
+                if canMove { actions }
+            }
     }
 
     @ViewBuilder private var actions: some View {
@@ -255,6 +352,10 @@ struct LayoutBoard: View {
         }
         if press.characters.lowercased() == "f", let window = model.selected {
             model.toggleFloating(window)
+            return .handled
+        }
+        if press.characters.lowercased() == "p", let window = model.selected {
+            model.togglePin(window)
             return .handled
         }
         return .ignored
@@ -341,7 +442,7 @@ struct LayoutBoard: View {
 
     @ViewBuilder private var lifted: some View {
         if let drag = model.drag {
-            MiniWindow(model: model, window: drag.window, size: CGSize(width: 124, height: 76), isFocused: isFocused).shadow(radius: 5, y: 2)
+            MiniWindow(model: model, window: drag.window, size: CGSize(width: 124, height: 76), isFocused: isFocused, hasPin: false).shadow(radius: 5, y: 2)
                 .position(x: drag.point.x, y: drag.point.y).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
@@ -418,7 +519,7 @@ struct LayoutEditorView: View {
             Divider()
             HStack {
                 Button("Reset", action: model.reset).help("Even columns of equal width")
-                Text("Arrows pick, ⇧ arrows move, ⌥ arrows stack, F floats.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text("Arrows pick, ⇧ moves, ⌥ stacks, F floats, P pins.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button("Done and Duplicate", action: model.saveAndDuplicate).help("Keep these changes, then make another tab with the same name, color and icon")
                 Button("Cancel", role: .cancel, action: model.cancel).keyboardShortcut(.cancelAction)
@@ -537,7 +638,7 @@ struct LayoutEditorView: View {
     private func chip(_ rule: LayoutEditorModel.Rule) -> some View {
         HStack(spacing: 2) {
             Menu {
-                if case .window = rule.rule, model.preview.isTiled {
+                if rule.takesArea, model.preview.isTiled {
                     Picker("Area", selection: Binding(get: { model.preview.kind.shownArea(rule.area) }, set: { model.setArea($0, for: rule.rule) })) {
                         Text("Any").tag(Int?.none)
                         ForEach(model.preview.kind.areaChoices(keeping: rule.area), id: \.area) { Text($0.title).tag(Int?.some($0.area)) }
