@@ -61,7 +61,13 @@ public struct LayoutDraft: Equatable {
         floats[window] = nil
         guard places != nil else { return }
         var new = Self.without(window, preview.places)
-        if new.count < preview.kind.capacity { new.insert([window], at: min(area - 1, new.count)) } else { new[min(area, new.count) - 1].append(window) }
+        if new.count < preview.kind.capacity {
+            new.insert([window], at: min(area - 1, new.count))
+        } else {
+            let slot = min(area, new.count) - 1
+            for other in new[slot] { floats[other] = true }
+            new[slot] = [window]
+        }
         places = new
     }
 

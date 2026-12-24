@@ -167,6 +167,87 @@ final class LayoutDraftTests: DeskTestCase {
         }
     }
 
+    private func rule(for window: WindowID, _ tab: TabID, _ desk: inout Desk) -> AppRule {
+        try! desk.perform(.assignWindow(window, to: tab))
+        let (app, slot) = desk.workspaces.slot(of: window)!
+        return .window(app, number: slot.number)
+    }
+
+    func testChoosingAnAreaAfterADragReplacesInsteadOfStacking() {
+        var (desk, tab) = tiled(3, .thirds)
+        let rule = rule(for: 3, tab, &desk)
+        var draft = LayoutDraft(tab: tab)
+        draft.float(3, from: shown(draft, desk))
+        draft.choose(.halves, from: shown(draft, desk))
+        draft.tile(1, .replace(1), from: shown(draft, desk))
+        XCTAssertEqual(shown(draft, desk).places, [[2], [1]])
+        draft.reserve(2, for: rule, window: 3, from: shown(draft, desk))
+        let preview = shown(draft, desk)
+        XCTAssertEqual(preview.places, [[2], [3]])
+        XCTAssertEqual(preview.floating, [1])
+        finish(draft, &desk)
+        XCTAssertEqual(desk.preview(of: tab), preview)
+        settle(&desk)
+        XCTAssertEqual(desk.preview(of: tab), preview)
+    }
+
+    func testDraggingAWindowOutOfItsChosenAreaStaysAfterDone() {
+        var (desk, tab) = tiled(3, .thirds)
+        let rule = rule(for: 3, tab, &desk)
+        var draft = LayoutDraft(tab: tab)
+        draft.reserve(3, for: rule, window: 3, from: shown(draft, desk))
+        draft.tile(3, .replace(0), from: shown(draft, desk))
+        let preview = shown(draft, desk)
+        XCTAssertEqual(preview.places, [[3], [2], [1]])
+        finish(draft, &desk)
+        settle(&desk)
+        XCTAssertEqual(desk.preview(of: tab), preview)
+    }
+
+    func testAFloatingWindowReplacesOneWithAChosenArea() {
+        var (desk, tab) = tiled(3, .thirds)
+        let rule = rule(for: 2, tab, &desk)
+        try! desk.perform(.setRuleArea(rule, 2))
+        var draft = LayoutDraft(tab: tab)
+        draft.float(3, from: shown(draft, desk))
+        draft.choose(.halves, from: shown(draft, desk))
+        XCTAssertEqual(shown(draft, desk).places, [[1], [2]])
+        draft.tile(3, .replace(1), from: shown(draft, desk))
+        let preview = shown(draft, desk)
+        XCTAssertEqual(preview.places, [[1], [3]])
+        XCTAssertEqual(preview.floating, [2])
+        finish(draft, &desk)
+        settle(&desk)
+        XCTAssertEqual(desk.preview(of: tab), preview)
+    }
+
+    func testRandomDragsAndAreasEndWhereThePreviewSaidAndNeverStack() {
+        var random = SeededRandom(seed: 11)
+        for round in 0..<150 {
+            let kind = LayoutKind.allCases.filter { $0 != .free }.randomElement(using: &random)!
+            var (desk, tab) = tiled(WindowID(kind.capacity) + 1, kind)
+            let rules = (1...WindowID(kind.capacity) + 1).map { ($0, rule(for: $0, tab, &desk)) }
+            var draft = LayoutDraft(tab: tab)
+            draft.float(shown(draft, desk).tiles.first { $0.windows.count > 1 }!.windows[0], from: shown(draft, desk))
+            for step in 0..<8 {
+                let preview = shown(draft, desk)
+                let id = (preview.places.flatMap { $0 } + preview.floating).randomElement(using: &random)!
+                switch Int.random(in: 0..<4, using: &random) {
+                case 0: draft.float(id, from: preview)
+                case 1: draft.reserve(Int.random(in: 1...kind.capacity, using: &random), for: rules.first { $0.0 == id }!.1, window: id, from: preview)
+                default:
+                    let point = CGPoint(x: .random(in: 0...2560, using: &random), y: .random(in: 25...1440, using: &random))
+                    if let drop = LayoutDraft.drop(id, at: point, in: preview) { draft.tile(id, drop, from: preview) }
+                }
+                XCTAssertTrue(shown(draft, desk).places.allSatisfy { $0.count == 1 }, "round \(round) step \(step) \(kind) \(shown(draft, desk).places)")
+            }
+            let preview = shown(draft, desk)
+            finish(draft, &desk)
+            checkRealResult(preview, "round \(round)")
+            XCTAssertEqual(desk.preview(of: tab), preview, "round \(round)")
+        }
+    }
+
     func testSwappingAndStackingWithoutTheMouse() {
         var (desk, tab) = tiled(3)
         let preview = desk.preview(of: tab)!
