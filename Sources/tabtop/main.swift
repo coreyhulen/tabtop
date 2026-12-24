@@ -4,15 +4,15 @@ import TileCore
 import TileEngine
 
 let usage = """
-tabtile: window-switching engine (step 1)
+tabtop: window-switching engine (step 1)
 
-  tabtile doctor                 Check permission, displays and conflicts. Moves nothing.
-  tabtile list                   Count the windows it can manage, per app. Moves nothing.
-  tabtile bench [--rounds N]     Time workspace switches with your open windows, then
+  tabtop doctor                 Check permission, displays and conflicts. Moves nothing.
+  tabtop list                   Count the windows it can manage, per app. Moves nothing.
+  tabtop bench [--rounds N]     Time workspace switches with your open windows, then
                                  put every window back. Default 20 rounds.
-  tabtile parktest               Park every window in three places, report how much still
+  tabtop parktest               Park every window in three places, report how much still
                                  shows, then put every window back.
-  tabtile restore                Bring windows back after a crash.
+  tabtop restore                Bring windows back after a crash.
 """
 
 func fail(_ message: String) -> Never {
@@ -40,10 +40,10 @@ func doctor() {
     print("macOS:          \(ProcessInfo.processInfo.operatingSystemVersionString)")
     print("Permission:     \(Engine.isTrusted ? "granted" : "MISSING")")
     print("AeroSpace:      \(Engine.isAeroSpaceRunning ? "RUNNING, quit it before bench" : "not running")")
-    print("TabTile app:    \(Engine.isAppRunning ? "running" : "not running")")
+    print("Tabtop app:    \(Engine.isAppRunning ? "running" : "not running")")
     print("Displays:       \(Engine.displays.count)")
     let parked = FileManager.default.fileExists(atPath: Journal.defaultURL.path)
-    let recovery = Engine.isAppRunning ? "saved while TabTile runs" : "NEEDED, open TabTile or run tabtile restore"
+    let recovery = Engine.isAppRunning ? "saved while Tabtop runs" : "NEEDED, open Tabtop or run tabtop restore"
     print("Crash recovery: \(parked ? recovery : "nothing to restore")")
 }
 
@@ -57,7 +57,7 @@ func list() {
 
 func restore() {
     requireTrust()
-    if Engine.isAppRunning { fail("TabTile is running and looks after your windows. Quit it to put them back.") }
+    if Engine.isAppRunning { fail("Tabtop is running and looks after your windows. Quit it to put them back.") }
     let journal: Journal
     do {
         guard let saved = try Journal.load(from: Journal.defaultURL) else { return print("Nothing to restore.") }
@@ -98,9 +98,9 @@ func parkingNote(_ move: Move, landed: CGPoint?, displays: [CGRect]) -> String? 
 func discoverForMoving() -> Engine {
     requireTrust()
     if Engine.isAeroSpaceRunning { fail("AeroSpace is running and would fight over the windows. Quit it first.") }
-    if Engine.isAppRunning { fail("TabTile is running. Quit it first.") }
+    if Engine.isAppRunning { fail("Tabtop is running. Quit it first.") }
     if FileManager.default.fileExists(atPath: Journal.defaultURL.path) {
-        fail("An earlier run did not finish. Run: tabtile restore")
+        fail("An earlier run did not finish. Run: tabtop restore")
     }
     let engine = Engine()
     engine.discover()
@@ -135,7 +135,7 @@ func movingSafely(_ engine: Engine, home: [Move], answerTimeout: Float = 0.1,
 
 func confirmRestored(_ stuck: [Move]) {
     guard stuck.isEmpty else {
-        fail("\(stuck.count) windows did not go back (\(Set(stuck.map(\.worker.name)).sorted().joined(separator: ", "))). Run: tabtile restore")
+        fail("\(stuck.count) windows did not go back (\(Set(stuck.map(\.worker.name)).sorted().joined(separator: ", "))). Run: tabtop restore")
     }
     do { try Journal.remove(at: Journal.defaultURL) } catch { fail("Could not clear saved positions: \(error)") }
     print("All windows are back where they were.")

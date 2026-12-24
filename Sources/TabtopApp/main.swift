@@ -1,5 +1,5 @@
 import AppKit
-import TabTileUI
+import TabtopUI
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

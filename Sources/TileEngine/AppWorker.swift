@@ -35,7 +35,7 @@ public final class AppWorker {
         let thread = Thread { [weak self] in
             while let job = self?.nextJob() { autoreleasepool { job() } }
         }
-        thread.name = "tabtile.\(name)"
+        thread.name = "tabtop.\(name)"
         thread.qualityOfService = .userInteractive
         thread.start()
     }

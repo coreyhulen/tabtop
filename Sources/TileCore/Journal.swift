@@ -38,7 +38,7 @@ public struct Journal: Codable, Equatable {
 
     public static var defaultURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/TabTile/journal.json")
+            .appendingPathComponent("Library/Application Support/Tabtop/journal.json")
     }
 
     public static func load(from url: URL) throws -> Journal? {

@@ -32,7 +32,7 @@ final class WindowManager {
 
     private let engine = Engine()
     private let store: StateStore
-    private let queue = DispatchQueue(label: "tabtile.switch", qos: .userInteractive, attributes: .concurrent)
+    private let queue = DispatchQueue(label: "tabtop.switch", qos: .userInteractive, attributes: .concurrent)
     private let focusEpoch = Epoch()
     private var sessions: [pid_t: Session] = [:]
     private var tokens: [NSObjectProtocol] = []

@@ -55,7 +55,7 @@ final class HotKeys {
         InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
         for (index, key) in HotKey.all.enumerated() {
             var reference: EventHotKeyRef?
-            let id = EventHotKeyID(signature: 0x54_42_54_4C, id: UInt32(index))
+            let id = EventHotKeyID(signature: 0x54_42_54_50, id: UInt32(index))
             let status = RegisterEventHotKey(UInt32(key.keyCode), UInt32(key.modifiers), id, GetApplicationEventTarget(), 0, &reference)
             if status == noErr, let reference { references.append(reference) } else { failed.append(key.label) }
         }

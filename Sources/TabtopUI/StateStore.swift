@@ -2,12 +2,12 @@ import Foundation
 import os
 import TileCore
 
-let log = Logger(subsystem: "com.coreyhulen.tabtile", category: "app")
-let switchLog = Logger(subsystem: "com.coreyhulen.tabtile", category: "switch")
+let log = Logger(subsystem: "com.coreyhulen.tabtop", category: "app")
+let switchLog = Logger(subsystem: "com.coreyhulen.tabtop", category: "switch")
 
 final class StateStore {
     private let url: URL
-    private let queue = DispatchQueue(label: "tabtile.state", qos: .utility)
+    private let queue = DispatchQueue(label: "tabtop.state", qos: .utility)
     private var pending: DispatchWorkItem?
 
     init(url: URL = Journal.defaultURL.deletingLastPathComponent().appendingPathComponent("tabs.json")) {

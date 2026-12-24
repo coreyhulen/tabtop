@@ -1,7 +1,7 @@
 import AppKit
 import TileCore
 import XCTest
-@testable import TabTileUI
+@testable import TabtopUI
 
 final class StripRenderTests: XCTestCase {
     private let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

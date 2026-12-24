@@ -34,7 +34,7 @@ public final class Engine {
 
     public init() {}
 
-    public static let appBundleID = "com.coreyhulen.tabtile"
+    public static let appBundleID = "com.coreyhulen.tabtop"
     public static let aeroSpaceBundleID = "bobko.aerospace"
 
     public static var isAppRunning: Bool {

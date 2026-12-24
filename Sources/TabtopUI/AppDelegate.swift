@@ -103,11 +103,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         blockedBy = reason
         blocker?.orderOut(nil)
         let window = BlockerWindow.make(
-            title: reason == .permission ? "TabTile Needs Your Permission" : "Quit AeroSpace First",
+            title: reason == .permission ? "Tabtop Needs Your Permission" : "Quit AeroSpace First",
             text: reason == .permission
-                ? "TabTile moves other apps' windows, so macOS asks you to allow it under Accessibility. "
-                    + "Turn on TabTile in the list and it carries on by itself."
-                : "AeroSpace and TabTile would fight over your windows. TabTile starts as soon as AeroSpace quits.",
+                ? "Tabtop moves other apps' windows, so macOS asks you to allow it under Accessibility. "
+                    + "Turn on Tabtop in the list and it carries on by itself."
+                : "AeroSpace and Tabtop would fight over your windows. Tabtop starts as soon as AeroSpace quits.",
             button: reason == .permission ? "Open Accessibility Settings" : nil
         ) {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -227,7 +227,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                 manager.act("reopen") { $0.workspaces.reopen() }
             },
             .separator(),
-            ActionItem("Quit TabTile and Put Windows Back") { NSApp.terminate(nil) },
+            ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) },
         ]), with: event, for: strip)
     }
 
@@ -272,7 +272,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func addStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "TabTile")
+        item.button?.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Tabtop")
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
@@ -299,7 +299,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             })
             menu.addItem(.separator())
         }
-        menu.addItem(ActionItem("Quit TabTile and Put Windows Back") { NSApp.terminate(nil) })
+        menu.addItem(ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) })
     }
 }
 
@@ -307,14 +307,14 @@ enum BlockerWindow {
     static func make(title: String, text: String, button: String?, action: @escaping () -> Void) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 180), styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
-        window.title = "TabTile"
+        window.title = "Tabtop"
         window.isReleasedWhenClosed = false
         let heading = NSTextField(labelWithString: title)
         heading.font = .boldSystemFont(ofSize: 15)
         let body = NSTextField(wrappingLabelWithString: text)
         body.preferredMaxLayoutWidth = 372
         var views: [NSView] = [heading, body]
-        let quit = ClosureButton("Quit TabTile") { NSApp.terminate(nil) }
+        let quit = ClosureButton("Quit Tabtop") { NSApp.terminate(nil) }
         let buttons = button.map { [quit, ClosureButton($0, isDefault: true, action)] } ?? [quit]
         views.append(NSStackView(views: buttons))
         let stack = NSStackView(views: views)
