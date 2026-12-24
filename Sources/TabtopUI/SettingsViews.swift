@@ -80,16 +80,16 @@ struct AppSettings: View {
                     TableColumn("App") { row in
                         HStack(spacing: 6) {
                             if let icon = model.look(row.rule.bundleID).icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
-                            Text(model.look(row.rule.bundleID).name).lineLimit(1)
-                        }
-                    }.width(min: 110, ideal: 140)
-                    TableColumn("Windows") { Text($0.rule.summary).lineLimit(1).help($0.rule.summary) }.width(min: 80, ideal: 120)
+                            Text(model.look(row.rule.bundleID).name).lineLimit(1).truncationMode(.middle)
+                        }.help(model.look(row.rule.bundleID).name)
+                    }.width(min: 100, ideal: 120)
+                    TableColumn("Windows") { Text($0.rule.summary).lineLimit(1).truncationMode(.middle).help($0.rule.summary) }.width(min: 80, ideal: 110)
                     TableColumn("Tab") { row in
                         Picker("Tab", selection: Binding(get: { row.tab }, set: { model.setTab($0, for: row.rule) })) {
                             if case .all = row.rule { Text("Any").tag(TabID?.none) }
-                            ForEach(model.state.tabs) { Text($0.name).tag(TabID?.some($0.id)) }
-                        }.labelsHidden()
-                    }.width(min: 110, ideal: 150)
+                            ForEach(model.state.tabs) { Text($0.name.shortened(to: 60)).tag(TabID?.some($0.id)) }
+                        }.labelsHidden().help(model.state.tabs.first { $0.id == row.tab }?.name ?? "Any tab")
+                    }.width(min: 110, ideal: 140)
                     TableColumn("Arrange") { row in
                         Picker("Arrange", selection: Binding(get: { row.floats }, set: { value in
                             model.change { $0.setFloats(row.rule, value) }
@@ -114,14 +114,14 @@ struct AppSettings: View {
                 HStack {
                     Picker("App", selection: $app) {
                         Text("Choose an app").tag(String?.none)
-                        ForEach(model.apps, id: \.bundleID) { Text($0.name).tag(String?.some($0.bundleID)) }
-                    }
+                        ForEach(model.apps, id: \.bundleID) { Text($0.name.shortened(to: 60)).tag(String?.some($0.bundleID)) }
+                    }.help(model.apps.first { $0.bundleID == app }?.name ?? "Choose an app")
                     Picker("Windows", selection: $kind) { ForEach(NewRuleKind.allCases) { Text($0.rawValue).tag($0) } }
                     if kind == .title { TextField("Text", text: $title).frame(width: 90) }
                     Picker("Tab", selection: $tab) {
                         Text("Choose a tab").tag(TabID?.none)
-                        ForEach(model.state.tabs) { Text($0.name).tag(TabID?.some($0.id)) }
-                    }
+                        ForEach(model.state.tabs) { Text($0.name.shortened(to: 60)).tag(TabID?.some($0.id)) }
+                    }.help(model.state.tabs.first { $0.id == tab }?.name ?? "Choose a tab")
                     Button("Add", action: add).disabled(!isComplete)
                 }.labelsHidden().padding(4)
             }
@@ -134,6 +134,14 @@ struct AppSettings: View {
         guard let app, let tab else { return }
         model.add(kind, app, title: title, tab: tab)
         title = ""
+    }
+}
+
+extension String {
+    func shortened(to limit: Int) -> String {
+        guard count > limit else { return self }
+        let half = (limit - 1) / 2
+        return prefix(limit - 1 - half) + "…" + suffix(half)
     }
 }
 
@@ -172,6 +180,7 @@ struct ShortcutSettings: View {
             HStack {
                 if let problem = model.shortcutProblem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Click a shortcut, then press the new keys. Esc cancels.").foregroundStyle(.secondary)
                 }

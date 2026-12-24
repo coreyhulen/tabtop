@@ -261,6 +261,32 @@ final class GroupedStripTests: XCTestCase {
         }
     }
 
+    func testTheIconsAtBothEndsAreNeverCovered() {
+        for width: CGFloat in [1280, 1512, 1728, 2560, 3440] {
+            for count in [1, 9, 20, 40, 60] {
+                for (height, collapsed) in [(StripLayout.compactHeight, false), (StripLayout.tallHeight, true)] {
+                    let groups = (0..<(count / 3)).map { StripGroup(group: named($0, collapsed), first: $0 * 3, count: 3) }
+                    let layout = StripLayout(width: width, count: count, groups: groups, hasOther: true, height: height)
+                    let name = "\(count) tabs in \(width)"
+                    let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+                    XCTAssertTrue(bounds.contains(layout.desktop) && bounds.contains(layout.settings), name)
+                    XCTAssertGreaterThanOrEqual(layout.tab(0).minX, layout.desktopArea.maxX, name)
+                    XCTAssertLessThanOrEqual(layout.plus.maxX, layout.other!.minX, name)
+                    XCTAssertLessThanOrEqual(layout.other!.maxX, layout.settingsArea.minX, name)
+                    XCTAssertEqual(layout.hit(CGPoint(x: width - 1, y: 1), activeIndex: 0), .settings, name)
+                    XCTAssertEqual(layout.hit(CGPoint(x: 1, y: 1), activeIndex: 0), .desktop, name)
+                }
+            }
+        }
+    }
+
+    private func named(_ index: Int, _ isCollapsed: Bool) -> TabGroup {
+        var group = TabGroup(color: .blue)
+        group.name = "A long group name \(index)"
+        group.isCollapsed = isCollapsed
+        return group
+    }
+
     func testHits() {
         let layout = strip(6, [(1, 2, true), (4, 2, false)])
         XCTAssertEqual(layout.hit(CGPoint(x: layout.chip(0).midX, y: 0), activeIndex: 0), .group(0))

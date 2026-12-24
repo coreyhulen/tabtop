@@ -160,7 +160,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             }
         }
         picker?.orderOut(nil)
-        settingsWindow?.show(on: screen)
+        settingsWindow?.show(on: screen, below: manager.desk.workspaces.settings.stripHeight)
     }
 
     static func editingMenu() -> NSMenu {
@@ -235,6 +235,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
             panel.setFrame(frame, display: true)
             panel.orderFrontRegardless()
+        }
+        if let settingsWindow, let screen = settingsWindow.screen ?? NSScreen.main {
+            settingsWindow.keep(in: screen.area(below: manager.desk.workspaces.settings.stripHeight))
         }
         updateStrips()
     }

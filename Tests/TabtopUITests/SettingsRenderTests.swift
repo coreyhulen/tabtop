@@ -42,29 +42,108 @@ final class SettingsTests: XCTestCase {
         return box
     }
 
-    func testEverySectionRendersInBothAppearances() throws {
+    private func crowdedModel(rules: Int = 14) -> SettingsModel {
+        let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
+        while desk.workspaces.strips[0].tabs.count < 9 { desk.workspaces.addTab() }
+        let tabs = desk.workspaces.strips[0].tabs.map(\.id)
+        let names = ["Visual Studio Code", "Parallels Desktop", "macOS VM", "Mattermost", "Adobe Creative Cloud Uninstaller Helper"]
+        for index in 0..<rules { desk.assignApp("app\(index)", to: tabs[index % 9]) }
+        desk.workspaces.addTitleRule(bundleID: "app1", contains: "Control Center of the main machine", tab: tabs[1])
+        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
+        let state = SettingsState(
+            settings: desk.workspaces.settings, rules: desk.workspaces.rules,
+            tabs: tabs.enumerated().map { .init(id: $1, name: "\($0 + 1). Chrome / iTerm2 / Obsidian / Visual Studio Code (Built-in Retina Display)") },
+            looks: Dictionary(uniqueKeysWithValues: (0..<rules).map { ("app\($0)", AppLook(name: names[$0 % 5], icon: icon)) }))
+        let model = SettingsModel(state: state, loginItem: LoginItem(status: { .needsApproval }, set: { _ in }), hasAccess: false,
+                                  accepts: { _ in true }, taken: { [] }) { _ in }
+        model.apps = names.map { InstalledApp(url: URL(fileURLWithPath: "/a"), name: $0 + " Application", bundleID: $0) }
+        model.shortcutProblem = "⌃⌘T is already used for “New tab”. Clear that one first."
+        return model
+    }
+
+    private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+
+    private func problems(in view: NSView, of root: NSView) -> [String] {
+        guard !view.isHidden else { return [] }
+        let frame = view.convert(view.bounds, to: root)
+        var found: [String] = []
+        if let scroll = view as? NSScrollView, let document = scroll.documentView, document.frame.width > scroll.contentView.bounds.width + 1 {
+            found.append("scrolls sideways: \(type(of: document)) \(document.frame.width) in \(scroll.contentView.bounds.width)")
+        }
+        if view is NSControl, !(view is NSScroller), !(view is NSTableView), frame.width > 0 {
+            if frame.minX < -1 || frame.maxX > root.bounds.maxX + 1 { found.append("cut off: \(type(of: view)) \(frame)") }
+            let isBelow = frame.minY < -1 || frame.maxY > root.bounds.maxY + 1
+            if isBelow, view.enclosingScrollView == nil { found.append("cannot be reached: \(type(of: view)) \(frame)") }
+        }
+        return found + view.subviews.flatMap { problems(in: $0, of: root) }
+    }
+
+    func testEverySectionFitsTheRealWindow() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../.build/strip-previews").standardizedFileURL
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let model = model(box())
-        model.shortcutProblem = "⌃⌘T is already used for “New tab”. Clear that one first."
-        for section in SettingsWindow.sections(model) {
-            for dark in [false, true] {
-                let window = NSWindow(contentRect: CGRect(origin: .zero, size: SettingsWindow.size), styleMask: [.titled], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
-                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                let view = NSHostingView(rootView: section.view.frame(width: SettingsWindow.size.width, height: SettingsWindow.size.height)
-                    .background(Color(nsColor: .windowBackgroundColor)))
-                window.contentView = view
-                RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-                view.layoutSubtreeIfNeeded()
-                let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-                view.cacheDisplay(in: view.bounds, to: bitmap)
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 982 - 38 - 32)
+        let cases: [(name: String, size: NSSize?, area: CGRect, dark: Bool)] = [
+            ("smallest", SettingsWindow.smallest, laptop, true), ("laptop", nil, laptop, false),
+            ("large", NSSize(width: 4000, height: 3000), laptop, true),
+        ]
+        for test in cases {
+            let settings = SettingsWindow(model: crowdedModel(), sizes: SizeMemory(load: { test.size }, save: { _ in })) {}
+            settings.window.appearance = NSAppearance(named: test.dark ? .darkAqua : .aqua)
+            settings.place(in: test.area)
+            let frame = settings.window.frame
+            XCTAssertTrue(test.area.contains(frame), "\(frame)")
+            let tabs = try XCTUnwrap(settings.window.contentViewController as? NSTabViewController)
+            for (index, item) in tabs.tabViewItems.enumerated() {
+                tabs.selectedTabViewItemIndex = index
+                settle()
+                let view = try XCTUnwrap(item.viewController?.view)
+                XCTAssertEqual(settings.window.frame, frame, "\(item.label) changed the window")
+                XCTAssertEqual(view.bounds.width, settings.window.contentView!.bounds.width, accuracy: 1)
+                XCTAssertGreaterThan(view.subviews.count, 0)
+                XCTAssertEqual(problems(in: view, of: view), [], "\(item.label) \(test.name)")
+                let whole = settings.window.contentView!.superview!
+                let bitmap = try XCTUnwrap(whole.bitmapImageRepForCachingDisplay(in: whole.bounds))
+                whole.cacheDisplay(in: whole.bounds, to: bitmap)
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                    .write(to: folder.appendingPathComponent("settings-\(section.name)-\(dark ? "dark" : "light").png"))
-                XCTAssertFalse(window.isVisible)
+                    .write(to: folder.appendingPathComponent("window-\(test.name)-\(index)-\(item.label).png"))
             }
+            XCTAssertFalse(settings.window.isVisible)
         }
+    }
+
+    func testTheFitCheckNoticesContentWiderThanItsWindow() {
+        let root = NSView(frame: CGRect(x: 0, y: 0, width: 500, height: 400))
+        root.addSubview(NSButton(frame: CGRect(x: 450, y: 10, width: 100, height: 20)))
+        root.addSubview(NSButton(frame: CGRect(x: 10, y: 390, width: 100, height: 20)))
+        XCTAssertEqual(problems(in: root, of: root).count, 2)
+    }
+
+    func testTheWindowStaysInsideTheAreaBelowTheStripAndRemembersItsSize() {
+        var saved: NSSize?
+        let settings = SettingsWindow(model: crowdedModel(), sizes: SizeMemory(load: { saved }, save: { saved = $0 })) {}
+        let laptop = CGRect(x: 0, y: 0, width: 1512, height: 912)
+        settings.place(in: laptop)
+        XCTAssertEqual(settings.window.contentRect(forFrameRect: settings.window.frame).size, SettingsWindow.size)
+        settings.window.setContentSize(NSSize(width: 900, height: 700))
+        settings.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification))
+        settings.place(in: laptop)
+        XCTAssertEqual(settings.window.contentRect(forFrameRect: settings.window.frame).size, NSSize(width: 900, height: 700))
+        settings.window.setFrameOrigin(CGPoint(x: 1400, y: 500))
+        settings.keep(in: laptop)
+        XCTAssertTrue(laptop.contains(settings.window.frame))
+        XCTAssertEqual(settings.windowWillUseStandardFrame(settings.window, defaultFrame: .zero), laptop)
+        let second = CGRect(x: -1280, y: 200, width: 1280, height: 640)
+        settings.keep(in: second)
+        XCTAssertTrue(second.contains(settings.window.frame))
+        settings.place(in: second)
+        XCTAssertTrue(second.contains(settings.window.frame))
+    }
+
+    func testLongNamesAreShortenedInTheMiddle() {
+        XCTAssertEqual("Notes".shortened(to: 10), "Notes")
+        XCTAssertEqual("1. Chrome / iTerm2".shortened(to: 11), "1. Ch…Term2")
     }
 
     func testLoginItemIsOnlyTouchedWhenAsked() {
