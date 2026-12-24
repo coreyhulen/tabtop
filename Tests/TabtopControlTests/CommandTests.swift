@@ -1,0 +1,371 @@
+import XCTest
+@testable import TabtopControl
+@testable import TileCore
+
+final class ParserTests: XCTestCase {
+    private func parse(_ words: String...) throws -> Invocation {
+        guard case .run(let invocation) = try CommandParser.parse(words) else { throw ControlError.failed("help") }
+        return invocation
+    }
+
+    private func message(_ words: String...) -> String {
+        do { _ = try CommandParser.parse(words); return "" } catch { return (error as? ControlError)?.message ?? "" }
+    }
+
+    func testOptionalTargetIsLeftOutFirst() throws {
+        XCTAssertEqual(try parse("tab", "rename", "Mail").arguments, ["name": ["Mail"]])
+        XCTAssertEqual(try parse("tab", "rename", "2", "Mail").arguments, ["tab": ["2"], "name": ["Mail"]])
+        XCTAssertEqual(try parse("app", "title-rule", "Chrome", "Jira").arguments, ["app": ["Chrome"], "text": ["Jira"]])
+    }
+
+    func testOptionsAndRepeats() throws {
+        XCTAssertEqual(try parse("layout", "widths", "50", "25", "25", "--tab=2", "--json"),
+                       Invocation(command: ["layout", "widths"], arguments: ["widths": ["50", "25", "25"], "tab": ["2"]], isJSON: true))
+        XCTAssertEqual(try parse("tab", "new", "--select", "--color", "red").arguments, ["select": [], "color": ["red"]])
+        XCTAssertEqual(try parse("tab", "new", "--", "--json").arguments, ["name": ["--json"]])
+    }
+
+    func testMistakesExplainThemselves() {
+        XCTAssertTrue(message("tab", "rename").contains("name is missing"))
+        XCTAssertTrue(message("tab", "rename", "1", "two", "words").contains("quotes"))
+        XCTAssertTrue(message("tab", "new", "--colour", "red").contains("no option --colour"))
+        XCTAssertTrue(message("tab", "new", "--color").contains("needs a value"))
+        XCTAssertTrue(message("tab", "new", "--color", "red", "--color", "blue").contains("twice"))
+        XCTAssertTrue(message("tab", "fly").contains("There is no “tab fly” command"))
+        XCTAssertTrue(message("fly").contains("There is no “fly” command"))
+        XCTAssertTrue(message("layout", "set", "spiral").contains("wide-plus-two"))
+        XCTAssertTrue(message("layout", "gap", "wide").contains("not a number"))
+        XCTAssertTrue(message("layout", "gap", "nan").contains("not a number"))
+        XCTAssertTrue(message("tab", "rename", "a\u{1b}[31m").contains("control characters"))
+        XCTAssertTrue(message("tab", "rename", String(repeating: "a", count: 1001)).contains("longer"))
+        XCTAssertTrue(message("layout", "heights", "50").contains("column is missing"))
+    }
+
+    func testHelpAtEachLevel() throws {
+        XCTAssertEqual(try CommandParser.parse([]), .help([]))
+        XCTAssertEqual(try CommandParser.parse(["tab"]), .help(["tab"]))
+        XCTAssertEqual(try CommandParser.parse(["tab", "--help"]), .help(["tab"]))
+        XCTAssertEqual(try CommandParser.parse(["tab", "new", "-h"]), .help(["tab", "new"]))
+        XCTAssertEqual(try CommandParser.parse(["help", "tab", "new"]), .help(["tab", "new"]))
+        for command in Commands.all { XCTAssertTrue(Help.text(command.path).contains(command.usage), command.name) }
+        for topic in Help.topics() { XCTAssertTrue(Help.text([]).contains("  \(topic) "), topic) }
+        XCTAssertTrue(Help.text(["tab"]).contains("rename"))
+    }
+
+    func testCommandsAreWellFormed() {
+        XCTAssertEqual(Set(Commands.all.map(\.name)).count, Commands.all.count)
+        for command in Commands.all {
+            XCTAssertEqual(Set(command.parameters.map(\.name)).count, command.parameters.count, command.name)
+            XCTAssertFalse(command.changesThings && command.place != .app, command.name)
+            XCTAssertLessThanOrEqual(command.parameters.filter { $0.style == .argument && !$0.isRequired }.count, 1, command.name)
+        }
+    }
+
+    func testReadmeHoldsTheReference() throws {
+        let readme = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("README.md")
+        XCTAssertTrue(try String(contentsOf: readme, encoding: .utf8).contains("<!-- commands -->\n\(Help.markdown)<!-- end of commands -->"),
+                      "Put the output of “tabtop reference” in the README.")
+    }
+
+    func testZshCompletionLoads() throws {
+        let zsh = Process()
+        zsh.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        zsh.arguments = ["-f", "-c", Help.zsh.replacingOccurrences(of: "compdef _tabtop tabtop", with: "whence -w _tabtop")]
+        let output = Pipe()
+        zsh.standardOutput = output
+        zsh.standardError = output
+        try zsh.run()
+        zsh.waitUntilExit()
+        XCTAssertEqual(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), "_tabtop: function\n")
+    }
+}
+
+final class CoverageTests: ControlTestCase {
+    private static let sameAsAnotherAction: [Action.Kind] = [.newTabFromActive]
+
+    func testEveryActionInTheAppHasACommand() {
+        let covered = Set(Commands.all.flatMap(\.actions))
+        XCTAssertEqual(Action.Kind.allCases.filter { !covered.contains($0) }, [])
+    }
+
+    private static let samples: [[String]] = [
+        ["tab", "new", "Work", "--color", "#123456", "--icon", "star.fill", "--group", "G", "--select"], ["tab", "next"], ["tab", "previous"], ["tab", "select", "2"],
+        ["tab", "close", "3"], ["tab", "close-others", "2"], ["tab", "close-right", "1"], ["tab", "rename", "2", "X"], ["tab", "use-app-names", "2"],
+        ["tab", "color", "2", "#abcdef"], ["tab", "icon", "2", "🎉"], ["tab", "move", "2", "1"], ["tab", "move", "2", "right"],
+        ["tab", "duplicate", "2", "--select"], ["tab", "send", "2", "2"],
+        ["group", "new", "3", "--name", "N", "--color", "#111111", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
+        ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "icon", "G", "🎉"],
+        ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
+        ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
+        ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
+        ["window", "always-float", "1", "on"],
+        ["layout", "set", "grid"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
+        ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
+        ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
+        ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
+        ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
+        ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
+        ["settings", "set", "strip-height", "regular"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
+        ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"],
+    ]
+
+    private func prepare() {
+        host = TestHost()
+        ok("tab", "new", "Two")
+        ok("tab", "new", "Three")
+        ok("group", "new", "2", "--name", "G")
+        ok("app", "assign", "Chrome", "1")
+        ok("app", "assign-window", "Chrome", "1", "--window", "1")
+        host.performed = []
+    }
+
+    func testEveryCommandDoesTheActionsItLists() throws {
+        var seen: [String: Set<Action.Kind>] = [:]
+        for words in Self.samples {
+            prepare()
+            let response = try respond(words)
+            XCTAssertNil(response.error, "\(words)")
+            seen[words.prefix(2).joined(separator: " "), default: []].formUnion(host.performed.map(\.kind))
+        }
+        prepare()
+        ok("tab", "close", "3")
+        ok("tab", "reopen")
+        ok("config", "import", try host.desk.config.encoded())
+        ok("app", "assign", "Mail", "1")
+        ok("app", "always-float", "Mail", "on")
+        ok("app", "unassign", "Mail")
+        seen["app unassign", default: []].insert(host.performed.last!.kind)
+        seen["tab reopen"] = Set(host.performed.map(\.kind))
+        seen["config import"] = seen["tab reopen"]
+        for command in Commands.all where command.changesThings {
+            let missing = Set(command.actions).subtracting(seen[command.name] ?? []).subtracting(Self.sameAsAnotherAction)
+            XCTAssertEqual(missing, [], command.name)
+            let hidden = (seen[command.name] ?? []).subtracting(command.actions)
+            XCTAssertTrue(hidden.isEmpty || ["tab reopen", "config import"].contains(command.name), "\(command.name) also does \(hidden)")
+        }
+    }
+
+    private func respond(_ words: [String]) throws -> Response {
+        guard case .run(let invocation) = try CommandParser.parse(words) else { return Response() }
+        return ControlService(host: host).respond(to: Request(invocation))
+    }
+
+    func testNewTabShortcutHasAnEqualCommand() throws {
+        prepare()
+        ok("tab", "select", "2")
+        var shortcut = host.desk
+        try shortcut.perform(.newTabFromActive)
+        ok("tab", "new", "--after", "current", "--select")
+        func shape(_ desk: Desk) -> [[String]] { desk.workspaces.strips[0].tabs.map { [$0.name, $0.group?.uuidString ?? "", "\($0.id == desk.workspaces.strips[0].activeID)"] } }
+        XCTAssertEqual(shape(shortcut), shape(host.desk))
+    }
+
+    func testOnlyListedCommandsAskForFocus() throws {
+        let allowed: Set = ["tab new", "tab next", "tab previous", "tab select", "tab duplicate", "group new-tab", "window focus", "app open", "settings open"]
+        for words in Self.samples {
+            prepare()
+            host.focusAsked = 0
+            _ = try respond(words)
+            let name = words.prefix(2).joined(separator: " ")
+            XCTAssertEqual(host.focusAsked > 0, allowed.contains(name), "\(words)")
+        }
+        prepare()
+        host.focusAsked = 0
+        ok("tab", "new", "Quiet")
+        XCTAssertEqual(host.focusAsked, 0)
+    }
+}
+
+final class CommandTests: ControlTestCase {
+    func testNewTabStaysInTheBackground() {
+        let active = host.desk.workspaces.strips[0].activeID
+        let made = ok("tab", "new", "Work", "--color", "#123456", "--icon", "🎉")
+        XCTAssertEqual(made["name"], "Work")
+        XCTAssertEqual(made["color"], "#123456")
+        XCTAssertEqual(made["icon"], "🎉")
+        XCTAssertEqual(made["number"], 2)
+        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, active)
+        XCTAssertEqual(host.desk.workspaces.settings.recentColors.map(\.name), ["#123456"])
+    }
+
+    func testABadOptionMakesNoTab() {
+        let before = host.desk.workspaces
+        XCTAssertEqual(code(run("tab", "new", "Work", "--color", "blurple")), "usage")
+        XCTAssertEqual(code(run("tab", "new", "Work", "--icon", "no.such.icon")), "usage")
+        XCTAssertEqual(code(run("tab", "new", "Work", "--group", "nope")), "not_found")
+        XCTAssertEqual(host.desk.workspaces, before)
+        XCTAssertEqual(host.performed, [])
+    }
+
+    func testNamingATab() {
+        ok("tab", "new", "1")
+        ok("tab", "new", "current")
+        XCTAssertEqual(ok("tab", "color", "1", "red")["number"], 1)
+        XCTAssertEqual(ok("tab", "color", "name:1", "red")["number"], 2)
+        XCTAssertEqual(ok("tab", "color", "current", "red")["number"], 1)
+        XCTAssertEqual(ok("tab", "color", "last", "red")["number"], 3)
+        XCTAssertEqual(ok("tab", "color", "id:" + id(3).uuidString, "none")["color"], .null)
+    }
+
+    func testAmbiguousNamesChangeNothing() {
+        ok("tab", "new", "Mail")
+        ok("tab", "new", "mail")
+        let before = host.desk.workspaces
+        let answer = run("tab", "close", "Mail")
+        XCTAssertEqual(code(answer), "ambiguous")
+        XCTAssertTrue(answer.error!.message.contains("1:2 “Mail”") && answer.error!.message.contains("1:3 “mail”"), answer.error!.message)
+        XCTAssertEqual(host.desk.workspaces, before)
+        ok("tab", "rename", id(3).uuidString, "Post")
+        ok("tab", "rename", String(id(2).uuidString.prefix(8)).lowercased(), "Letters")
+        XCTAssertEqual(Array(tabNames.suffix(2)), ["Letters", "Post"])
+        XCTAssertEqual(code(run("app", "assign", "Twin", "2")), "ambiguous")
+        XCTAssertEqual(code(run("window", "float", "Chrome")), "ambiguous")
+        ok("window", "float", "Mail")
+    }
+
+    func testTabsOnAnotherDisplay() {
+        ok("tab", "new", "Away", "--display", "2")
+        XCTAssertEqual(host.desk.workspaces.strips[1].tabs.map(\.name).last, "Away")
+        ok("tab", "rename", "2:2", "Far")
+        XCTAssertEqual(host.desk.workspaces.strips[1].tabs[1].name, "Far")
+        XCTAssertEqual(code(run("tab", "select", "2:9")), "not_found")
+        XCTAssertEqual(code(run("tab", "select", "9:1")), "not_found")
+        XCTAssertEqual(code(run("tab", "select", "0")), "not_found")
+    }
+
+    func testAppNamesCanBeUsedForTabs() {
+        let name = ok("tab", "list").array![0]["name"]!.string!
+        XCTAssertTrue(name.contains("Mail") && name.contains("Chrome"), name)
+        XCTAssertEqual(ok("tab", "color", name, "red")["number"], 1)
+    }
+
+    func testRefusals() {
+        XCTAssertEqual(code(run("tab", "close")), "refused")
+        XCTAssertEqual(code(run("tab", "reopen")), "refused")
+        XCTAssertEqual(code(run("tab", "select", "other")), "refused")
+        XCTAssertEqual(code(run("tab", "rename", "other", "X")), "refused")
+        XCTAssertEqual(code(run("app", "assign", "Finder", "1")), "refused")
+        XCTAssertEqual(code(run("app", "assign", "Nothing Like This", "1")), "not_found")
+        XCTAssertEqual(code(run("app", "unassign", "Mail")), "refused")
+        XCTAssertEqual(code(run("layout", "gap", "500")), "refused")
+        XCTAssertEqual(code(run("layout", "gap", "-1")), "refused")
+        XCTAssertEqual(code(run("layout", "widths", "0", "0", "0")), "refused")
+        XCTAssertEqual(code(run("layout", "widths", "1", "1")), "refused")
+        XCTAssertEqual(code(run("shortcuts", "set", "newTab", "t")), "refused")
+        XCTAssertEqual(code(run("settings", "set", "strip-height", "huge")), "usage")
+        XCTAssertEqual(code(run("window", "focus", "99")), "not_found")
+        XCTAssertEqual(code(run("group", "rename", "X")), "not_found")
+        XCTAssertEqual(host.performed, [])
+    }
+
+    func testLayoutSizes() {
+        let shown = ok("layout", "widths", "2", "1", "1")
+        XCTAssertEqual(shown["widths"], .array([.number(50), .number(25), .number(25)]))
+        XCTAssertEqual(ok("layout", "get")["widths"], shown["widths"])
+    }
+
+    func testSettingsRoundTrip() {
+        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on")] {
+            ok("settings", "set", name, value)
+            XCTAssertEqual(ok("settings", "get", name), .string(value))
+        }
+        XCTAssertEqual(ok("settings", "list").array!.count, 5)
+    }
+
+    func testTitlesOnlyWhenAsked() {
+        host.titles = [1: "Secret plans"]
+        XCTAssertFalse(ok("window", "list").text().contains("title"))
+        XCTAssertTrue(ok("window", "list", "--titles").text().contains("Secret plans"))
+        XCTAssertFalse(ControlService(host: host).state.text().contains("Secret"))
+    }
+
+    func testMovingInAndOutOfGroups() {
+        ["B", "C", "D"].forEach { ok("tab", "new", $0) }
+        ok("group", "new", "B", "--name", "G")
+        ok("group", "add", "C", "G")
+        ok("tab", "move", "D", "3")
+        XCTAssertEqual(tabNames.dropFirst(), ["B", "D", "C"])
+        XCTAssertNotNil(host.desk.workspaces.tab(id(3))?.group)
+        ok("tab", "move", "D", "1")
+        XCTAssertNil(host.desk.workspaces.tab(id(1))?.group)
+        ok("tab", "move", "D", "99", "--group", "G")
+        XCTAssertEqual(tabNames.dropFirst(), ["B", "C", "D"])
+        XCTAssertNotNil(host.desk.workspaces.tab(id(4))?.group)
+    }
+
+    func testUnknownCommandsFromTheSocketAreRefused() {
+        let service = ControlService(host: host)
+        func respond(_ command: [String], _ arguments: [String: [String]] = [:], version: Int = 1) -> String? {
+            var request = Request(Invocation(command: command, arguments: arguments))
+            request.version = version
+            return service.respond(to: request).error?.code
+        }
+        XCTAssertEqual(respond(["fly"]), "usage")
+        XCTAssertEqual(respond(["bench"]), "usage")
+        XCTAssertEqual(respond(["tab", "rename"]), "usage")
+        XCTAssertEqual(respond(["tab", "list"], ["x": ["y"]]), "usage")
+        XCTAssertEqual(respond(["tab", "rename"], ["name": []]), "usage")
+        XCTAssertEqual(respond(["tab", "rename"], ["name": ["a", "b"]]), "usage")
+        XCTAssertEqual(respond(["tab", "list"], version: 2), "failed")
+        XCTAssertNil(respond(["tab", "list"]))
+    }
+}
+
+final class ConfigCommandTests: ControlTestCase {
+    private func fill() {
+        ok("layout", "widths", "60", "20", "20")
+        ["B", "C", "D"].forEach { ok("tab", "new", $0, "--color", "#445566") }
+        ok("group", "new", "B", "--name", "G", "--icon", "🎉")
+        ok("app", "assign", "Chrome", "B")
+        ok("app", "assign-window", "Chrome", "C")
+        ok("app", "title-rule", "Mail", "Inbox", "D")
+        ok("app", "switch", "Mail", "off")
+        ok("layout", "set", "C", "grid")
+        ok("settings", "set", "new-tab-gap", "12")
+        ok("shortcuts", "clear", "newTab")
+    }
+
+    func testRoundTripOntoAFreshSetup() throws {
+        fill()
+        let text = try host.desk.config.encoded()
+        host = TestHost()
+        ok("config", "import", text)
+        XCTAssertEqual(try host.desk.config.encoded(), text)
+        ok("config", "import", text)
+        XCTAssertEqual(try host.desk.config.encoded(), text)
+        XCTAssertEqual(host.desk.workspaces.windows.count, 3)
+    }
+
+    func testBadConfigsChangeNothing() throws {
+        fill()
+        let good = try host.desk.config.encoded()
+        let bad = [
+            "", "{", "[]", "{\"version\":2}", "{\"version\":1,\"displays\":[]}", "{\"version\":1,\"displays\":[{\"id\":\"A\",\"tabs\":[]}]}",
+            good.replacingOccurrences(of: "\"grid\"", with: "\"spiral\""), good.replacingOccurrences(of: "🎉", with: "no.such.icon"),
+            good.replacingOccurrences(of: "#445566", with: "#44"), good.replacingOccurrences(of: "\"titleContains\" : \"Inbox\"", with: "\"titleContains\" : \" \""),
+            good.replacingOccurrences(of: "\"newTabGap\" : 12", with: "\"newTabGap\" : 1200"),
+            good.replacingOccurrences(of: "\"app\" : \"com.apple.mail\"", with: "\"app\" : \"com.apple.finder\""),
+        ]
+        let before = host.desk.workspaces
+        for text in bad {
+            XCTAssertNotEqual(text, good)
+            XCTAssertEqual(code(run("config", "import", text)), "refused", String(text.prefix(40)))
+            XCTAssertEqual(host.desk.workspaces, before)
+        }
+        XCTAssertFalse(host.performed.contains { $0.kind == .applyConfig })
+    }
+
+    func testAShortcutMacOSUsesIsRefused() {
+        host.taken = [Shortcut(text: "ctrl+cmd+y")!]
+        let before = host.desk.workspaces
+        XCTAssertEqual(code(run("shortcuts", "set", "newTab", "ctrl+cmd+y")), "refused")
+        XCTAssertEqual(code(run("config", "import", "{\"version\":1,\"shortcuts\":{\"newTab\":\"ctrl+cmd+y\"}}")), "refused")
+        XCTAssertEqual(host.desk.workspaces, before)
+    }
+
+    func testDryRunChangesNothing() throws {
+        let before = host.desk.workspaces
+        XCTAssertEqual(ok("config", "import", "{\"version\":1,\"settings\":{\"stripHeight\":\"regular\",\"switchToOpenedApps\":false,\"newTabLayout\":\"grid\",\"newTabGap\":4}}", "--dry-run"), true)
+        XCTAssertEqual(host.desk.workspaces, before)
+    }
+}

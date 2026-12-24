@@ -27,6 +27,8 @@ struct IconCatalog {
 
     static func exists(_ icon: String) -> Bool { isEmoji(icon) || NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil }
 
+    static func isUsable(_ icon: String) -> Bool { isEmoji(icon) ? typedEmoji(icon)?.icon == icon : exists(icon) }
+
     private static func findSymbols(in folder: URL) -> [IconChoice] {
         func read(_ file: String) -> Any? {
             (try? Data(contentsOf: folder.appendingPathComponent(file))).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) }

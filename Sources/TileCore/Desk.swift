@@ -164,6 +164,12 @@ public struct Desk {
         for entry in journal?.entries ?? [] { recovered[entry.windowID] = entry }
     }
 
+    public init(saved: SavedDesk?) {
+        let known = saved?.workspaces.strips.map(\.display) ?? []
+        let areas = (known.isEmpty ? ["display"] : known).map { DisplayArea(id: $0, bounds: .zero, usable: .zero) }
+        self.init(displays: areas, saved: saved)
+    }
+
     public var saved: SavedDesk {
         var copy = workspaces
         for record in records.values { copy.remember(fingerprint(of: record), for: record.info.id) }
@@ -815,15 +821,55 @@ public struct Desk {
         return (id, tab)
     }
 
-    public mutating func toggleMaximized() {
-        guard let (id, tab) = focusedInView, records[id]?.info.isResizable == true else { return }
-        editLayout(of: tab) { $0.maximized = $0.maximized == id ? nil : id }
+    public var focusedWindow: WindowID? { focusedInView?.id }
+
+    public func isMaximized(_ id: WindowID) -> Bool { workspaces.windows[id].map { workspaces.layout(of: $0).maximized == id } ?? false }
+
+    mutating func setMaximized(_ id: WindowID, _ value: Bool) -> Bool {
+        guard let tab = workspaces.windows[id], !workspaces.isOther(tab), records[id]?.info.isResizable == true else { return false }
+        if value || isMaximized(id) { editLayout(of: tab) { $0.maximized = value ? id : nil } }
+        return true
     }
 
-    public mutating func toggleFloating() {
-        guard let (id, tab) = focusedInView, canFloat(id) else { return }
-        editLayout(of: tab) { $0.maximized = nil }
-        setFloating(id, !workspaces.layout(of: tab).floating.contains(id))
+    mutating func toggleMaximized() {
+        if let id = focusedWindow { _ = setMaximized(id, !isMaximized(id)) }
+    }
+
+    mutating func toggleFloating() {
+        if let id = focusedWindow, canFloat(id) { setFloating(id, !isFloating(id)) }
+    }
+
+    public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? {
+        let count = visibleSlots(in: tab)
+        guard count > 0 else { return nil }
+        let shares = workspaces.layout(of: tab).currentShares(setup, count)
+        return (shares.columns, shares.rows)
+    }
+
+    private func visibleSlots(in tab: TabID) -> Int {
+        workspaces.layout(of: tab).slots.filter { $0.contains { records[$0]?.isPresent == true } }.count
+    }
+
+    mutating func setShares(_ sizes: [CGFloat], column: Int?, of tab: TabID) throws {
+        let count = visibleSlots(in: tab)
+        guard count > 0, workspaces.layout(of: tab).kind != .free else { throw ActionError.refused("That tab has no tiled windows.") }
+        guard sizes.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw ActionError.refused("Every size must be more than 0.") }
+        let setup = setup
+        var shares = workspaces.layout(of: tab).currentShares(setup, count)
+        let total = sizes.reduce(0, +)
+        if let column {
+            guard shares.rows.indices.contains(column) else { throw ActionError.refused("That tab has \(shares.rows.count) columns.") }
+            guard shares.rows[column].count == sizes.count else {
+                throw ActionError.refused("That column has \(shares.rows[column].count) rows, so give that many heights.")
+            }
+            shares.rows[column] = sizes.map { $0 / total }
+        } else {
+            guard shares.columns.count == sizes.count else {
+                throw ActionError.refused("Give one width for each column. That tab has \(shares.columns.count).")
+            }
+            shares.columns = sizes.map { $0 / total }
+        }
+        editLayout(of: tab) { $0.setShares(shares, setup, count) }
     }
 
     private func front(of slot: [WindowID]) -> WindowID? {

@@ -1,6 +1,7 @@
 import AppKit
 import ServiceManagement
 import SwiftUI
+import TabtopControl
 import TileCore
 import TileEngine
 
@@ -48,12 +49,12 @@ final class SettingsModel: ObservableObject {
     @Published var apps: [InstalledApp]
     @Published var login: LoginItem.Status
     @Published var loginProblem: String?
+    @Published var commandNote: String?
     @Published var recording: ShortcutAction?
     @Published var shortcutProblem: String?
     @Published var hasAccess: Bool
 
-    let change: (_ change: @escaping (inout Desk) -> Void) -> Void
-    var sortTitles: (String) -> Void = { _ in }
+    let perform: (Action) -> Void
     var pauseShortcuts: (Bool) -> Void = { _ in }
     private let loginItem: LoginItem
     private let accepts: (Shortcut) -> Bool
@@ -62,14 +63,14 @@ final class SettingsModel: ObservableObject {
 
     init(state: SettingsState, apps: [InstalledApp] = [], loginItem: LoginItem = .real, hasAccess: Bool = Engine.isTrusted,
          accepts: @escaping (Shortcut) -> Bool = HotKeys.accepts, taken: @escaping () -> Set<Shortcut> = HotKeys.usedByMacOS,
-         change: @escaping (_ change: @escaping (inout Desk) -> Void) -> Void) {
+         perform: @escaping (Action) -> Void) {
         self.state = state
         self.apps = apps
         self.loginItem = loginItem
         self.hasAccess = hasAccess
         self.accepts = accepts
         self.taken = taken
-        self.change = change
+        self.perform = perform
         login = loginItem.status()
     }
 
@@ -84,25 +85,28 @@ final class SettingsModel: ObservableObject {
         login = loginItem.status()
     }
 
-    func setting<Value>(_ path: WritableKeyPath<Preferences, Value>) -> Binding<Value> {
-        Binding(get: { self.state.settings[keyPath: path] },
-                set: { value in self.change { $0.changeSettings { $0[keyPath: path] = value } } })
+    func installCommand() {
+        let command = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(CommandLink.name)")
+        do { commandNote = try CommandLink.install(command: command, path: CommandLink.pathsMacOSUses()) } catch let error as ControlError {
+            commandNote = error.message
+        } catch { commandNote = error.localizedDescription }
+    }
+
+    func setting<Value>(_ path: KeyPath<Preferences, Value>, _ change: @escaping (Value) -> SettingChange) -> Binding<Value> {
+        Binding(get: { self.state.settings[keyPath: path] }, set: { self.perform(.change(change($0))) })
     }
 
     func look(_ bundleID: String) -> AppLook { state.looks[bundleID] ?? AppLook(name: bundleID, icon: nil) }
 
     func setTab(_ tab: TabID?, for rule: AppRule) {
-        change { $0.setTab(tab, for: rule) }
-        if case .title(let bundleID, _) = rule { sortTitles(bundleID) }
+        if let tab { perform(.moveRule(rule, to: tab)) } else if case .all(let bundleID) = rule { perform(.unassignApp(bundleID)) }
     }
 
     func add(_ kind: NewRuleKind, _ bundleID: String, title: String, tab: TabID) {
         switch kind {
-        case .all: change { $0.assignApp(bundleID, to: tab) }
-        case .window: change { $0.addWindowRule(bundleID, to: tab) }
-        case .title:
-            change { $0.workspaces.addTitleRule(bundleID: bundleID, contains: title, tab: tab) }
-            sortTitles(bundleID)
+        case .all: perform(.assignApp(bundleID, to: tab))
+        case .window: perform(.addWindowRule(bundleID, to: tab))
+        case .title: perform(.addTitleRule(bundleID, contains: title, to: tab))
         }
     }
 
@@ -145,28 +149,19 @@ final class SettingsModel: ObservableObject {
             try shortcuts.set(shortcut, for: action)
             if taken().contains(shortcut) { throw Shortcuts.Problem.usedByMacOS }
             if !accepts(shortcut) { throw Shortcuts.Problem.refused }
-            change { $0.changeSettings { $0.shortcuts = shortcuts } }
+            perform(.setShortcut(action, shortcut))
         } catch {
-            shortcutProblem = Self.explain(error as? Shortcuts.Problem ?? .refused, shortcut)
-        }
-    }
-
-    private static func explain(_ problem: Shortcuts.Problem, _ shortcut: Shortcut) -> String {
-        switch problem {
-        case .tooPlain: return "\(shortcut.label) would block normal typing. Use at least two of ⌃ ⌥ ⇧ ⌘, including ⌃ or ⌘."
-        case .used(let action): return "\(shortcut.label) is already used for “\(action.title)”. Clear that one first."
-        case .usedByMacOS: return "macOS already uses \(shortcut.label). Nothing was changed."
-        case .refused: return "macOS did not accept \(shortcut.label). Nothing was changed."
+            shortcutProblem = (error as? Shortcuts.Problem ?? .refused).explained(shortcut)
         }
     }
 
     func clear(_ action: ShortcutAction) {
         shortcutProblem = nil
-        change { $0.changeSettings { $0.shortcuts.clear(action) } }
+        perform(.clearShortcut(action))
     }
 
     func restoreShortcuts() {
         shortcutProblem = nil
-        change { $0.changeSettings { $0.shortcuts = Shortcuts() } }
+        perform(.resetShortcuts)
     }
 }

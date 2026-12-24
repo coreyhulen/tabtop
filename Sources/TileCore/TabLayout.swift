@@ -121,7 +121,9 @@ public struct TabLayout: Codable, Equatable {
 
     private func key(_ setup: String, _ count: Int) -> String { "\(setup)/\(kind.rawValue)/\(count)" }
 
-    private func currentShares(_ setup: String, _ count: Int) -> Shares {
+    mutating func setShares(_ new: Shares, _ setup: String, _ count: Int) { shares[key(setup, count)] = new }
+
+    func currentShares(_ setup: String, _ count: Int) -> Shares {
         if let saved = shares[key(setup, count)], saved.fits(kind.columns(for: count)) { return saved }
         return .standard(kind, count)
     }
@@ -233,4 +235,8 @@ public struct TabLayout: Codable, Equatable {
         }
         return best?.id
     }
+}
+
+extension Shares {
+    var isUsable: Bool { !columns.isEmpty && columns.count == rows.count && (columns + rows.joined()).allSatisfy { $0.isFinite && $0 > 0 } && rows.allSatisfy { !$0.isEmpty } }
 }

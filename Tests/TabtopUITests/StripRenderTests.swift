@@ -240,13 +240,13 @@ final class TabMenuTests: XCTestCase {
         return desk
     }
 
-    private func menu(displays: Int = 1, _ desk: Desk? = nil, change: @escaping (@escaping (inout Desk) -> Void) -> Void = { _ in }) -> NSMenu {
+    private func menu(displays: Int = 1, _ desk: Desk? = nil, act: @escaping (Action) -> Void = { _ in }) -> NSMenu {
         let desk = desk ?? self.desk()
         let tab = desk.workspaces.strips[0].tabs[0]
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
         return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
                               currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              windows: windows, act: { change($1) }, bringToFront: { id in change { $0.bringToFront(id) } }, rename: {}, nameNewGroup: { _ in }, addTitleRule: {}, pickColor: {}, pickIcon: {}).build()
+                              windows: windows, act: act, rename: {}, newGroup: { act(.newGroup(tab.id)) }, addTitleRule: {}, pickColor: {}, pickIcon: {}).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
@@ -262,12 +262,12 @@ final class TabMenuTests: XCTestCase {
         let tab = desk.workspaces.strips[0].tabs[0].id
         XCTAssertNil(menu(desk).item(withTitle: "Remove from Group"))
         XCTAssertEqual(menu(desk).item(withTitle: "Add Tab to Group")?.isEnabled, false)
-        press(menu(desk) { $0(&desk) }.item(withTitle: "Add Tab to New Group"))
+        press(menu(desk) { _ = try? desk.perform($0) }.item(withTitle: "Add Tab to New Group"))
         let group = desk.workspaces.group(of: tab)!
         XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
         func groupMenu(_ displays: Int) -> NSMenu {
             GroupMenuBuilder(workspaces: desk.workspaces, group: group, displayNames: (0..<displays).map { ("\($0)", "D\($0)") },
-                             act: { $1(&desk) }, rename: {}, pickColor: {}, pickIcon: {}).build()
+                             act: { _ = try? desk.perform($0) }, rename: {}, pickColor: {}, pickIcon: {}).build()
         }
         XCTAssertNil(groupMenu(1).item(withTitle: "Move Group to Display"))
         XCTAssertNotNil(groupMenu(2).item(withTitle: "Move Group to Display"))
@@ -294,7 +294,7 @@ final class TabMenuTests: XCTestCase {
 
     func testFloatItemsListEveryWindowAndChangeOnlyThatWindow() {
         var desk = desk(windows: 2)
-        let menu = menu(desk) { $0(&desk) }
+        let menu = menu(desk) { _ = try? desk.perform($0) }
         let windows = menu.item(withTitle: "Windows")!.submenu!
         let names = ["Parallels 1: macOS VM", "Parallels 2"]
         XCTAssertEqual(windows.items.map(\.title), ["Bring to Front"] + names + ["", "Float"] + names)

@@ -116,14 +116,180 @@ Settings are saved in `tabs.json` with everything else.
 
 A tab is named after its apps until you rename it. Clear the name to go back to app names.
 
+## Command line
+
+`tabtop` does everything the app can do, in the running app, at once. To install it, press Install Command in
+Settings > General, or run `dist/Tabtop.app/Contents/Helpers/tabtop install-cli`. Either one makes a single link in a
+folder on your PATH, and replaces nothing. For zsh completion, add this to `~/.zshrc` after `compinit`:
+
+    source <(tabtop completions zsh)
+
+Examples:
+
+    tabtop tab new "Email" --color blue --icon envelope.fill
+    tabtop app assign Mail Email
+    tabtop layout set Email wide-plus-two
+    tabtop window send current 3
+    tabtop config export > tabtop.json
+    tabtop watch
+
+- Name a tab by number (`3`, or `2:3` for tab 3 on display 2), name, id or the start of its id, or say `current`, `last`
+  or `other`. `id:` and `name:` settle a clash. Numbers count every tab, also those in closed groups. A name that fits
+  several tabs lists them and changes nothing.
+- Leave the tab, group or window out to use the current one.
+- Commands leave the keyboard focus where it is, except `select`, `next`, `previous`, `reopen`, `focus`, `open` and
+  anything with `--select`. macOS moves the focus when a command hides the window that had it.
+- `--json` prints the result as JSON. Names of fields stay the same, and new ones may be added. Errors print
+  `{"error": {"code", "message"}}` to standard error.
+- Exit codes: 0 done, 1 something failed, 2 bad command or no such thing, 3 Tabtop is not running, 4 refused.
+- While Tabtop is not running, `list`, `get` and `config export` show what it saved last. Nothing can be changed.
+- `watch` prints `{"changed": [...], "state": {...}}` after each change. It never contains window titles.
+- Only `window list --titles` shows window titles.
+- `config import` checks the whole file first. A config with an unknown icon, color or tab changes nothing. Parts that
+  are left out stay as they are.
+
+The command reaches the app through a socket in Tabtop's folder that only your user can open. There is no network port.
+
+<!-- commands -->
+### tabtop tab
+
+Make, change, move and close tabs.
+
+- `tabtop tab list`: List the tabs on every display.
+- `tabtop tab new [name] [--display <display>] [--after <after>] [--group <group>] [--color <color>] [--icon <icon>] [--select]`: Make a tab. It stays in the background unless you add --select.
+- `tabtop tab select <tab>`: Switch to a tab.
+- `tabtop tab next`: Switch to the next tab.
+- `tabtop tab previous`: Switch to the previous tab.
+- `tabtop tab close [tab]`: Close a tab. Its windows move to the nearest tab, and no app quits.
+- `tabtop tab close-others [tab]`: Close every other tab on the display.
+- `tabtop tab close-right [tab]`: Close the tabs to the right.
+- `tabtop tab reopen`: Reopen the tab closed last, and switch to it.
+- `tabtop tab rename [tab] <name>`: Rename a tab.
+- `tabtop tab use-app-names [tab]`: Name a tab after its apps again.
+- `tabtop tab color [tab] <color>`: Set a tab's color.
+- `tabtop tab icon [tab] <icon>`: Set a tab's icon.
+- `tabtop tab move [tab] <position> [--group <group>]`: Move a tab along the strip.
+- `tabtop tab duplicate [tab] [--select]`: Make another tab with the same name, color and icon.
+- `tabtop tab send [tab] <display>`: Send a tab to another display.
+
+### tabtop group
+
+Make and change tab groups.
+
+- `tabtop group list`: List the tab groups.
+- `tabtop group new [tab] [--name <name>] [--color <color>] [--icon <icon>]`: Put a tab in a new group.
+- `tabtop group add [tab] <group>`: Add a tab to a group.
+- `tabtop group remove [tab]`: Take a tab out of its group.
+- `tabtop group new-tab [group] [--select]`: Make a tab in a group.
+- `tabtop group rename [group] <name>`: Rename a group. An empty name removes it.
+- `tabtop group color [group] <color>`: Set a group's color.
+- `tabtop group icon [group] <icon>`: Set a group's icon.
+- `tabtop group collapse [group]`: Close a group's tabs up behind its label.
+- `tabtop group expand [group]`: Show a group's tabs.
+- `tabtop group move [group] <position>`: Move a group along the strip.
+- `tabtop group send [group] <display>`: Send a group to another display.
+- `tabtop group ungroup [group]`: Remove a group and keep its tabs.
+- `tabtop group close [group]`: Close a group and its tabs. Windows move to the nearest tab, and no app quits.
+
+### tabtop window
+
+Move, focus, float and tile windows.
+
+- `tabtop window list [--tab <tab>] [--titles]`: List the windows Tabtop manages.
+- `tabtop window focus <window>`: Focus a window, or the one on that side of the current window.
+- `tabtop window swap <side>`: Swap the current window with the one on that side.
+- `tabtop window send [window] <tab>`: Send a window to a tab. You stay where you are.
+- `tabtop window new-tab [window] [--position <position>] [--group <group>] [--display <display>]`: Send a window to a new tab.
+- `tabtop window float [window]`: Float a window above the layout.
+- `tabtop window tile [window] [--slot <slot>]`: Put a window in the layout.
+- `tabtop window maximize [window]`: Fill the tab with a window.
+- `tabtop window unmaximize [window]`: Put a maximized window back.
+- `tabtop window always-float [window] <value>`: Make a rule that floats this window.
+
+### tabtop layout
+
+Change how a tab arranges its windows.
+
+- `tabtop layout get [tab]`: Show a tab's layout.
+- `tabtop layout set [tab] <layout>`: Set a tab's layout.
+- `tabtop layout next [tab]`: Switch a tab to the next layout.
+- `tabtop layout even [tab]`: Even out a tab's sizes.
+- `tabtop layout gap [tab] <points>`: Set the gap around a tab's windows.
+- `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25.
+- `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40.
+- `tabtop layout new-windows [tab] <value>`: Choose what happens to new windows in a tab.
+- `tabtop layout apply-defaults`: Use the new-tab layout and gap for every tab.
+
+### tabtop app
+
+Choose where apps open.
+
+- `tabtop app list`: List the rules that decide where apps open.
+- `tabtop app assign <app> [tab] [--number <number>] [--title <title>]`: Open all of an app's windows in a tab. With --number or --title, move that rule instead.
+- `tabtop app assign-window <app> [tab] [--window <window>]`: Open one window of an app in a tab.
+- `tabtop app title-rule <app> <text> [tab]`: Open an app's windows in a tab when their title contains some text.
+- `tabtop app unassign <app> [--number <number>] [--title <title>]`: Remove an app's rule for all windows, or one rule with --number or --title.
+- `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
+- `tabtop app switch <app> <value>`: Switch to an app's tab when it opens. Off makes it stay put.
+- `tabtop app open <app>`: Open an app in the current tab, as the picker in an empty tab does.
+
+### tabtop desktop
+
+Show or hide the desktop.
+
+- `tabtop desktop show [display]`: Show the desktop.
+- `tabtop desktop hide [display]`: Go back to the tab.
+- `tabtop desktop toggle [display]`: Show the desktop, or go back to the tab.
+
+### tabtop settings
+
+Read and change settings.
+
+- `tabtop settings list`: List every setting.
+- `tabtop settings get <name>`: Show one setting.
+- `tabtop settings set <name> <value>`: Change a setting.
+- `tabtop settings open`: Open the Settings window.
+
+### tabtop shortcuts
+
+Read and change keyboard shortcuts.
+
+- `tabtop shortcuts list`: List every shortcut.
+- `tabtop shortcuts set <action> <keys>`: Change a shortcut.
+- `tabtop shortcuts clear <action>`: Remove a shortcut.
+- `tabtop shortcuts reset`: Put every shortcut back to its default.
+
+### tabtop config
+
+Save or replace the whole setup.
+
+- `tabtop config export`: Print tabs, groups, rules and settings as JSON. Add “> file” to save it.
+- `tabtop config import <config> [--dry-run]`: Replace tabs, groups, rules and settings with a config. It is checked first, and a bad one changes nothing.
+
+### Other commands
+
+- `tabtop status`: Show whether Tabtop runs, and what it manages.
+- `tabtop quit`: Quit Tabtop and put every window back.
+- `tabtop watch`: Print one line of JSON after every change, until you press Ctrl-C.
+- `tabtop doctor`: Check permission, displays and conflicts. Moves nothing.
+- `tabtop list`: Count the windows Tabtop can manage, per app. Needs Accessibility permission. Moves nothing.
+- `tabtop restore`: Bring windows back after a crash.
+- `tabtop bench [--rounds <rounds>]`: Time tab switches with your open windows, then put every window back. Quit Tabtop first.
+- `tabtop parktest`: Park every window in three places, report what still shows, then put every window back. Quit Tabtop first.
+- `tabtop install-cli [--folder <folder>]`: Make a link to this command in a folder on your PATH. It never replaces a file.
+- `tabtop completions <shell>`: Print a completion script.
+- `tabtop reference`: Print this command reference as Markdown.
+<!-- end of commands -->
+
 ## Layout
 
 - `TileCore`: tabs, rules, focus, dragging, settings, display changes, parking and recovery. Plain types, no window calls.
-  `Desk` decides what should happen and returns a `Plan`.
+  `Desk` decides what should happen and returns a `Plan`. Every change goes through one list, `Action`.
+- `TabtopControl`: the commands, their help, and the socket. A test fails if an `Action` has no command.
 - `TileEngine`: Accessibility calls, one thread per app, so a hung app only delays itself.
 - `TabtopUI`: strip, menus, shortcuts, app picker, and `WindowManager`, which carries out plans.
 - `TabtopApp`: starts the app.
-- `tabtop`: command-line tools. `doctor` and `list` move nothing. `bench` and `parktest` move your
+- `tabtop`: the command. `doctor` and `list` move nothing. `bench` and `parktest` move your
   windows for a few seconds and put them back. Quit AeroSpace and Tabtop before those two.
 
 ## Design rules
@@ -139,7 +305,7 @@ A tab is named after its apps until you rename it. Clear the name to go back to 
 ## Files
 
 `~/Library/Application Support/Tabtop/` holds `tabs.json` (tabs, rules, window places) and
-`journal.json` (where windows go back to). Window titles are never saved or logged. For window rules, a
+`journal.json` (where windows go back to). While Tabtop runs, `control.sock` is there too. Window titles are never saved or logged. For window rules, a
 salted hash of the title is saved.
 
 Switch timings: `log stream --info --predicate 'subsystem == "com.coreyhulen.tabtop"'`

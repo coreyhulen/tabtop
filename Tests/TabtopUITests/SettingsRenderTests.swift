@@ -20,8 +20,8 @@ final class SettingsTests: XCTestCase {
         }
         model = SettingsModel(state: state(),
                               loginItem: LoginItem(status: { login.isOn ? .on : .off }, set: { login.calls.append($0); login.isOn = $0 }),
-                              hasAccess: true, accepts: accepts, taken: { taken }) { change in
-            change(&box.desk)
+                              hasAccess: true, accepts: accepts, taken: { taken }) { action in
+            _ = try? box.desk.perform(action)
             model?.state = state()
         }
         return model

@@ -43,6 +43,11 @@ public enum ShortcutAction: Hashable, CaseIterable {
         }
     }
 
+    public init?(id: String) {
+        guard let action = Self.allCases.first(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) else { return nil }
+        self = action
+    }
+
     var standard: Shortcut {
         func digit(_ position: Int) -> Int { Shortcut.digits[position - 1] }
         switch self {
@@ -136,6 +141,34 @@ public struct Shortcut: Codable, Hashable {
         return symbols.filter { modifiers.contains($0.0) }.map(\.1).joined() + (Self.names[keyCode] ?? "Key \(keyCode)")
     }
 
+    private static let words: [Int: String] = {
+        let special = [
+            kVK_LeftArrow: "left", kVK_RightArrow: "right", kVK_UpArrow: "up", kVK_DownArrow: "down", kVK_PageUp: "pageup",
+            kVK_PageDown: "pagedown", kVK_ForwardDelete: "forwarddelete", kVK_ANSI_Minus: "minus", kVK_ANSI_Equal: "equal",
+        ]
+        return names.mapValues { $0.lowercased() }.merging(special) { $1 }
+    }()
+
+    public var text: String {
+        let parts: [(Modifiers, String)] = [(.control, "ctrl"), (.option, "opt"), (.shift, "shift"), (.command, "cmd")]
+        return (parts.filter { modifiers.contains($0.0) }.map(\.1) + [Self.words[keyCode] ?? "key\(keyCode)"]).joined(separator: "+")
+    }
+
+    public init?(text: String) {
+        let parts = text.lowercased().split(separator: "+", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let known: [String: Modifiers] = ["ctrl": .control, "control": .control, "opt": .option, "option": .option, "alt": .option,
+                                          "shift": .shift, "cmd": .command, "command": .command]
+        var modifiers = Modifiers()
+        for part in parts.dropLast() {
+            guard let modifier = known[part] else { return nil }
+            modifiers.insert(modifier)
+        }
+        guard let last = parts.last, !last.isEmpty else { return nil }
+        let code = Self.words.first { $0.value == last }?.key ?? (last.hasPrefix("key") ? Int(last.dropFirst(3)) : nil)
+        guard let code, (0...127).contains(code) else { return nil }
+        self.init(code, modifiers)
+    }
+
     public var isSafe: Bool {
         if Self.functionKeys.contains(keyCode) { return true }
         let held = [Modifiers.command, .control, .option, .shift].filter(modifiers.contains).count
@@ -144,7 +177,18 @@ public struct Shortcut: Codable, Hashable {
 }
 
 public struct Shortcuts: Codable, Equatable {
-    public enum Problem: Error, Equatable { case tooPlain, used(by: ShortcutAction), usedByMacOS, refused }
+    public enum Problem: Error, Equatable {
+        case tooPlain, used(by: ShortcutAction), usedByMacOS, refused
+
+        public func explained(_ shortcut: Shortcut) -> String {
+            switch self {
+            case .tooPlain: return "\(shortcut.label) would block normal typing. Use at least two of ⌃ ⌥ ⇧ ⌘, including ⌃ or ⌘."
+            case .used(let action): return "\(shortcut.label) is already used for “\(action.title)”. Clear that one first."
+            case .usedByMacOS: return "macOS already uses \(shortcut.label). Nothing was changed."
+            case .refused: return "macOS did not accept \(shortcut.label). Nothing was changed."
+            }
+        }
+    }
 
     private var changed: [String: Shortcut] = [:]
     private var cleared: Set<String> = []

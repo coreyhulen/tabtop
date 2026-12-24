@@ -123,7 +123,7 @@ struct GroupMenuBuilder {
     let workspaces: Workspaces
     let group: TabGroup
     let displayNames: [(id: DisplayID, name: String)]
-    let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
+    let act: (Action) -> Void
     let rename: () -> Void
     let pickColor: () -> Void
     let pickIcon: () -> Void
@@ -139,24 +139,24 @@ struct GroupMenuBuilder {
         var items: [NSMenuItem] = [
             ActionItem("Rename Group…", rename),
             submenu("Color", ItemLook.colorItems(current: group.color, recent: workspaces.settings.recentColors, pick: pickColor) { color in
-                if let color { act("group color") { $0.workspaces.setGroupColor(color, for: id) } }
+                if let color { act(.colorGroup(id, color)) }
             }),
             submenu("Icon", ItemLook.iconItems(none: "No Icon", current: group.icon, more: pickIcon) { icon in
-                act("group icon") { $0.workspaces.setGroupIcon(icon, for: id) }
+                act(.iconGroup(id, icon))
             }),
-            ActionItem("New Tab in Group") { act("new tab") { $0.workspaces.addTab(in: id) } },
+            ActionItem("New Tab in Group") { act(.newTabInGroup(id)) },
         ]
         if displayNames.count > 1 {
             items.append(submenu("Move Group to Display", displayNames.map { display in
                 ActionItem(display.name, checked: display.id == home, enabled: display.id != home) {
-                    act("move group") { $0.workspaces.moveGroup(id, toDisplay: display.id) }
+                    act(.sendGroup(id, to: display.id))
                 }
             }))
         }
         items += [
             .separator(),
-            ActionItem("Ungroup") { act("ungroup") { $0.workspaces.ungroup(id) } },
-            ActionItem("Close Group") { act("close group") { $0.workspaces.closeGroup(id) } },
+            ActionItem("Ungroup") { act(.ungroup(id)) },
+            ActionItem("Close Group") { act(.closeGroup(id)) },
         ]
         return .make("", items)
     }
@@ -169,10 +169,9 @@ struct TabMenuBuilder {
     let currentApp: MenuApp?
     let apps: [MenuApp]
     let windows: [MenuWindow]
-    let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
-    let bringToFront: (WindowID) -> Void
+    let act: (Action) -> Void
     let rename: () -> Void
-    let nameNewGroup: (GroupID) -> Void
+    let newGroup: () -> Void
     let addTitleRule: () -> Void
     let pickColor: () -> Void
     let pickIcon: () -> Void
@@ -185,18 +184,18 @@ struct TabMenuBuilder {
         let count = strip?.tabs.count ?? 1
         let index = strip?.index(of: id) ?? 0
         var items: [NSMenuItem] = [
-            ActionItem("New Tab to the Right") { act("new tab") { $0.workspaces.addTab(after: id) } },
+            ActionItem("New Tab to the Right") { act(.newTab(after: id)) },
             .separator(),
             ActionItem("Rename…", rename),
-        ] + (tab.hasOwnName ? [ActionItem("Use App Names") { act("rename") { $0.workspaces.rename(id, to: "") } }] : []) + [
+        ] + (tab.hasOwnName ? [ActionItem("Use App Names") { act(.renameTab(id, "")) }] : []) + [
             submenu("Color", colorItems()),
             submenu("Icon", iconItems()),
-            ActionItem("Duplicate") { act("duplicate") { $0.workspaces.addTab(after: id, copying: id) } },
+            ActionItem("Duplicate") { act(.newTab(after: id, copying: id)) },
         ]
         if displayNames.count > 1 {
             items.append(submenu("Move to Display", displayNames.map { display in
                 ActionItem(display.name, checked: display.id == strip?.display, enabled: display.id != strip?.display) {
-                    act("move to display") { $0.workspaces.moveTab(id, toDisplay: display.id) }
+                    act(.sendTab(id, to: display.id))
                 }
             }))
         }
@@ -209,45 +208,39 @@ struct TabMenuBuilder {
                 let slot = workspaces.slot(of: window)?.slot
                 let isHere = slot?.tab == id
                 items.append(ActionItem("Always Open This \(app.name) Window Here", checked: isHere) {
-                    act("rule") {
-                        if isHere, let slot { $0.workspaces.removeSlot(slot.number, of: app.bundleID) } else { $0.assignWindow(window, to: id) }
-                    }
+                    if isHere, let slot { act(.removeRule(.window(app.bundleID, number: slot.number))) } else { act(.assignWindow(window, to: id)) }
                 })
             }
             let allHere = workspaces.appRules[app.bundleID] == id
             items.append(ActionItem("Always Open All \(app.name) Windows Here", checked: allHere) {
-                act("rule") { $0.assignApp(app.bundleID, to: allHere ? nil : id) }
+                act(allHere ? .unassignApp(app.bundleID) : .assignApp(app.bundleID, to: id))
             })
         }
         items += [
             .separator(),
-            ActionItem("Close Tab", enabled: count > 1) { act("close tab") { $0.workspaces.close(id) } },
-            ActionItem("Close Other Tabs", enabled: count > 1) { act("close others") { $0.workspaces.closeOthers(keeping: id) } },
-            ActionItem("Close Tabs to the Right", enabled: index < count - 1) { act("close right") { $0.workspaces.closeToRight(of: id) } },
+            ActionItem("Close Tab", enabled: count > 1) { act(.closeTab(id)) },
+            ActionItem("Close Other Tabs", enabled: count > 1) { act(.closeOtherTabs(id)) },
+            ActionItem("Close Tabs to the Right", enabled: index < count - 1) { act(.closeTabsToRight(id)) },
         ]
         return .make("", items)
     }
 
     private func groupItems() -> [NSMenuItem] {
         let id = tab.id
-        var items: [NSMenuItem] = [ActionItem("Add Tab to New Group") {
-            var group: GroupID?
-            act("new group") { group = $0.workspaces.addToNewGroup(id) }
-            if let group { nameNewGroup(group) }
-        }]
+        var items: [NSMenuItem] = [ActionItem("Add Tab to New Group", newGroup)]
         let others = displayNames.flatMap { workspaces.groups(on: $0.id) }.filter { $0.id != tab.group }
         items.append(submenu("Add Tab to Group", others.map { group in
-            let item = ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act("group") { $0.workspaces.add(id, to: group.id) } }
+            let item = ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act(.joinGroup(id, group.id)) }
             item.image = group.color.dot
             return item
         }))
-        if tab.group != nil { items.append(ActionItem("Remove from Group") { act("ungroup tab") { $0.workspaces.removeFromGroup(id) } }) }
+        if tab.group != nil { items.append(ActionItem("Remove from Group") { act(.leaveGroup(id)) }) }
         return items
     }
 
     private func floatItems() -> [NSMenuItem] {
         let list = submenu("Windows", windows.isEmpty ? [] : [NSMenuItem.note("Bring to Front")] + windows.map { window in
-            ActionItem(window.label) { bringToFront(window.id) }
+            ActionItem(window.label) { act(.focusWindow(window.id)) }
         } + [.separator(), .note("Float")] + windows.map { floatItem($0.label, $0.id) })
         guard let last = workspaces.mostRecent(in: tab.id, where: { id in windows.contains { $0.id == id } }),
               let app = windows.first(where: { $0.id == last })?.app, let bundleID = desk.records[last]?.info.bundleID else {
@@ -260,10 +253,10 @@ struct TabMenuBuilder {
             .separator(),
             floatItem("Float This \(app) Window", last),
             ActionItem("Always Float This \(app) Window", checked: always, enabled: !isFinder) {
-                act("rule") { $0.alwaysFloat(last, !always) }
+                act(.alwaysFloatWindow(last, !always))
             },
             ActionItem("Always Float All \(app) Windows", checked: every, enabled: !isFinder) {
-                act("rule") { $0.setFloats(.all(bundleID), !every) }
+                act(.floatRule(.all(bundleID), !every))
             },
             list,
         ]
@@ -271,7 +264,7 @@ struct TabMenuBuilder {
 
     private func floatItem(_ title: String, _ id: WindowID) -> NSMenuItem {
         let floats = desk.isFloating(id)
-        return ActionItem(title, checked: floats, enabled: desk.canFloat(id)) { act("float") { $0.setFloating(id, !floats) } }
+        return ActionItem(title, checked: floats, enabled: desk.canFloat(id)) { act(.floatWindow(id, !floats)) }
     }
 
     static let layoutNames: [(kind: LayoutKind, name: String)] = [
@@ -285,19 +278,19 @@ struct TabMenuBuilder {
         let layout = workspaces.layout(of: id)
         let isTiled = layout.kind != .free
         return Self.layoutNames.map { option in
-            ActionItem(option.name, checked: layout.kind == option.kind) { act("layout") { $0.setLayout(option.kind, of: id) } }
+            ActionItem(option.name, checked: layout.kind == option.kind) { act(.setLayout(id, option.kind)) }
         } + [
             .separator(),
-            ActionItem("Even Out Sizes", enabled: isTiled) { act("even out") { $0.evenOut(id) } },
+            ActionItem("Even Out Sizes", enabled: isTiled) { act(.evenOut(id)) },
             submenu("Gaps", enabled: isTiled, TabLayout.gaps.map { gap in
-                ActionItem(Self.gapName(gap), checked: layout.gap == gap) { act("gaps") { $0.setGap(gap, of: id) } }
+                ActionItem(Self.gapName(gap), checked: layout.gap == gap) { act(.setGap(id, gap)) }
             }),
             .separator(),
             ActionItem("Tile New Windows", checked: layout.tilesNewWindows, enabled: isTiled) {
-                act("layout") { $0.setTilesNewWindows(true, of: id) }
+                act(.tileNewWindows(id, true))
             },
             ActionItem("Float New Windows", checked: !layout.tilesNewWindows, enabled: isTiled) {
-                act("layout") { $0.setTilesNewWindows(false, of: id) }
+                act(.tileNewWindows(id, false))
             },
         ]
     }
@@ -305,14 +298,14 @@ struct TabMenuBuilder {
     private func colorItems() -> [NSMenuItem] {
         let id = tab.id
         return ItemLook.colorItems(current: tab.color, recent: workspaces.settings.recentColors, allowsNone: true, pick: pickColor) { color in
-            act("color") { $0.workspaces.setColor(color, for: id) }
+            act(.colorTab(id, color))
         }
     }
 
     private func iconItems() -> [NSMenuItem] {
         let id = tab.id
         return ItemLook.iconItems(none: "Automatic", current: tab.icon, more: pickIcon) { icon in
-            act("icon") { $0.workspaces.setIcon(icon, for: id) }
+            act(.iconTab(id, icon))
         }
     }
 
@@ -321,7 +314,7 @@ struct TabMenuBuilder {
         var items: [NSMenuItem] = apps.map { app in
             let isHere = workspaces.appRules[app.bundleID] == id
             return ActionItem(app.name, checked: isHere) {
-                act("rule") { $0.assignApp(app.bundleID, to: isHere ? nil : id) }
+                act(isHere ? .unassignApp(app.bundleID) : .assignApp(app.bundleID, to: id))
             }
         }
         let here = workspaces.assignedApps(to: id)
@@ -330,7 +323,7 @@ struct TabMenuBuilder {
             items.append(.separator())
             items.append(submenu("Switch Here When They Open", assigned.map { app in
                 let stays = workspaces.stayPut.contains(app.bundleID)
-                return ActionItem(app.name, checked: !stays) { act("rule") { $0.workspaces.setStayPut(app.bundleID, !stays) } }
+                return ActionItem(app.name, checked: !stays) { act(.switchToApp(app.bundleID, stays)) }
             }))
         }
         items.append(.separator())
@@ -338,13 +331,13 @@ struct TabMenuBuilder {
         for bundleID in workspaces.slottedApps {
             for slot in workspaces.slots(for: bundleID) where slot.tab == id {
                 items.append(ActionItem("\(names[bundleID] ?? bundleID), window \(slot.number)", checked: true) {
-                    act("rule") { $0.workspaces.removeSlot(slot.number, of: bundleID) }
+                    act(.removeRule(.window(bundleID, number: slot.number)))
                 })
             }
         }
         for rule in workspaces.titleRules where rule.tab == id {
             items.append(ActionItem("\(names[rule.bundleID] ?? rule.bundleID): title contains “\(rule.contains)”", checked: true) {
-                act("rule") { $0.workspaces.removeTitleRule(rule) }
+                act(.removeRule(.title(rule.bundleID, contains: rule.contains)))
             })
         }
         items.append(ActionItem(currentApp.map { "Add Title Rule for \($0.name)…" } ?? "Add Title Rule…",

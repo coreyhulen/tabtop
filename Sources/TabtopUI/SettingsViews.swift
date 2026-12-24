@@ -25,15 +25,22 @@ struct GeneralSettings: View {
                 if let problem = model.loginProblem { Text(problem).foregroundStyle(.red) }
             }
             Section {
-                Picker("Strip height", selection: model.setting(\.usesTallStrip)) {
+                Picker("Strip height", selection: model.setting(\.usesTallStrip, SettingChange.tallStrip)) {
                     Text("Compact").tag(false)
                     Text("Regular").tag(true)
                 }.pickerStyle(.segmented)
             }
             Section {
-                Toggle("Switch to an app's tab when it opens", isOn: model.setting(\.switchesToOpenedApps))
+                Toggle("Switch to an app's tab when it opens", isOn: model.setting(\.switchesToOpenedApps, SettingChange.switchesToOpenedApps))
             } footer: {
                 SectionNote("For apps you assigned to a tab. When off, they open in their tab and you stay where you are.")
+            }
+            Section {
+                LabeledContent("Use “tabtop” in Terminal") {
+                    Button("Install Command", action: model.installCommand)
+                }
+            } footer: {
+                SectionNote(model.commandNote ?? "Makes a link in a folder where Terminal looks for commands. It replaces nothing.")
             }
         }.formStyle(.grouped)
     }
@@ -45,16 +52,16 @@ struct LayoutSettings: View {
     var body: some View {
         Form {
             Section("New tabs") {
-                Picker("Layout", selection: model.setting(\.defaultLayout)) {
+                Picker("Layout", selection: model.setting(\.defaultLayout, SettingChange.defaultLayout)) {
                     ForEach(TabMenuBuilder.layoutNames, id: \.kind) { Text($0.name).tag($0.kind) }
                 }
-                Picker("Gaps", selection: model.setting(\.defaultGap)) {
+                Picker("Gaps", selection: model.setting(\.defaultGap, SettingChange.defaultGap)) {
                     ForEach(TabLayout.gaps, id: \.self) { Text(TabMenuBuilder.gapName($0)).tag($0) }
                 }
             }
             Section {
                 LabeledContent("Use these for the tabs you already have") {
-                    Button("Apply to All Tabs") { model.change { $0.applyDefaultsToEveryTab() } }
+                    Button("Apply to All Tabs") { model.perform(.applyDefaults) }
                 }
             } footer: {
                 SectionNote("Other is never arranged.")
@@ -92,7 +99,7 @@ struct AppSettings: View {
                     }.width(min: 110, ideal: 140)
                     TableColumn("Arrange") { row in
                         Picker("Arrange", selection: Binding(get: { row.floats }, set: { value in
-                            model.change { $0.setFloats(row.rule, value) }
+                            model.perform(.floatRule(row.rule, value))
                         })) {
                             Text("Tile").tag(false)
                             Text("Float").tag(true)
@@ -100,12 +107,12 @@ struct AppSettings: View {
                     }.width(76)
                     TableColumn("Switch") { row in
                         Toggle("Switch", isOn: Binding(get: { row.switches && model.state.settings.switchesToOpenedApps }, set: { value in
-                            model.change { $0.workspaces.setStayPut(row.rule.bundleID, !value) }
+                            model.perform(.switchToApp(row.rule.bundleID, value))
                         })).labelsHidden().disabled(!model.state.settings.switchesToOpenedApps)
                             .help("Switch to this app's tab when it opens")
                     }.width(46)
                     TableColumn("") { row in
-                        Button { model.change { $0.removeRule(row.rule) } } label: { Image(systemName: "minus.circle") }
+                        Button { model.perform(.removeRule(row.rule)) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help("Remove this rule")
                     }.width(24)
                 }

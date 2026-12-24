@@ -1,19 +1,7 @@
-import CoreGraphics
-import Foundation
+import AppKit
+import TabtopControl
 import TileCore
 import TileEngine
-
-let usage = """
-tabtop: window-switching engine (step 1)
-
-  tabtop doctor                 Check permission, displays and conflicts. Moves nothing.
-  tabtop list                   Count the windows it can manage, per app. Moves nothing.
-  tabtop bench [--rounds N]     Time workspace switches with your open windows, then
-                                 put every window back. Default 20 rounds.
-  tabtop parktest               Park every window in three places, report how much still
-                                 shows, then put every window back.
-  tabtop restore                Bring windows back after a crash.
-"""
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
@@ -36,23 +24,38 @@ func requireTrust() {
     }
 }
 
-func doctor() {
+func doctor(isJSON: Bool) {
+    let isSaved = FileManager.default.fileExists(atPath: Journal.defaultURL.path)
+    if isJSON {
+        return printJSON(.object([
+            "macOS": .string(ProcessInfo.processInfo.operatingSystemVersionString), "hasPermission": .bool(Engine.isTrusted),
+            "isAeroSpaceRunning": .bool(Engine.isAeroSpaceRunning), "isTabtopRunning": .bool(Engine.isAppRunning),
+            "displays": .number(Double(Engine.displays.count)), "needsRestore": .bool(isSaved && !Engine.isAppRunning),
+        ]))
+    }
     print("macOS:          \(ProcessInfo.processInfo.operatingSystemVersionString)")
-    print("Permission:     \(Engine.isTrusted ? "granted" : "MISSING")")
+    print("Permission:     \(Engine.isTrusted ? "granted" : "MISSING, only list, bench, parktest and restore need it")")
     print("AeroSpace:      \(Engine.isAeroSpaceRunning ? "RUNNING, quit it before bench" : "not running")")
-    print("Tabtop app:    \(Engine.isAppRunning ? "running" : "not running")")
+    print("Tabtop app:     \(Engine.isAppRunning ? "running" : "not running")")
     print("Displays:       \(Engine.displays.count)")
-    let parked = FileManager.default.fileExists(atPath: Journal.defaultURL.path)
     let recovery = Engine.isAppRunning ? "saved while Tabtop runs" : "NEEDED, open Tabtop or run tabtop restore"
-    print("Crash recovery: \(parked ? recovery : "nothing to restore")")
+    print("Crash recovery: \(isSaved ? recovery : "nothing to restore")")
 }
 
-func list() {
+func list(isJSON: Bool) {
     requireTrust()
     let engine = Engine()
     engine.discover()
+    if isJSON { return printJSON(.array(engine.workers.map { .object(["app": .string($0.name), "windows": .number(Double($0.windows.count))]) })) }
     for worker in engine.workers { print("\(pad(worker.name, 28)) \(worker.windows.count)") }
     print("\(engine.workers.reduce(0) { $0 + $1.windows.count }) windows in \(engine.workers.count) apps")
+}
+
+func printJSON(_ value: JSONValue) { print(value.text(pretty: true)) }
+
+func installLink(in wanted: String?) throws {
+    let path = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+    print(try CommandLink.install(command: CommandLink.runningCommand, path: path, folder: wanted))
 }
 
 func restore() {
@@ -301,19 +304,26 @@ func bench(rounds: Int) {
     confirmRestored(stuck)
 }
 
-let arguments = Array(CommandLine.arguments.dropFirst())
-switch arguments.first {
-case "doctor": doctor()
-case "list": list()
-case "restore": restore()
-case "parktest": parktest()
-case "bench":
-    if arguments.count == 1 {
-        bench(rounds: 20)
-    } else if arguments.count == 3, arguments[1] == "--rounds", let n = Int(arguments[2]), (1...1000).contains(n) {
-        bench(rounds: n)
-    } else {
-        fail(usage)
+func runHere(_ invocation: Invocation) throws {
+    func value(_ name: String) -> String? { invocation.arguments[name]?.first }
+    switch invocation.command[0] {
+    case "doctor": doctor(isJSON: invocation.isJSON)
+    case "list": list(isJSON: invocation.isJSON)
+    case "restore": restore()
+    case "parktest": parktest()
+    case "bench":
+        guard let rounds = Int(value("rounds") ?? "20"), (1...1000).contains(rounds) else { throw ControlError.usage("rounds must be a whole number from 1 to 1000.") }
+        bench(rounds: rounds)
+    case "install-cli": try installLink(in: value("folder"))
+    case "completions": print(Help.zsh, terminator: "")
+    default: print(Help.markdown, terminator: "")
     }
-default: print(usage)
 }
+
+setvbuf(stdout, nil, _IOLBF, 0)
+var runner = Runner(folder: Journal.defaultURL.deletingLastPathComponent(), out: { print($0) },
+                    err: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+runner.isAppRunning = { Engine.isAppRunning }
+runner.appName = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)?.deletingPathExtension().lastPathComponent ?? $0 }
+runner.here = runHere
+exit(runner.run(Array(CommandLine.arguments.dropFirst())))

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import TabtopControl
 import TileCore
 import TileEngine
 
@@ -11,6 +12,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var iconPicker: IconPicker?
     private let colorPicker = ColorPicker()
     private var isSwitchingPicker = false
+    private var controlServer: ControlServer?
+    private var controlFeed: ChangeFeed?
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
@@ -83,7 +86,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func startManaging() {
         let manager = WindowManager(store: StateStore())
         self.manager = manager
-        manager.onChange = { [weak self] in self?.updateStrips() }
+        manager.onChange = { [weak self] in
+            self?.updateStrips()
+            if self?.controlServer?.isWatched == true { self?.controlFeed?.changed() }
+        }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
         manager.onEmptyTab = { [weak self] in self?.showPicker(for: $0) }
         manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
@@ -97,6 +103,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         registerShortcuts()
         placeStrips()
         manager.start()
+        startAnsweringCommands()
+    }
+
+    private func startAnsweringCommands() {
+        let service = ControlService(host: self)
+        let feed = ChangeFeed(state: { [weak service] in service?.state ?? .null }) { [weak self] in self?.controlServer?.publish($0) }
+        let server = ControlServer(folder: StateStore.folder, begin: { [weak feed] in feed?.begin(isFirst: $0) ?? Data() }) { service.respond(to: $0) }
+        do {
+            try server.start()
+            controlServer = server
+            controlFeed = feed
+        } catch { log.error("Commands are off: \((error as? ControlError)?.message ?? error.localizedDescription, privacy: .public)") }
     }
 
     private func registerShortcuts() {
@@ -149,12 +167,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func showSettings(on screen: NSScreen?) {
         guard let manager else { return }
         if settingsWindow == nil {
-            let model = SettingsModel(state: settingsState()) { [weak self] change in
-                let old = manager.desk.workspaces.settings.shortcuts
-                manager.changeSettings(change)
-                if manager.desk.workspaces.settings.shortcuts != old, self?.settingsWindow?.model.recording == nil { self?.registerShortcuts() }
-            }
-            model.sortTitles = { manager.sortByTitle(bundleID: $0) }
+            let model = SettingsModel(state: settingsState()) { [weak self] in self?.perform($0, focusing: .never) }
             model.pauseShortcuts = { [weak self] in if $0 { self?.hotKeys?.unregister() } else { self?.registerShortcuts() } }
             settingsWindow = SettingsWindow(model: model) { [weak self] in
                 self?.settingsWindow = nil
@@ -169,8 +182,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         settingsWindow?.show(on: screen, below: manager.desk.workspaces.settings.stripHeight)
     }
 
+    @discardableResult
+    private func perform(_ action: Action, focusing: WindowManager.Focusing? = nil) -> ActionResult? {
+        do { return try carryOut(action, focusing: focusing) } catch {
+            log.info("\(action.kind.rawValue, privacy: .public) was refused")
+            return nil
+        }
+    }
+
+    private func carryOut(_ action: Action, focusing: WindowManager.Focusing?) throws -> ActionResult {
+        guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
+        let old = manager.desk.workspaces.settings.shortcuts
+        let result = try manager.perform(action, focusing: focusing)
+        if manager.desk.workspaces.settings.shortcuts != old, settingsWindow?.model.recording == nil { registerShortcuts() }
+        return result
+    }
+
     private func giveFocusBack() {
-        if NSApp.isActive, settingsWindow == nil, !isSwitchingPicker { manager?.act("settings", alwaysFocus: true) { _ in } }
+        if NSApp.isActive, settingsWindow == nil, !isSwitchingPicker { manager?.refocus() }
     }
 
     private func replacePicker(_ close: () -> Void) {
@@ -179,20 +208,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         isSwitchingPicker = false
     }
 
-    private func pickIcon(current: String?, on display: DisplayID, set: @escaping (inout Desk, String) -> Void) {
+    private func pickIcon(current: String?, on display: DisplayID, set: @escaping (String) -> Action) {
         replacePicker(colorPicker.close)
         let picker = iconPicker ?? IconPicker()
         iconPicker = picker
         picker.choose(current: current, on: screen(for: display), onClose: { [weak self] in self?.giveFocusBack() }) { [weak self] icon in
-            self?.manager?.restyle { set(&$0, icon) }
+            self?.manager?.restyle(set(icon))
         }
     }
 
-    private func pickColor(current: TabColor?, on display: DisplayID, set: @escaping (inout Desk, TabColor) -> Void) {
+    private func pickColor(current: TabColor?, on display: DisplayID, set: @escaping (TabColor) -> Action) {
         replacePicker { iconPicker?.close() }
         colorPicker.onClose = { [weak self] in self?.giveFocusBack() }
-        colorPicker.begin(from: current, change: { [weak self] color in self?.manager?.restyle { set(&$0, color) } }) { [weak self] last in
-            if let last { self?.manager?.restyle { $0.workspaces.rememberColor(last) } }
+        colorPicker.begin(from: current, change: { [weak self] color in self?.manager?.restyle(set(color)) }) { [weak self] last in
+            if let last { self?.manager?.restyle(.rememberColor(last)) }
         }
         let height = manager?.desk.workspaces.settings.stripHeight ?? 0
         colorPicker.show(near: NSEvent.mouseLocation, in: screen(for: display)?.area(below: height))
@@ -220,6 +249,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func stopManaging() {
         guard let manager else { return }
         self.manager = nil
+        controlServer?.stop()
+        controlServer = nil
+        controlFeed = nil
         settingsWindow?.close()
         iconPicker?.close()
         colorPicker.close()
@@ -322,17 +354,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func perform(_ action: StripAction, on display: DisplayID) {
         guard let manager else { return }
         switch action {
-        case .select(let id): manager.act("click") { $0.workspaces.select(id) }
-        case .close(let id): manager.act("close tab") { $0.workspaces.close(id) }
-        case .newTab: manager.act("new tab") { $0.workspaces.addTab(on: display) }
-        case .rename(let id, let name): manager.act("rename") { $0.workspaces.rename(id, to: name) }
-        case .finishedRenaming: manager.act("rename", alwaysFocus: true) { _ in }
-        case .place(let id, let spot): manager.act("reorder") { $0.workspaces.place(id, at: spot) }
-        case .toggleGroup(let id): manager.act("group") { $0.workspaces.setCollapsed($0.workspaces.group(id)?.isCollapsed == false, id) }
-        case .renameGroup(let id, let name): manager.act("rename") { $0.workspaces.renameGroup(id, to: name) }
-        case .moveGroup(let id, let index): manager.act("reorder") { $0.workspaces.moveGroup(id, to: index) }
+        case .select(let id): perform(.selectTab(id))
+        case .close(let id): perform(.closeTab(id))
+        case .newTab: perform(.newTab(on: display))
+        case .rename(let id, let name): perform(.renameTab(id, name))
+        case .finishedRenaming: manager.refocus()
+        case .place(let id, let spot): perform(.placeTab(id, spot))
+        case .toggleGroup(let id): perform(.collapseGroup(id, manager.desk.workspaces.group(id)?.isCollapsed == false))
+        case .renameGroup(let id, let name): perform(.renameGroup(id, name))
+        case .moveGroup(let id, let index): perform(.moveGroup(id, to: index))
         case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)
-        case .toggleDesktop: manager.act("desktop") { $0.toggleDesktop(on: display) }
+        case .toggleDesktop: perform(.showDesktop(display, !manager.desk.workspaces.desktops.contains(display)))
         case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
         case .emptyMenu(let event): showEmptyMenu(event, on: display)
@@ -343,27 +375,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager else { return }
         let workspaces = manager.desk.workspaces
         guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return }
-        func select(_ id: TabID?, _ trigger: String) {
-            if let id { manager.act(trigger) { $0.workspaces.select(id) } }
-        }
+        func select(_ id: TabID?) { if let id { perform(.selectTab(id)) } }
+        let window = manager.desk.focusedWindow
         switch action {
-        case .goTo(let position): select(workspaces.tabAt(position: position), "shortcut")
-        case .last: select(workspaces.lastTab, "shortcut")
-        case .next: select(workspaces.tab(offsetFromActive: 1), "shortcut")
-        case .previous: select(workspaces.tab(offsetFromActive: -1), "shortcut")
-        case .newTab: manager.act("new tab") { $0.workspaces.addTabFromActive() }
-        case .closeTab: manager.act("close tab") { $0.workspaces.close(active) }
-        case .reopen: manager.act("reopen") { $0.workspaces.reopen() }
-        case .moveRight: manager.act("reorder") { $0.workspaces.nudge(active, by: 1) }
-        case .moveLeft: manager.act("reorder") { $0.workspaces.nudge(active, by: -1) }
-        case .desktop: manager.act("desktop") { $0.toggleDesktop(on: strip.display) }
-        case .maximize: manager.act("maximize", alwaysFocus: true) { $0.toggleMaximized() }
-        case .float: manager.act("float", alwaysFocus: true) { $0.toggleFloating() }
-        case .nextLayout: manager.act("layout") { $0.setLayout(workspaces.layout(of: active).kind.next, of: active) }
-        case .evenOut: manager.act("even out") { $0.evenOut(active) }
-        case .focus(let side): manager.act("focus", alwaysFocus: true) { $0.focusNeighbor(on: side) }
-        case .swap(let side): manager.act("swap") { $0.swapNeighbor(on: side) }
-        case .send(let position): manager.sendFocusedWindow(toTabAt: position)
+        case .goTo(let position): select(workspaces.tabAt(position: position))
+        case .last: select(workspaces.lastTab)
+        case .next: select(workspaces.tab(offsetFromActive: 1))
+        case .previous: select(workspaces.tab(offsetFromActive: -1))
+        case .newTab: perform(.newTabFromActive)
+        case .closeTab: perform(.closeTab(active))
+        case .reopen: perform(.reopenTab)
+        case .moveRight: perform(.nudgeTab(active, by: 1))
+        case .moveLeft: perform(.nudgeTab(active, by: -1))
+        case .desktop: perform(.showDesktop(strip.display, !workspaces.desktops.contains(strip.display)))
+        case .maximize: if let window { perform(.maximizeWindow(window, !manager.desk.isMaximized(window))) }
+        case .float: if let window { perform(.floatWindow(window, !manager.desk.isFloating(window))) }
+        case .nextLayout: perform(.setLayout(active, workspaces.layout(of: active).kind.next))
+        case .evenOut: perform(.evenOut(active))
+        case .focus(let side): perform(.focusSide(side))
+        case .swap(let side): perform(.swapSide(side))
+        case .send(let position):
+            guard let window = manager.desk.focused, let target = workspaces.tabAt(position: position) else { return }
+            perform(.dropWindow(window, .tab(target)))
         }
     }
 
@@ -390,17 +423,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             displayNames: displayNames(desk),
             currentApp: current, apps: menuApps(including: manager.desk.workspaces),
             windows: manager.menuWindows(in: id),
-            act: { name, change in manager.act(name, change) },
-            bringToFront: { id in manager.act("window list", alwaysFocus: true) { $0.bringToFront(id) } },
+            act: { [weak self] in self?.perform($0) },
             rename: { [weak strip] in strip?.beginRenaming(id) },
-            nameNewGroup: { [weak self] group in
-                guard let desk = self?.manager?.desk, let member = desk.workspaces.members(of: group).first,
+            newGroup: { [weak self] in
+                guard let group = self?.perform(.newGroup(id))?.group, let desk = self?.manager?.desk, let member = desk.workspaces.members(of: group).first,
                       let home = desk.workspaces.strip(holding: member)?.display else { return }
                 self?.panels[home]?.strip.beginRenaming(group: group)
             },
             addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } },
-            pickColor: { [weak self] in self?.pickColor(current: tab.color, on: display) { $0.workspaces.setColor($1, for: id) } },
-            pickIcon: { [weak self] in self?.pickIcon(current: tab.icon, on: display) { $0.workspaces.setIcon($1, for: id) } })
+            pickColor: { [weak self] in self?.pickColor(current: tab.color, on: display) { .colorTab(id, $0) } },
+            pickIcon: { [weak self] in self?.pickIcon(current: tab.icon, on: display) { .iconTab(id, $0) } })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
 
@@ -411,13 +443,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func showGroupMenu(_ id: GroupID, _ event: NSEvent, on display: DisplayID) {
         guard let manager, let group = manager.desk.workspaces.group(id), let strip = panels[display]?.strip else { return }
         let builder = GroupMenuBuilder(workspaces: manager.desk.workspaces, group: group, displayNames: displayNames(manager.desk),
-                                       act: { name, change in manager.act(name, change) },
+                                       act: { [weak self] in self?.perform($0) },
                                        rename: { [weak strip] in strip?.beginRenaming(group: id) },
                                        pickColor: { [weak self] in
-                                           self?.pickColor(current: group.color, on: display) { $0.workspaces.setGroupColor($1, for: id) }
+                                           self?.pickColor(current: group.color, on: display) { .colorGroup(id, $0) }
                                        },
                                        pickIcon: { [weak self] in
-                                           self?.pickIcon(current: group.icon, on: display) { $0.workspaces.setGroupIcon($1, for: id) }
+                                           self?.pickIcon(current: group.icon, on: display) { .iconGroup(id, $0) }
                                        })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
@@ -436,10 +468,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func showEmptyMenu(_ event: NSEvent, on display: DisplayID) {
         guard let manager, let strip = panels[display]?.strip else { return }
         NSMenu.popUpContextMenu(.make("", [
-            ActionItem("New Tab") { manager.act("new tab") { $0.workspaces.addTab(on: display) } },
-            ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) {
-                manager.act("reopen") { $0.workspaces.reopen() }
-            },
+            ActionItem("New Tab") { [weak self] in self?.perform(.newTab(on: display)) },
+            ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) },
             .separator(),
             ActionItem("Settings…") { [weak self] in self?.showSettings(on: self?.screen(for: display)) },
             ActionItem("Quit Tabtop and Put Windows Back") { NSApp.terminate(nil) },
@@ -457,12 +487,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         alert.window.initialFirstResponder = field
         NSApp.activate(ignoringOtherApps: true)
         let answer = alert.runModal()
-        defer { if answer == .alertFirstButtonReturn { manager?.sortByTitle(bundleID: app.bundleID) } }
-        manager?.act("rule", alwaysFocus: true) {
-            if answer == .alertFirstButtonReturn {
-                $0.workspaces.addTitleRule(bundleID: app.bundleID, contains: field.stringValue, tab: tab)
-            }
-        }
+        if answer == .alertFirstButtonReturn { perform(.addTitleRule(app.bundleID, contains: field.stringValue, to: tab)) }
+        manager?.refocus()
     }
 
     private func showPicker(for tab: TabID?) {
@@ -479,10 +505,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func open(_ app: InstalledApp) {
         guard let manager else { return }
-        manager.pick(bundleID: app.bundleID) {
-            NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
-            }
+        manager.pick(bundleID: app.bundleID) { Self.launch(app.url) }
+    }
+
+    private static func launch(_ url: URL) {
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
         }
     }
 
@@ -505,10 +533,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if let failed = hotKeys?.failed, !failed.isEmpty { note("Shortcuts not available: \(failed.map(\.label).joined(separator: " "))") }
         if menu.numberOfItems > 0 { menu.addItem(.separator()) }
         if let manager {
-            menu.addItem(ActionItem("New Tab") { manager.act("new tab") { $0.workspaces.addTab() } })
-            menu.addItem(ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) {
-                manager.act("reopen") { $0.workspaces.reopen() }
-            })
+            menu.addItem(ActionItem("New Tab") { [weak self] in self?.perform(.newTab()) })
+            menu.addItem(ActionItem("Reopen Closed Tab", enabled: !manager.desk.workspaces.closed.isEmpty) { [weak self] in self?.perform(.reopenTab) })
             menu.addItem(.separator())
             menu.addItem(ActionItem("Settings…") { [weak self] in
                 self?.showSettings(on: NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) })
@@ -560,4 +586,54 @@ final class ClosureButton: NSButton {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     @objc private func fire() { run() }
+}
+
+extension AppDelegate: ControlHost {
+    public var desk: Desk { manager?.desk ?? Desk(displays: [DisplayArea(bounds: .zero, usable: .zero)]) }
+
+    public func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult {
+        guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
+        switch action {
+        case .openAtLogin(let value):
+            do { try LoginItem.real.set(value) } catch { throw ActionError.refused("macOS did not change this: \(error.localizedDescription)") }
+            settingsWindow?.model.refreshStatus()
+        case .openSettings: showSettings(on: manager.desk.workspaces.focusedStrip.flatMap { screen(for: $0.display) })
+        case .openApp(let bundleID):
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw ActionError.refused("That app is not installed.") }
+            manager.pick(bundleID: bundleID) { Self.launch(url) }
+        case .quit: DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }
+        default: return try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
+        }
+        return ActionResult()
+    }
+
+    public func appName(_ bundleID: String) -> String { look(of: bundleID).name }
+
+    public func findApps(named name: String) -> [String] {
+        AppNames.find(name, known: menuApps(including: desk.workspaces).map { ($0.bundleID, $0.name) }) {
+            InstalledApp.findAll().map { ($0.bundleID, $0.name) }
+        }
+    }
+
+    public func displayName(_ id: DisplayID) -> String { screen(for: id)?.localizedName ?? "Display" }
+    public func iconExists(_ icon: String) -> Bool { IconCatalog.isUsable(icon) }
+    public func titles(of windows: [WindowID]) -> [WindowID: String] { manager?.titles(of: windows, patience: 0.3) ?? [:] }
+
+    public func problem(with shortcut: Shortcut) -> Shortcuts.Problem? {
+        if !shortcut.isSafe { return .tooPlain }
+        if HotKeys.usedByMacOS().contains(shortcut) { return .usedByMacOS }
+        let isOurs = desk.workspaces.settings.shortcuts.all.contains { $0.shortcut == shortcut }
+        return isOurs || HotKeys.accepts(shortcut) ? nil : .refused
+    }
+
+    public var opensAtLogin: String {
+        switch LoginItem.real.status() {
+        case .on: return "on"
+        case .off: return "off"
+        case .needsApproval: return "waiting for you to allow it in System Settings"
+        }
+    }
+
+    public var version: String { SettingsLinks.version }
+    public var commit: String { SettingsLinks.commit }
 }

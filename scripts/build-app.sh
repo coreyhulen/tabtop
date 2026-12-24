@@ -9,8 +9,9 @@ swift build -c release --product TabtopApp
 swift build -c release --product tabtop
 
 staging="$(mktemp -d)/Tabtop.app"
-mkdir -p "$staging/Contents/MacOS"
+mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Helpers"
 cp .build/release/TabtopApp "$staging/Contents/MacOS/Tabtop"
+cp .build/release/tabtop "$staging/Contents/Helpers/tabtop"
 cat > "$staging/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -41,6 +42,7 @@ if [ -z "$identity" ]; then
     identity="-"
     kind="ad hoc (macOS will ask for Accessibility again after every rebuild)"
 fi
+codesign --force --timestamp=none --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
 codesign --force --timestamp=none --sign "$identity" "$staging"
 codesign --verify --strict "$staging"
 

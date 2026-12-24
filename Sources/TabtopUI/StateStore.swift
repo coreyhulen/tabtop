@@ -6,11 +6,13 @@ let log = Logger(subsystem: "com.coreyhulen.tabtop", category: "app")
 let switchLog = Logger(subsystem: "com.coreyhulen.tabtop", category: "switch")
 
 final class StateStore {
+    static let folder = Journal.defaultURL.deletingLastPathComponent()
+
     private let url: URL
     private let queue = DispatchQueue(label: "tabtop.state", qos: .utility)
     private var pending: DispatchWorkItem?
 
-    init(url: URL = Journal.defaultURL.deletingLastPathComponent().appendingPathComponent("tabs.json")) {
+    init(url: URL = StateStore.folder.appendingPathComponent("tabs.json")) {
         self.url = url
     }
 

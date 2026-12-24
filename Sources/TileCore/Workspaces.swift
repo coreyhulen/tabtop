@@ -811,3 +811,64 @@ public struct Workspaces: Codable, Equatable {
         othersToShow = toShow
     }
 }
+
+extension Workspaces {
+    mutating func replaceTabs(_ places: [(display: DisplayID, tabs: [(tab: Tab, layout: TabLayout)])], groups new: [TabGroup]) {
+        let replaced = Set(places.map(\.display))
+        let wanted = Set(places.flatMap { $0.tabs.map(\.tab.id) })
+        new.forEach { saveGroup($0) }
+        for s in strips.indices where !replaced.contains(strips[s].display) { strips[s].tabs.removeAll { wanted.contains($0.id) } }
+        for place in places {
+            guard let s = strips.firstIndex(where: { $0.display == place.display }) else { continue }
+            strips[s].tabs = place.tabs.map(\.tab)
+            place.tabs.forEach { setLayout($0.layout, of: $0.tab.id) }
+        }
+        for s in strips.indices {
+            if strips[s].tabs.isEmpty { strips[s].tabs = [freshTab()] }
+            if !holds(strips[s], strips[s].activeID) { strips[s].activeID = strips[s].tabs[0].id }
+        }
+        let kept = Set(allTabs)
+        layouts = layouts?.filter { kept.contains($0.key) }
+        beforeOther = beforeOther?.filter { kept.contains($0.value) }
+        for (window, tab) in windows where !kept.contains(tab) {
+            windows[window] = nil
+            joined?[window] = nil
+        }
+        appRules = appRules.filter { kept.contains($0.value) }
+        titleRules.removeAll { !kept.contains($0.tab) }
+        slots = slots?.mapValues { $0.filter { kept.contains($0.tab) } }.filter { !$0.value.isEmpty }
+        closed.removeAll { kept.contains($0.tab.id) }
+        dropVisitors()
+        tidyGroups()
+    }
+
+    mutating func replaceStayPut(_ apps: Set<String>) { stayPut = apps }
+
+    mutating func replaceRules(_ rules: [(rule: AppRule, tab: TabID?, floats: Bool?)], staysPut: Set<String>) {
+        let old = slots ?? [:]
+        appRules = [:]
+        titleRules = []
+        slots = [:]
+        floatingApps = []
+        stayPut = staysPut
+        for (rule, tab, floats) in rules {
+            switch rule {
+            case .all(let bundleID):
+                if let tab { appRules[bundleID] = tab }
+                if floats == true { floatingApps?.insert(bundleID) }
+            case .window(let bundleID, let number):
+                guard let tab, slots?[bundleID]?.contains(where: { $0.number == number }) != true else { continue }
+                var slot = old[bundleID]?.first { $0.number == number } ?? WindowSlot(number: number, tab: tab)
+                slot.tab = tab
+                slots?[bundleID, default: []].append(slot)
+                slots?[bundleID]?.sort { $0.number < $1.number }
+            case .title(let bundleID, let text):
+                if let tab { addTitleRule(bundleID: bundleID, contains: text, tab: tab) }
+            }
+        }
+        for (rule, _, floats) in rules {
+            if case .all = rule { continue }
+            if let floats { setFloats(rule, floats) }
+        }
+    }
+}

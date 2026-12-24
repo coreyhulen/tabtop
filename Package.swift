@@ -7,11 +7,13 @@ let package = Package(
     targets: [
         .target(name: "TileCore"),
         .target(name: "TileEngine", dependencies: ["TileCore"]),
-        .target(name: "TabtopUI", dependencies: ["TileCore", "TileEngine"]),
-        .executableTarget(name: "tabtop", dependencies: ["TileCore", "TileEngine"]),
+        .target(name: "TabtopControl", dependencies: ["TileCore"]),
+        .target(name: "TabtopUI", dependencies: ["TileCore", "TileEngine", "TabtopControl"]),
+        .executableTarget(name: "tabtop", dependencies: ["TileCore", "TileEngine", "TabtopControl"]),
         .executableTarget(name: "TabtopApp", dependencies: ["TabtopUI"]),
         .testTarget(name: "TileCoreTests", dependencies: ["TileCore"]),
         .testTarget(name: "TileEngineTests", dependencies: ["TileEngine", "TileCore"]),
+        .testTarget(name: "TabtopControlTests", dependencies: ["TabtopControl", "TileCore"]),
         .testTarget(name: "TabtopUITests", dependencies: ["TabtopUI", "TileCore"]),
     ]
 )

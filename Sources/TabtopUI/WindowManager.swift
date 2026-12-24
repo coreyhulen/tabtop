@@ -283,7 +283,7 @@ final class WindowManager {
         session.movedByUser = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self, self.isRunning, self.desk.records[drag.window] != nil else { return }
-            self.act("drop window") { $0.drop(drag.window, on: target) }
+            if (try? self.perform(.dropWindow(drag.window, target))) == nil { self.act("drop window") { _ in } }
             if self.isCurrent(session) { self.refreshWhenSettled(session) }
         }
     }
@@ -310,20 +310,13 @@ final class WindowManager {
         }
     }
 
-    func restyle(_ change: (inout Desk) -> Void) {
-        change(&desk)
+    func restyle(_ action: Action) {
+        guard (try? desk.perform(action)) != nil else { return }
         onChange()
         store.save(desk.saved)
     }
 
-    func changeSettings(_ change: (inout Desk) -> Void) {
-        let height = desk.workspaces.settings.stripHeight
-        act("settings", keepsFocus: true, change)
-        if desk.workspaces.settings.stripHeight != height { onDisplaysChanged() }
-    }
-
-    func menuWindows(in tab: TabID) -> [MenuWindow] {
-        let ids = desk.workspaces.windows(in: tab).filter { desk.records[$0] != nil }
+    func titles(of ids: [WindowID], patience: TimeInterval) -> [WindowID: String] {
         let lock = NSLock()
         let group = DispatchGroup()
         var titles: [WindowID: String] = [:]
@@ -335,8 +328,14 @@ final class WindowManager {
                 group.leave()
             }
         }
-        _ = group.wait(timeout: .now() + 0.15)
+        _ = group.wait(timeout: .now() + patience)
         let found = lock.withLock { titles }
+        return found
+    }
+
+    func menuWindows(in tab: TabID) -> [MenuWindow] {
+        let ids = desk.workspaces.windows(in: tab).filter { desk.records[$0] != nil }
+        let found = titles(of: ids, patience: 0.15)
         return MenuWindow.labels(ids.map { id in
             let bundleID = desk.records[id]!.info.bundleID
             return (id, runningApp(bundleID)?.name ?? bundleID, found[id])
@@ -513,7 +512,23 @@ final class WindowManager {
         if empty == nil || outcome.refocus { onEmptyTab(empty) }
     }
 
-    func act(_ trigger: String, alwaysFocus: Bool = false, keepsFocus: Bool = false, _ change: (inout Desk) -> Void) {
+    enum Focusing { case whenViewChanges, always, never, onlyIfLost }
+
+    @discardableResult
+    func perform(_ action: Action, focusing: Focusing? = nil) throws -> ActionResult {
+        var next = desk
+        let result = try next.perform(action)
+        let height = desk.workspaces.settings.stripHeight
+        act(action.kind.rawValue, focusing ?? action.focusing) { $0 = next }
+        if desk.workspaces.settings.stripHeight != height { onDisplaysChanged() }
+        if let bundleID = action.titleRuleApp { sortByTitle(bundleID: bundleID) }
+        if case .applyConfig = action { Set(desk.workspaces.titleRules.map(\.bundleID)).forEach(sortByTitle) }
+        return result
+    }
+
+    func refocus() { act("focus", .always) { _ in } }
+
+    private func act(_ trigger: String, _ focusing: Focusing = .whenViewChanges, _ change: (inout Desk) -> Void) {
         let started = DispatchTime.now().uptimeNanoseconds
         func view() -> (TabID?, Bool) {
             let strip = desk.workspaces.focusedStrip
@@ -528,23 +543,25 @@ final class WindowManager {
         onChange()
         retries = 0
         let lostFocus = watched.map { !desk.workspaces.isVisible($0) } ?? false
-        run(focusing: !keepsFocus && (changed || alwaysFocus || lostFocus), trigger: trigger, started: started)
+        let asksForFocus: Bool
+        switch focusing {
+        case .whenViewChanges: asksForFocus = changed || lostFocus
+        case .always: asksForFocus = true
+        case .never: asksForFocus = false
+        case .onlyIfLost: asksForFocus = lostFocus
+        }
+        run(focusing: asksForFocus, trigger: trigger, started: started)
         store.save(desk.saved)
         for session in sessions.values where !session.watchesTitles && !desk.workspaces.slots(for: session.bundleID).isEmpty {
             refresh(session)
         }
         let empty = desk.emptyFocusedTab
-        if empty == nil || !keepsFocus && (changed || lostFocus) { onEmptyTab(empty) }
-    }
-
-    func sendFocusedWindow(toTabAt position: Int) {
-        guard let window = desk.focused, let target = desk.workspaces.tabAt(position: position) else { return }
-        act("send window", alwaysFocus: true) { $0.moveByHand(window, to: target) }
+        if empty == nil || [.whenViewChanges, .always].contains(focusing) && (changed || lostFocus) { onEmptyTab(empty) }
     }
 
     func pick(bundleID: String, launch: () -> Void) {
         var pick = Desk.Pick.launch
-        act("pick app", alwaysFocus: true) { pick = $0.pick(bundleID, now: now) }
+        act("pick app", .always) { pick = $0.pick(bundleID, now: now) }
         switch pick {
         case .moved: break
         case .launch: launch()
@@ -556,7 +573,7 @@ final class WindowManager {
         guard let id = desk.lastUsed(bundleID), let pid = desk.records[id]?.info.pid, let session = sessions[pid] else { return }
         func fallBack() {
             guard desk.isExpecting(bundleID) else { return }
-            act("pick app", alwaysFocus: true) { _ = $0.bringLastUsed(bundleID) }
+            act("pick app", .always) { _ = $0.bringLastUsed(bundleID) }
         }
         session.worker.submit { [weak self] in
             let opened = session.worker.openNewWindow()
@@ -702,5 +719,15 @@ final class WindowManager {
         run(focusing: false, trigger: "displays")
         store.save(desk.saved)
         sessions.values.forEach { refresh($0) }
+    }
+}
+
+extension Action {
+    var focusing: WindowManager.Focusing {
+        switch kind {
+        case .focusWindow, .focusSide, .floatWindow, .maximizeWindow: return .always
+        case .change, .setShortcut, .clearShortcut, .resetShortcuts, .applyDefaults, .moveRule, .removeRule, .applyConfig: return .never
+        default: return .whenViewChanges
+        }
     }
 }
