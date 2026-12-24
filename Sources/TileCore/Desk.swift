@@ -12,10 +12,11 @@ public struct WindowInfo: Equatable {
     public var isFullScreen: Bool
     public var isResizable: Bool
     public var title: String?
+    public let isUnread: Bool
 
     public init(id: WindowID, pid: Int32, bundleID: String, frame: CGRect,
                 isMinimized: Bool = false, isFullScreen: Bool = false, isResizable: Bool = true,
-                title: String? = nil) {
+                title: String? = nil, isUnread: Bool = false) {
         self.id = id
         self.pid = pid
         self.bundleID = bundleID
@@ -24,6 +25,7 @@ public struct WindowInfo: Equatable {
         self.isFullScreen = isFullScreen
         self.isResizable = isResizable
         self.title = title
+        self.isUnread = isUnread
     }
 }
 
@@ -244,6 +246,14 @@ public struct Desk {
         records.filter { $0.value.info.pid == pid && $0.value.placement != .unknown }.mapValues(\.version)
     }
 
+    public func unseenWindows(pid: Int32) -> Set<WindowID> {
+        Set(remembered.filter { $0.value.saved.pid == pid && records[$0.key] == nil }.keys)
+    }
+
+    public func isInView(pid: Int32) -> Bool {
+        records.values.contains { $0.info.pid == pid && $0.canFocus && workspaces.isVisible($0.info.id) }
+    }
+
     public mutating func observe(_ windows: [WindowInfo], arrival: Arrival, versions: [WindowID: Int],
                                  byUser: Bool = false, sortsTitles: Bool = false, now: TimeInterval) -> Outcome {
         guard !displays.isEmpty else { return Outcome() }
@@ -361,7 +371,7 @@ public struct Desk {
             tab = picked
             switches = true
             record.placedByHand = workspaces.appRules[info.bundleID] != picked
-        } else if let known, record.placedByHand {
+        } else if let known, record.placedByHand || info.isUnread {
             tab = known
         } else {
             switch self.home(for: info) {
@@ -1161,7 +1171,7 @@ public struct Desk {
         let reachable = records.keys.filter {
             records[$0]!.canFocus && workspaces.isVisible($0) && workspaces.display(of: $0) == display
         }
-        if focusing, let target = workspaces.recent.first(where: reachable.contains) ?? reachable.min() {
+        if focusing, let target = focusTarget(among: Set(reachable)) {
             plan.focus = target
             focused = target
             issuedFocus[target] = now
@@ -1173,7 +1183,16 @@ public struct Desk {
             }
         }
         plan.raises = floatersToRaise(focusing: plan.focus)
+        if let target = plan.focus, records[target]?.info.isFullScreen == true { plan.raises = [] }
         return plan
+    }
+
+    private func focusTarget(among reachable: Set<WindowID>) -> WindowID? {
+        guard let latest = workspaces.recent.first(where: reachable.contains) ?? reachable.min() else { return nil }
+        let wasChosen = workspaces.recent.first == latest
+        guard !wasChosen, isFloating(latest), let tab = workspaces.windows[latest], !shownTabs.contains(tab) else { return latest }
+        let fullScreen = reachable.filter { workspaces.windows[$0] == tab && records[$0]?.info.isFullScreen == true }
+        return workspaces.recent.first(where: fullScreen.contains) ?? fullScreen.min() ?? latest
     }
 
     private mutating func floatersToRaise(focusing target: WindowID?) -> [WindowID] {

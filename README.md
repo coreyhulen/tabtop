@@ -149,7 +149,8 @@ first, and keeps a copy of the setup it replaces.
 
 - Windows of other tabs are parked at the edge of the display, because macOS does not let an app hide a single window. A
   line 1 point wide stays visible.
-- Windows on other Spaces and in full screen are left alone.
+- Windows on other Spaces and in full screen are not moved. Selecting the tab of a full screen window goes to it, but macOS
+  slides between Spaces, which takes about a second. For fast switching, take the window out of full screen.
 - Some windows cannot be resized or refuse to get smaller, so a layout can be uneven.
 - After an app or the Mac restarts, rules for one of several windows of the same app are matched as well as possible, not
   exactly.

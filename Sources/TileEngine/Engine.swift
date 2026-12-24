@@ -54,6 +54,31 @@ public final class Engine {
         }
     }
 
+    public static func fullScreenWindowsOnOtherSpaces(among ids: Set<CGWindowID>, of pid: pid_t) -> [CGWindowID: CGRect] {
+        guard !ids.isEmpty else { return [:] }
+        let areas = fullScreenAreas
+        var pointers = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        let list = CFArrayCreate(nil, &pointers, pointers.count, nil)
+        let found = CGWindowListCreateDescriptionFromArray(list) as? [[String: Any]] ?? []
+        return found.reduce(into: [:]) { frames, info in
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID, info[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  info[kCGWindowIsOnscreen as String] as? Bool != true,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds),
+                  areas.contains(where: { Fit.close($0, frame) }) else { return }
+            frames[id] = frame
+        }
+    }
+
+    private static var fullScreenAreas: [CGRect] {
+        let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+        return NSScreen.screens.flatMap { screen in
+            var belowNotch = screen.frame
+            belowNotch.size.height -= screen.safeAreaInsets.top
+            return [screen.frame, belowNotch].map { DisplayArea.topLeftOrigin(fromAppKit: $0, primaryHeight: primaryHeight) }
+        }
+    }
+
     public static var isTrusted: Bool { AXIsProcessTrusted() }
 
     public static var displays: [CGRect] {

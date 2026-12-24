@@ -106,6 +106,56 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
+    func testGroupLineRunsUnderItsTabsAndAroundTheSelectedOne() throws {
+        for dark in [false, true] {
+            for selected in 0..<4 {
+                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+                view.model = grouped(6, named: true, collapsed: false)
+                view.model.activeIndex = selected
+                let bitmap = try render(view, dark: dark, to: "group-selected-\(selected)-\(dark ? "dark" : "light")")
+                let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+                func isGroupColor(_ x: CGFloat, _ y: CGFloat) throws -> Bool {
+                    try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))).saturationComponent > 0.5
+                }
+                for index in 0..<4 {
+                    let tab = layout.tab(index)
+                    let isGrouped = view.model.groups[0].tabs.contains(index)
+                    let isOutlined = isGrouped && index == selected
+                    let place = "tab \(index), selected \(selected), dark \(dark)"
+                    XCTAssertEqual(try isGroupColor(tab.midX, tab.minY + 1), isOutlined, "top of \(place)")
+                    XCTAssertEqual(try isGroupColor(tab.minX + 1, tab.midY), isOutlined, "left of \(place)")
+                    XCTAssertEqual(try isGroupColor(tab.maxX - 1, tab.midY), isOutlined, "right of \(place)")
+                    if index != 1, index != 3 {
+                        XCTAssertEqual(try isGroupColor(tab.midX, tab.maxY - 1), isGrouped && !isOutlined, "bottom of \(place)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testCustomGroupColorsOutlineTheSelectedTab() throws {
+        for dark in [false, true] {
+            for hex in ["#FFFFFF", "#101010", "#FF7A00"] {
+                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+                var model = grouped(6, named: true, collapsed: false)
+                var workspaces = Workspaces(displays: ["A"])
+                workspaces.addTab()
+                workspaces.addTab()
+                let group = try XCTUnwrap(workspaces.addToNewGroup(workspaces.strips[0].tabs[1].id))
+                workspaces.add(workspaces.strips[0].tabs[2].id, to: group)
+                workspaces.setGroupColor(TabColor(custom: try XCTUnwrap(RGB(hex: hex))), for: group)
+                workspaces.setGroupIcon("star.fill", for: group)
+                model.groups = workspaces.stripGroups(on: "A")
+                view.model = model
+                let bitmap = try render(view, dark: dark, to: "group-custom-\(hex.dropFirst())-\(dark ? "dark" : "light")")
+                let tab = StripLayout(width: 1512, count: 6, groups: model.groups, hasOther: true).tab(1)
+                let line = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(tab.midX * 2), y: Int(tab.minY + 1) * 2))))
+                let bar = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: 72, y: 2))))
+                XCTAssertGreaterThan(line.contrast(with: bar), 1.8, "\(hex), dark \(dark)")
+            }
+        }
+    }
+
     func testGapsBetweenTabsRender() throws {
         for dark in [false, true] {
             for count in [6, 20] {
