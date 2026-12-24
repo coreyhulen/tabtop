@@ -282,6 +282,8 @@ struct AboutSettings: View {
                 LabeledContent("Commit", value: AppInfo.commit)
                 LabeledContent("Made by", value: About.author)
                 LabeledContent("License", value: About.license)
+            } footer: {
+                SectionNote(About.disclaimer)
             }
             Section {
                 LabeledContent(model.updateProblem ?? model.state.update.text) { updateButton }

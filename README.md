@@ -12,7 +12,9 @@ A Mac workspace manager whose workspaces look and act like Chrome tabs.
 Tabtop puts a strip of tabs along the top of each display. Each tab holds a set of windows, arranged side by side. Click a
 tab and its windows appear, and the others move out of the way.
 
-**This is early software.** It is version 0.3 and has been used on very few Macs. Save your work before you try it.
+**This is early software. Use it at your own risk.** It has been used on very few Macs, so save your work before you try it.
+It comes with no warranty, and its author is not responsible for anything it does or any damage or loss it causes. The
+[license](LICENSE.txt) has the full terms.
 
 ## What it does
 
