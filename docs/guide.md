@@ -36,6 +36,11 @@ Right-click a tab and choose Edit Layout. It works for any tab, also one that is
 saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
 you press Return or leave the field. Press Esc or close the window when you are finished.
 
+Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows its
+layout and what opens there, and its Edit Layout button opens the editor. Apps that always float but have no tab of their own
+are listed below, where you can remove that rule. The layout and gaps new tabs start with are in Settings > General, under
+"Defaults for New Tabs".
+
 Cmd-Z takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
 If something else changed the setup since, such as a command, it does nothing, because it would lose that change too.
 
@@ -55,8 +60,9 @@ If something else changed the setup since, such as a command, it does nothing, b
 - Drag a window to Floating to take it out of the layout, and back to put it in. Dropped on another window, it replaces that one, which
   goes to Floating. In even columns it gets its own column while there is room. Dragging never stacks windows.
 - Floating always has an Add button too. It takes an app's next window, all of its windows, or windows with a title, and they float.
+- Add lists the apps that are open or have a rule. "Other Apps" has the rest of the apps on your Mac.
 - "Also open here" lists what opens in the tab without an area, such as all windows of an app. Click a pin to remove it, or
-  right-click for its area, "Always Float" and whether Tabtop switches to the tab when the app opens.
+  right-click for its area, another tab, "Always Float" and whether Tabtop switches to the tab when the app opens.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
 - Windows stack only when you ask for it, with Option-arrows or the right-click menu. The front one fills the area, and the
   others show above it.
@@ -65,6 +71,7 @@ If something else changed the setup since, such as a command, it does nothing, b
   The choice shows under the app's name. Another click unpins it. If you drag a pinned window to another area, the pin follows.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.
 - Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area or for all windows of the app, and "Always Float".
+  If a rule already opens it there, "Always Open in Another Tab" moves the rule.
 - With more than one display, pick the tab's display below the gaps.
 - At the bottom are the gaps and what new windows do.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
@@ -133,7 +140,7 @@ tab's layout. For example, Chrome's first window on the left of tab 1, and its s
 
 In the app, open Edit Layout on the tab, put the window where you want it and click its pin. Or click Add in an
 empty area and choose Google Chrome. Or put an open window where you want it, right-click it there and choose "Always Open This
-Window in This Area". Settings > Apps has the same choice under Arrange. `tabtop app area` changes only the area.
+Window in This Area". `tabtop app area` changes only the area.
 
 A title can have an area too. This puts Chrome windows with "Inbox" in the title on the left of tab 1:
 

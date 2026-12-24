@@ -105,7 +105,7 @@ final class CoverageTests: ControlTestCase {
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "flash-shortcuts", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "include-pre-releases", "on"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
-        ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "apps"], ["settings", "close"],
+        ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "layout"], ["settings", "close"],
         ["open-link", "accessibility"], ["update", "check"], ["update", "install"],
     ]
 

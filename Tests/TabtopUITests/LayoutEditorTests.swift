@@ -734,6 +734,30 @@ final class LayoutEditorTests: XCTestCase {
         settle(0.03)
     }
 
+    func testARuleMovesToAnotherTabAndBackWithUndo() throws {
+        var start = desk(2, .halves)
+        let other = try XCTUnwrap(start.workspaces.addTab(on: "A", selecting: false))
+        try start.perform(.renameTab(other, "Reading"))
+        let real = RealDesk(start)
+        let model = model(on: real)
+        model.pin(1, number: 1)
+        XCTAssertEqual(model.otherTabs.map(\.id), [other])
+        XCTAssertEqual(model.otherTabs.map(\.name), ["2. Reading"])
+        model.move(.window("Notes", number: 1), to: other)
+        XCTAssertEqual(real.desk.workspaces.rules.map(\.tab), [other])
+        XCTAssertEqual(real.desk.workspaces.windows[1], other)
+        XCTAssertEqual(model.rules.map(\.rule), [])
+        model.undo()
+        XCTAssertEqual(model.rules.map(\.rule), [.window("Notes", number: 1)])
+    }
+
+    func testInstalledAppsThatAreNotListedYetAreOfferedToo() {
+        let model = model(desk(1))
+        XCTAssertTrue(model.otherApps.isEmpty)
+        model.installed = [MenuApp(bundleID: "Notes", name: "Notes"), MenuApp(bundleID: "Chess", name: "Chess")]
+        XCTAssertEqual(model.otherApps.map(\.bundleID), ["Chess"])
+    }
+
     func testRulesInTheEditorChooseAnArea() throws {
         let real = RealDesk(desk(3, .thirds))
         let model = model(on: real)

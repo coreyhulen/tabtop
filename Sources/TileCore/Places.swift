@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 public enum SettingsSection: String, CaseIterable {
-    case general, layout, apps, shortcuts, ai, about
+    case general, layout, shortcuts, ai, about
 
     public var title: String { self == .ai ? "AI" : rawValue.capitalized }
 }

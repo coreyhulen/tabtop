@@ -18,7 +18,7 @@ final class SettingsTests: XCTestCase {
             let apps = ["com.google.Chrome": "Google Chrome", "vm": "Parallels Desktop", "iterm": "iTerm2"]
             let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
             return SettingsState(settings: box.desk.workspaces.settings, rules: box.desk.workspaces.rules,
-                                 tabs: box.desk.workspaces.strips[0].tabs.enumerated().map { .init(id: $1.id, name: "\($0 + 1). \($1.name)") },
+                                 displays: Self.trees(box.desk.workspaces),
                                  looks: apps.mapValues { AppLook(name: $0, icon: icon) })
         }
         model = SettingsModel(state: state(),
@@ -59,14 +59,26 @@ final class SettingsTests: XCTestCase {
         let names = ["Visual Studio Code", "Parallels Desktop", "macOS VM", "Slack", "Adobe Creative Cloud Uninstaller Helper"]
         for index in 0..<rules { desk.assignApp("app\(index)", to: tabs[index % 9]) }
         desk.workspaces.addTitleRule(bundleID: "app1", contains: "Control Center of the main machine", tab: tabs[1])
+        for (first, name, members) in [(1, "Work", [2, 3]), (6, "A tab group with a long name that goes on and on", [7])] {
+            try! desk.perform(.newGroup(tabs[first]))
+            let group = desk.workspaces.group(of: tabs[first])!.id
+            for member in members { try! desk.perform(.joinGroup(tabs[member], group)) }
+            try! desk.perform(.renameGroup(group, name))
+        }
+        try! desk.perform(.colorTab(tabs[0], TabColor.allCases[0]))
+        try! desk.perform(.setLayout(tabs[1], .grid))
+        try! desk.perform(.floatRule(.all("app13"), true))
+        try! desk.perform(.unassignApp("app13"))
         let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
         let state = SettingsState(
             settings: desk.workspaces.settings, rules: desk.workspaces.rules,
-            tabs: tabs.enumerated().map { .init(id: $1, name: "\($0 + 1). Chrome / iTerm2 / Obsidian / Visual Studio Code (Built-in Retina Display)") },
+            displays: LayoutTree.all(in: desk.workspaces, displayName: { _ in "Built-in Retina Display" }, look: { tab in
+                let index = tabs.firstIndex(of: tab.id)!
+                return (index % 3 == 2 ? "Chrome / iTerm2 / Obsidian / Visual Studio Code / Adobe Creative Cloud Uninstaller Helper / Parallels Desktop" : ["Mail", "Planning", "Terminal"][index % 3], icon)
+            }),
             looks: Dictionary(uniqueKeysWithValues: (0..<rules).map { ("app\($0)", AppLook(name: names[$0 % 5], icon: icon)) }))
         let model = SettingsModel(state: state, loginStatus: { .needsApproval }, hasAccess: false,
                                   accepts: { _ in true }, taken: { [] }, perform: perform)
-        model.apps = names.map { InstalledApp(url: URL(fileURLWithPath: "/a"), name: $0 + " Application", bundleID: $0) }
         model.state.aiChanges = [
             .init(id: 2, date: Date(), client: "Claude Code", summary: "Arranged 6 tabs and 14 windows."),
             .init(id: 1, date: Date(), client: "An AI app with a very long name that goes on", summary: "Renamed tab 12 “\(String(repeating: "Very long name ", count: 12))”."),
@@ -98,22 +110,52 @@ final class SettingsTests: XCTestCase {
         return found + view.subviews.flatMap { problems(in: $0, of: root) }
     }
 
-    func testARuleForOneWindowTilesFloatsOrTakesAnArea() throws {
-        let box = box()
-        let model = model(box)
-        func row(_ rule: AppRule) throws -> RuleRow { try XCTUnwrap(model.state.rules.first { $0.rule == rule }) }
-        let first = AppRule.window("iterm", number: 1)
-        XCTAssertEqual(RuleArrangement(try row(first), in: .even), .tile)
-        for choice in [RuleArrangement.area(4), .float, .area(1), .tile] {
-            model.arrange(try row(first), choice)
-            XCTAssertEqual(RuleArrangement(try row(first), in: .even), choice)
-        }
-        model.arrange(try row(.all("com.google.Chrome")), .float)
-        XCTAssertEqual(RuleArrangement(try row(.all("com.google.Chrome")), in: .even), .float)
+    func testAreaChoicesFollowTheLayout() {
         XCTAssertEqual(LayoutKind.even.areaChoices(keeping: nil).map(\.title), ["Left", "Second", "Third", "Right"])
         XCTAssertEqual(LayoutKind.halves.areaChoices(keeping: 4).map(\.area), [1, 2])
         XCTAssertEqual(LayoutKind.halves.shownArea(4), 2)
         XCTAssertEqual(LayoutKind.free.areaChoices(keeping: 4).map(\.title), ["Area 4"])
+    }
+
+    private static func trees(_ workspaces: Workspaces) -> [LayoutTree] {
+        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
+        return LayoutTree.all(in: workspaces, displayName: { "Display \($0)" }, look: { ($0.name, icon) })
+    }
+
+    func testTheTreeKeepsGroupsWithTheirTabsInTheOrderOfTheStrip() throws {
+        let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        var desk = Desk(displays: ["A", "B"].enumerated().map { DisplayArea(id: $1, bounds: area.offsetBy(dx: CGFloat($0) * 1512, dy: 0), usable: area.offsetBy(dx: CGFloat($0) * 1512, dy: 0)).reservingStrip() })
+        while desk.workspaces.strips[0].tabs.count < 4 { desk.workspaces.addTab(on: "A", selecting: false) }
+        let tabs = desk.workspaces.strips[0].tabs.map(\.id)
+        try desk.perform(.newGroup(tabs[1]))
+        let group = try XCTUnwrap(desk.workspaces.group(of: tabs[1]))
+        try desk.perform(.joinGroup(tabs[2], group.id))
+        try desk.perform(.renameGroup(group.id, "Work"))
+        try desk.perform(.setLayout(tabs[2], .grid))
+        let trees = Self.trees(desk.workspaces)
+        XCTAssertEqual(trees.map(\.name), ["Display A", "Display B"])
+        XCTAssertEqual(trees[0].entries.map(\.id), [tabs[0], group.id, tabs[3]])
+        guard case .group(let shown) = trees[0].entries[1] else { return XCTFail("The second entry is not a group") }
+        XCTAssertEqual(shown.name, "Work")
+        XCTAssertEqual(shown.tabs.map(\.id), [tabs[1], tabs[2]])
+        XCTAssertEqual(shown.tabs.map(\.layout), [.even, .grid])
+        try desk.perform(.collapseGroup(group.id, true))
+        XCTAssertEqual(Self.trees(desk.workspaces)[0].entries.map(\.id), [tabs[0], group.id, tabs[3]])
+    }
+
+    func testEveryRuleShowsUnderItsTabOrAsFloatingInAnyTab() throws {
+        let box = box()
+        try box.desk.perform(.floatRule(.all("com.google.Chrome"), true))
+        let model = model(box)
+        let tabs = box.desk.workspaces.strips[0].tabs.map(\.id)
+        XCTAssertEqual(model.opens(in: tabs[0]), ["Google Chrome", "iTerm2 (window 1)"])
+        XCTAssertEqual(model.opens(in: tabs[1]), ["iTerm2 (window 2)", "Parallels Desktop (title contains “Control Center”)"])
+        XCTAssertEqual(model.floatingEverywhere, [])
+        try box.desk.perform(.unassignApp("com.google.Chrome"))
+        let after = self.model(box)
+        XCTAssertEqual(after.floatingEverywhere.map(\.rule), [.all("com.google.Chrome")])
+        after.act(.removeRule(.all("com.google.Chrome")))
+        XCTAssertEqual(after.floatingEverywhere, [])
     }
 
     func testUndoingAIChangesFromSettings() {
@@ -177,6 +219,44 @@ final class SettingsTests: XCTestCase {
                     .write(to: folder.appendingPathComponent("window-\(test.name)-\(index)-\(item.label).png"))
             }
             XCTAssertFalse(settings.window.isVisible)
+        }
+    }
+
+    func testDrawsATypicalSetup() throws {
+        let area = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
+        let setup: [(name: String, app: String, layout: LayoutKind)] = [
+            ("Mail", "Mail", .halves), ("Garden", "Notes", .thirds), ("Seeds", "Safari", .grid), ("Trip", "Maps", .even), ("Music", "Music", .free),
+        ]
+        while desk.workspaces.strips[0].tabs.count < setup.count { desk.workspaces.addTab(on: "A", selecting: false) }
+        let tabs = desk.workspaces.strips[0].tabs.map(\.id)
+        for (tab, item) in zip(tabs, setup) {
+            try desk.perform(.renameTab(tab, item.name))
+            try desk.perform(.setLayout(tab, item.layout))
+            try desk.perform(.addWindowRule(item.app, to: tab))
+        }
+        try desk.perform(.assignApp("Calendar", to: tabs[0]))
+        try desk.perform(.newGroup(tabs[1]))
+        let group = try XCTUnwrap(desk.workspaces.group(of: tabs[1])).id
+        try desk.perform(.joinGroup(tabs[2], group))
+        try desk.perform(.renameGroup(group, "Spring"))
+        try desk.perform(.iconGroup(group, "🌱"))
+        func icon(_ app: String) -> NSImage { NSWorkspace.shared.icon(forFile: app == "Safari" ? "/Applications/Safari.app" : "/System/Applications/\(app).app") }
+        let looks = Dictionary(uniqueKeysWithValues: (setup.map(\.app) + ["Calendar"]).map { ($0, AppLook(name: $0, icon: icon($0))) })
+        let displays = LayoutTree.all(in: desk.workspaces, displayName: { _ in "Display" }, look: { tab in (tab.name, icon(setup[tabs.firstIndex(of: tab.id)!].app)) })
+        let model = SettingsModel(state: SettingsState(settings: desk.workspaces.settings, rules: desk.workspaces.rules, displays: displays, looks: looks),
+                                  loginStatus: { .on }, hasAccess: true, accepts: { _ in true }, taken: { [] }) { _ in ActionResult() }
+        for dark in [false, true] {
+            let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { nil }, save: { _ in })) {}
+            settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            settings.place(in: area)
+            for section in [SettingsSection.general, .layout] {
+                settings.select(section)
+                settle()
+                let view = try XCTUnwrap(settings.window.contentView)
+                XCTAssertEqual(problems(in: view, of: view), [])
+                try picture(view.superview!, "settings-\(section.rawValue)-\(dark ? "dark" : "light")")
+            }
         }
     }
 
@@ -336,19 +416,5 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(box.desk.workspaces.settings.shortcuts[.closeTab], free)
         good.restoreShortcuts()
         XCTAssertTrue(box.desk.workspaces.settings.shortcuts.areStandard)
-    }
-
-    func testRulesChangeThroughTheSameCodeAsTheMenus() {
-        let box = box()
-        let model = model(box)
-        let tabs = box.desk.workspaces.strips[0].tabs.map(\.id)
-        model.setTab(tabs[1], for: .all("com.google.Chrome"))
-        XCTAssertEqual(box.desk.workspaces.appRules["com.google.Chrome"], tabs[1])
-        model.setTab(tabs[0], for: .title("vm", contains: "Control Center"))
-        XCTAssertEqual(box.desk.workspaces.titleRules[0].tab, tabs[0])
-        XCTAssertTrue(box.desk.workspaces.floats(.title("vm", contains: "Control Center")))
-        model.add(.window, "iterm", title: "", tab: tabs[0])
-        XCTAssertEqual(box.desk.workspaces.slots(for: "iterm").map(\.number), [1, 2, 3])
-        XCTAssertFalse(model.state.tabs.contains { box.desk.workspaces.isOther($0.id) })
     }
 }
