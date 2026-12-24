@@ -57,12 +57,12 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
-    private func grouped(_ count: Int, named: Bool, collapsed: Bool) -> StripModel {
+    private func grouped(_ count: Int, named: Bool, collapsed: Bool, secondName: String = "Client projects") -> StripModel {
         var workspaces = Workspaces(displays: ["A"])
         workspaces.settings.autoCollapsesGroups = false
         while workspaces.strips[0].tabs.count < count { workspaces.addTab() }
         let tabs = workspaces.strips[0].tabs.map(\.id)
-        for (range, name, icon) in [(1..<3, "Work", "🧭"), (4..<min(count, 8), "Client projects", "🔥")] where range.count > 0 {
+        for (range, name, icon) in [(1..<3, "Work", "🧭"), (4..<min(count, 8), secondName, "🔥")] where range.count > 0 {
             let group = workspaces.addToNewGroup(tabs[range.lowerBound])!
             for tab in range.dropFirst() { workspaces.add(tabs[tab], to: group) }
             workspaces.setGroupIcon(icon, for: group)
@@ -161,6 +161,19 @@ final class StripRenderTests: XCTestCase {
                     view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
                     view.mouseDragged(with: try mouse(.leftMouseDragged, layout.chip(0).midX + 330))
                     _ = try render(view, dark: dark, to: "group-dragged-\(dark ? "dark" : "light")")
+                }
+            }
+        }
+    }
+
+    func testLongGroupNamesRender() throws {
+        for dark in [false, true] {
+            for (count, name) in [(6, "Tabtop Development"), (20, "Tabtop Development"), (20, String(repeating: "Tabtop Development ", count: 9))] {
+                for collapsed in [false, true] {
+                    let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+                    view.model = grouped(count, named: true, collapsed: collapsed, secondName: name)
+                    let length = name.count > 20 ? "very-long" : "long"
+                    _ = try render(view, dark: dark, to: "group-name-\(length)-\(count)-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")")
                 }
             }
         }

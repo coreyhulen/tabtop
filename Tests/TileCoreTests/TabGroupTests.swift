@@ -502,6 +502,54 @@ final class GroupedStripTests: XCTestCase {
         return group
     }
 
+    private func strip(_ count: Int, named names: [String], icon: String? = nil, collapsed: Bool = false, width: CGFloat = 1512) -> StripLayout {
+        StripLayout(width: width, count: count, groups: names.enumerated().map { index, name in
+            var group = TabGroup(color: .steel)
+            group.name = name
+            group.icon = icon
+            group.isCollapsed = collapsed
+            return StripGroup(group: group, first: index * 2, count: 2)
+        }, hasOther: true)
+    }
+
+    func testAGroupNameShowsInFullWhenTheStripHasRoom() {
+        let names = ["Tabtop Development", "Work", "Client projects for the winter season"]
+        for icon in [nil, "🔥"] {
+            for collapsed in [false, true] {
+                let layout = strip(8, named: names, icon: icon, collapsed: collapsed)
+                for index in names.indices { XCTAssertEqual(layout.chip(index).width, layout.groups[index].width, names[index]) }
+                XCTAssertGreaterThanOrEqual(layout.tabWidth, StripLayout.roomyTab)
+            }
+        }
+    }
+
+    func testAnOrdinaryGroupNameShowsInFullInAFullStrip() {
+        let layout = strip(20, named: ["Tabtop Development"], icon: "🔥")
+        XCTAssertEqual(layout.chip(0).width, layout.groups[0].width)
+        XCTAssertLessThan(layout.tabWidth, StripLayout.roomyTab)
+    }
+
+    func testAVeryLongGroupNameLeavesRoomForTheTabs() {
+        let long = String(repeating: "Tabtop Development ", count: 20)
+        for width: CGFloat in [1280, 1512, 2560] {
+            for count in [2, 6, 10, 20, 40] {
+                let alone = strip(count, named: [""], width: width).tabWidth
+                let layout = strip(count, named: [long], width: width)
+                let widthWithACrowdedChip = alone - (StripLayout.crowdedChip / CGFloat(count)).rounded(.up)
+                XCTAssertGreaterThanOrEqual(layout.tabWidth, min(StripLayout.roomyTab, widthWithACrowdedChip), "\(count) in \(width)")
+                XCTAssertLessThan(layout.tab(count - 1).maxX, layout.plus.minX)
+                XCTAssertLessThan(layout.plus.maxX, layout.other!.minX)
+            }
+        }
+    }
+
+    func testOnlyTheLongestGroupNamesAreShortened() {
+        let layout = strip(20, named: ["Work", String(repeating: "Tabtop Development ", count: 9), "Mail"])
+        XCTAssertEqual(layout.chip(0).width, layout.groups[0].width)
+        XCTAssertLessThan(layout.chip(1).width, layout.groups[1].width)
+        XCTAssertEqual(layout.chip(2).width, layout.groups[2].width)
+    }
+
     func testHits() {
         let layout = strip(6, [(1, 2, true), (4, 2, false)])
         XCTAssertEqual(layout.hit(CGPoint(x: layout.chip(0).midX, y: 0), activeIndex: 0), .group(0))

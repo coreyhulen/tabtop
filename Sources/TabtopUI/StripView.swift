@@ -568,7 +568,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         guard let index = index(ofGroup: id) else { return }
         let chip = layout.chip(index)
         edit(.group(id), model.groups[index].group.name, placeholder: "Group name",
-             in: CGRect(x: chip.minX + 3, y: chip.midY - 7.5, width: 130, height: 15))
+             in: CGRect(x: chip.minX + 3, y: chip.midY - 7.5, width: max(chip.width - 6, 130), height: 15))
     }
 
     private func edit(_ item: Item, _ text: String, placeholder: String, in place: CGRect) {
