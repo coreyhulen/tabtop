@@ -387,12 +387,22 @@ final class LookTests: XCTestCase {
 
     func testAnIconMakesRoomInTheChipOnlyNextToText() {
         var group = TabGroup(color: .blue)
-        XCTAssertEqual(group.chipWidth(tabs: 2), 22)
+        XCTAssertEqual(group.chipWidth, 22)
         group.icon = "star"
-        XCTAssertEqual(group.chipWidth(tabs: 2), 22)
-        let plain = { () -> CGFloat in var g = TabGroup(color: .blue); g.name = "Work"; return g.chipWidth(tabs: 2) }()
+        XCTAssertEqual(group.chipWidth, 22)
+        let plain = { () -> CGFloat in var g = TabGroup(color: .blue); g.name = "Work"; return g.chipWidth }()
         group.name = "Work"
-        XCTAssertEqual(group.chipWidth(tabs: 2), plain + TabGroup.iconSpace)
+        XCTAssertEqual(group.chipWidth, plain + TabGroup.iconSpace)
+    }
+
+    func testClosingAGroupKeepsItsChipTheSameWidth() {
+        for name in ["", "Work"] {
+            var group = TabGroup(color: .blue)
+            group.name = name
+            let open = group.chipWidth
+            group.isCollapsed = true
+            XCTAssertEqual(group.chipWidth, open, name)
+        }
     }
 }
 

@@ -165,6 +165,28 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
+    func testAClosedGroupLooksTheSameWithAnyNumberOfTabs() throws {
+        for dark in [false, true] {
+            for named in [false, true] {
+                var chips: [[NSColor?]] = []
+                for count in [2, 3] {
+                    let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
+                    view.model = grouped(6, named: named, collapsed: false)
+                    var look = view.model.groups[0].group
+                    look.isCollapsed = true
+                    view.model.groups = [StripGroup(group: look, first: 1, count: count)]
+                    let bitmap = try render(view, dark: dark, to: "group-closed-\(count)-tabs-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
+                    let chip = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true).chip(0)
+                    let origin = Int(chip.minX * 2)
+                    chips.append((0..<Int(chip.width * 2)).flatMap { x in
+                        (Int(chip.minY * 2)..<Int(chip.maxY * 2)).map { bitmap.colorAt(x: origin + x, y: $0) }
+                    })
+                }
+                XCTAssertEqual(chips[0], chips[1], "named \(named), dark \(dark)")
+            }
+        }
+    }
+
     func testGroupLineRunsUnderItsTabsAndAroundTheSelectedOne() throws {
         for dark in [false, true] {
             for selected in 0..<4 {
