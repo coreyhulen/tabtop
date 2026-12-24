@@ -278,6 +278,7 @@ final class LayoutEditorModel: ObservableObject {
         switch drop {
         case .swap(let other):
             return preview.tile(of: other).map { (onCanvas($0.frame), preview.tile(of: window) == nil ? "Replace" : "Swap") }
+        case .replace(let slot): return (onCanvas(preview.tiles[slot].frame), preview.tile(of: window)?.windows.count == 1 ? "Swap" : "Replace")
         case .stack(let slot): return (onCanvas(preview.tiles[slot].frame), "Stack")
         case .insert(let slot):
             guard !preview.tiles.isEmpty else { return (CGRect(origin: .zero, size: canvas), "Tile") }

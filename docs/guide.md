@@ -29,7 +29,9 @@ Done. Cancel or Esc changes nothing.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
   a grid, one large with two beside it, two rows, or free.
 - Below is a small copy of the tab. Each app fills the area its window will really take, drawn as a window with the app's icon,
-  name and color, not its contents. Drag one to the middle of another to swap them, or to its edge to stack it there. Drag it to Floating to take it out of the layout, and back to put it in.
+  name and color, not its contents. Drag one onto another to swap their areas.
+- Drag a window to Floating to take it out of the layout, and back to put it in. It takes a free area if the layout has one.
+  If not, it replaces what is in the area you drop it on, which goes to Floating. Dragging never stacks windows.
 - Drag a border to change the sizes. It snaps at 25, 33, 50, 67 and 75 percent.
 - Extra windows stack where Tabtop will put them. The front one fills the area, and the others show above it. With fewer windows than areas, the windows fill the tab.
 - Windows that are minimized, hidden or full screen are dimmed and take no area.

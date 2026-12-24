@@ -3,7 +3,7 @@
 import CoreGraphics
 
 public struct LayoutDraft: Equatable {
-    public enum Drop: Equatable { case swap(with: WindowID), stack(on: Int), insert(at: Int) }
+    public enum Drop: Equatable { case swap(with: WindowID), stack(on: Int), insert(at: Int), replace(Int) }
 
     private struct Split: Equatable {
         var columns: [CGFloat]
@@ -80,12 +80,21 @@ public struct LayoutDraft: Equatable {
         case .insert(let slot):
             new = Self.without(window, new)
             new.insert([window], at: min(max(slot, 0), new.count))
+        case .replace(let slot):
+            guard new.indices.contains(slot), !new[slot].contains(window) else { return }
+            if let own = preview.tile(of: window), own.windows.count == 1 {
+                new.swapAt(own.slot, slot)
+            } else {
+                for other in new[slot] { floats[other] = true }
+                new = new.map { $0.filter { $0 != window } }
+                new[slot] = [window]
+            }
         }
         places = new
         floats[window] = false
     }
 
-    public static func drop(_ window: WindowID, at point: CGPoint, over target: WindowID? = nil, in preview: LayoutPreview) -> Drop? {
+    public static func drop(_ window: WindowID, at point: CGPoint, in preview: LayoutPreview) -> Drop? {
         guard preview.isTiled else { return nil }
         guard !preview.tiles.isEmpty else { return .insert(at: 0) }
         func distance(_ frame: CGRect) -> CGFloat {
@@ -99,10 +108,8 @@ public struct LayoutDraft: Equatable {
             guard !inside.contains(point), preview.room > 0 else { return nil }
             return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1)
         }
-        guard inside.contains(point) else { return .stack(on: tile.slot) }
-        if own == nil, preview.room > 0 { return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1) }
-        let other = target.flatMap { tile.windows.contains($0) ? $0 : nil } ?? tile.front
-        return .swap(with: other)
+        if own?.windows.count != 1, preview.room > 0 { return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1) }
+        return .replace(tile.slot)
     }
 
     public mutating func move(_ border: LayoutPreview.Border, to point: CGPoint, in preview: LayoutPreview) {

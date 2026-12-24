@@ -94,15 +94,83 @@ final class LayoutDraftTests: DeskTestCase {
         }
     }
 
-    func testDroppingInTheMiddleSwapsAndAtTheEdgeStacks() {
+    func testDroppingAnywhereOnAnotherAreaSwapsTheTwo() {
+        var (desk, tab) = tiled(3, .thirds)
+        let preview = desk.preview(of: tab)!
+        let third = preview.tiles[2].frame
+        for point in [CGPoint(x: third.midX, y: third.midY), CGPoint(x: third.midX, y: third.maxY - 10), CGPoint(x: third.maxX - 5, y: third.minY + 5)] {
+            XCTAssertEqual(LayoutDraft.drop(1, at: point, in: preview), .replace(2))
+        }
+        XCTAssertNil(LayoutDraft.drop(1, at: CGPoint(x: preview.tiles[0].frame.midX, y: 700), in: preview))
+        var draft = LayoutDraft(tab: tab)
+        draft.tile(1, .replace(2), from: preview)
+        XCTAssertEqual(shown(draft, desk).places, [[3], [2], [1]])
+        XCTAssertEqual(shown(draft, desk).floating, [])
+        finish(draft, &desk)
+        XCTAssertEqual(desk.preview(of: tab)!.places, [[3], [2], [1]])
+    }
+
+    func testAStackSwapsAsAWholeAndAWindowDraggedOutOfItReplaces() {
+        let (desk, tab) = tiled(3, .halves)
+        var draft = LayoutDraft(tab: tab)
+        draft.tile(3, .stack(on: 1), from: desk.preview(of: tab)!)
+        let preview = shown(draft, desk)
+        XCTAssertEqual(preview.places, [[1], [2, 3]])
+        var whole = draft
+        whole.tile(1, .replace(1), from: preview)
+        XCTAssertEqual(shown(whole, desk).places, [[2, 3], [1]])
+        var single = draft
+        XCTAssertEqual(LayoutDraft.drop(3, at: CGPoint(x: preview.tiles[0].frame.midX, y: 700), in: preview), .replace(0))
+        single.tile(3, .replace(0), from: preview)
+        XCTAssertEqual(shown(single, desk).places, [[3], [2]])
+        XCTAssertEqual(shown(single, desk).floating, [1])
+    }
+
+    func testAFloatingWindowReplacesAWholeStack() {
+        var (desk, tab) = tiled(4, .halves)
+        var draft = LayoutDraft(tab: tab)
+        draft.float(4, from: desk.preview(of: tab)!)
+        let preview = shown(draft, desk)
+        let slot = preview.tiles.first { $0.windows.count == 2 }!.slot
+        let replaced = preview.places[slot]
+        draft.tile(4, .replace(slot), from: preview)
+        let result = shown(draft, desk)
+        XCTAssertEqual(result.places[slot], [4])
+        XCTAssertEqual(result.places.map(\.count), [1, 1])
+        XCTAssertEqual(Set(result.floating), Set(replaced))
+        finish(draft, &desk)
+        XCTAssertEqual(desk.preview(of: tab), result)
+        checkRealResult(result, "replaced a stack")
+    }
+
+    func testNoDropAnywhereMakesAStack() {
+        for kind in LayoutKind.allCases where kind != .free {
+            for count in 1...kind.capacity {
+                for floats in [false, true] {
+                    let (desk, tab) = tiled(WindowID(count) + (floats ? 1 : 0), kind)
+                    var start = LayoutDraft(tab: tab)
+                    let dragged = WindowID(count) + (floats ? 1 : 0)
+                    if floats { start.float(dragged, from: desk.preview(of: tab)!) }
+                    let preview = shown(start, desk)
+                    for x in stride(from: CGFloat(20), to: 2560, by: 230) {
+                        for y in [CGFloat(60), 400, 740, 1080, 1420] {
+                            guard let drop = LayoutDraft.drop(dragged, at: CGPoint(x: x, y: y), in: preview) else { continue }
+                            var draft = start
+                            draft.tile(dragged, drop, from: preview)
+                            let result = shown(draft, desk)
+                            XCTAssertTrue(result.places.allSatisfy { $0.count == 1 }, "\(kind) \(count) \(floats) \(x) \(y)")
+                            XCTAssertEqual(result.floating.count, floats && count == kind.capacity ? 1 : 0, "\(kind) \(count) \(floats) \(x) \(y)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testSwappingAndStackingWithoutTheMouse() {
         var (desk, tab) = tiled(3)
         let preview = desk.preview(of: tab)!
         XCTAssertEqual(preview.places, [[1], [2], [3]])
-        let third = preview.tiles[2].frame
-        XCTAssertEqual(LayoutDraft.drop(1, at: CGPoint(x: third.midX, y: third.midY), in: preview), .swap(with: 3))
-        XCTAssertEqual(LayoutDraft.drop(1, at: CGPoint(x: third.midX, y: third.maxY - 10), in: preview), .stack(on: 2))
-        XCTAssertNil(LayoutDraft.drop(1, at: CGPoint(x: preview.tiles[0].frame.midX, y: 700), in: preview))
-
         var swapped = LayoutDraft(tab: tab)
         swapped.tile(1, .swap(with: 3), from: preview)
         XCTAssertEqual(shown(swapped, desk).places, [[3], [2], [1]])
@@ -140,8 +208,8 @@ final class LayoutDraftTests: DeskTestCase {
         draft.float(3, from: desk.preview(of: tab)!)
         draft.choose(.halves, from: shown(draft, desk))
         let preview = shown(draft, desk)
-        XCTAssertEqual(LayoutDraft.drop(3, at: CGPoint(x: preview.tiles[0].frame.midX, y: 700), in: preview), .swap(with: 1))
-        draft.tile(3, .swap(with: 1), from: preview)
+        XCTAssertEqual(LayoutDraft.drop(3, at: CGPoint(x: preview.tiles[0].frame.midX, y: 700), in: preview), .replace(0))
+        draft.tile(3, .replace(0), from: preview)
         XCTAssertEqual(shown(draft, desk).places, [[3], [2]])
         XCTAssertEqual(shown(draft, desk).floating, [1])
     }

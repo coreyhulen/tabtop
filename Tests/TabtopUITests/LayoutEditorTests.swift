@@ -62,9 +62,9 @@ final class LayoutEditorTests: XCTestCase {
 
         let frame = model.onCanvas(model.preview.tiles[1].frame)
         model.drag(1, to: CGPoint(x: frame.midX, y: frame.maxY - 3))
-        XCTAssertEqual(model.highlight?.word, "Stack")
+        XCTAssertEqual(model.highlight?.word, "Swap")
         model.endDrag(at: CGPoint(x: frame.midX, y: frame.maxY - 3))
-        XCTAssertEqual(model.preview.places, [[3], [2, 1]])
+        XCTAssertEqual(model.preview.places, [[3], [1], [2]])
 
         let shelf = CGPoint(x: model.canvas.width + 60, y: 40)
         model.drag(2, to: shelf)
@@ -88,6 +88,17 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.preview, before)
         model.drag(2, to: shelf)
         XCTAssertNotNil(model.drag)
+    }
+
+    func testDroppingAFloatingWindowOnAFullLayoutFloatsWhatWasThere() {
+        let model = model(desk(3, .thirds))
+        model.put(3, .shelf)
+        model.choose(.halves)
+        model.drag(3, to: middle(model, 1))
+        XCTAssertEqual(model.highlight?.word, "Replace")
+        model.endDrag(at: middle(model, 1))
+        XCTAssertEqual(model.preview.places, [[1], [3]])
+        XCTAssertEqual(model.preview.floating, [2])
     }
 
     func testTheKeyboardPicksAndMovesWindows() {
