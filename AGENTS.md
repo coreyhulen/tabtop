@@ -64,7 +64,7 @@ stops their updates.
 
 The owner does this, not an AI app. Quit Tabtop first, because a second copy cannot run beside it. Then, in the branch's worktree:
 
-    scripts/build-app.sh && open dist/Tabtop.app
+    make run
 
 - The build goes to that worktree's own `dist`. The one in the main checkout stays, so going back is quitting and opening it.
 - Both copies use the same saved tabs and settings. A file saved with something new may not load in an older build.
