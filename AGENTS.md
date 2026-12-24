@@ -62,11 +62,12 @@ stops their updates.
 
 ## Try a branch
 
-The owner does this, not an AI app. Quit Tabtop first, because a second copy cannot run beside it. Then, in the branch's worktree:
+The owner does this, not an AI app, because it quits the Tabtop that is running. In the branch's worktree:
 
     make run
 
 - The build goes to that worktree's own `dist`. The one in the main checkout stays, so going back is quitting and opening it.
+- The running copy quits only after the build worked, wherever it was opened from.
 - Both copies use the same saved tabs and settings. A file saved with something new may not load in an older build.
 - A build signed with the same Apple certificate counts as the same app to macOS, so it should keep the Accessibility
   permission. Without a certificate, macOS may ask again after every build.
@@ -77,7 +78,9 @@ The owner does this, not an AI app. Quit Tabtop first, because a second copy can
 
 - The owner uses Tabtop on this Mac. Never start it, never run `tabtop bench`, `tabtop parktest` or `tabtop restore`, and
   never move real windows, unless the owner says so.
-- `scripts/build-app.sh`, which `make app`, `make run` and `make install` use, replaces `dist`. Never run any of them, or
+- Never run `make run` or `scripts/build-app.sh --quit-running`. They quit the owner's Tabtop, by force if it hangs. The same
+  goes for `scripts/quit-running.sh Tabtop`. Try that script only with a stand-in that has another name.
+- `scripts/build-app.sh`, which `make app` and `make install` also use, replaces `dist`. Never run any of them, or
   `make uninstall` or `make clean`, while Tabtop runs. The owner rebuilds.
 - Save window positions before anything moves, and always put every window back on quit and after a crash.
 - Go online only for updates, in `Sources/TabtopUI/Updater.swift`. When the person turned off the daily check, only when they ask.
