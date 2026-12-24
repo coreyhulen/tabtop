@@ -65,7 +65,57 @@ struct MenuWindow {
 
 extension TabColor {
     var dot: NSImage? {
-        NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [nsColor]))
+        guard custom != nil else {
+            return NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [nsColor]))
+        }
+        let color = nsColor
+        return NSImage(size: NSSize(width: 15, height: 15), flipped: false) { area in
+            let circle = NSBezierPath(ovalIn: area.insetBy(dx: 1.5, dy: 1.5))
+            color.setFill()
+            circle.fill()
+            NSColor.secondaryLabelColor.setStroke()
+            circle.lineWidth = 0.5
+            circle.stroke()
+            return true
+        }
+    }
+
+    var title: String { custom?.hex ?? name.capitalized }
+}
+
+enum ItemLook {
+    static func image(for icon: String) -> NSImage? {
+        guard IconCatalog.isEmoji(icon) else { return NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+        let text = NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        return NSImage(size: text.size(), flipped: false) { area in
+            text.draw(in: area)
+            return true
+        }
+    }
+
+    static func colorItems(current: TabColor?, recent: [TabColor], allowsNone: Bool = false, pick: @escaping () -> Void,
+                           set: @escaping (TabColor?) -> Void) -> [NSMenuItem] {
+        func item(_ color: TabColor) -> NSMenuItem {
+            let item = ActionItem(color.title, checked: current == color) { set(color) }
+            item.image = color.dot
+            return item
+        }
+        let customs = current.map { $0.custom == nil || recent.contains($0) ? recent : [$0] + recent } ?? recent
+        return (allowsNone ? [ActionItem("None", checked: current == nil) { set(nil) }] : [])
+            + TabColor.allCases.map(item)
+            + [.separator()] + customs.map(item) + [ActionItem("Custom Color…", pick)]
+    }
+
+    static func iconItems(none: String, current: String?, more: @escaping () -> Void, set: @escaping (String?) -> Void) -> [NSMenuItem] {
+        func item(_ title: String, _ icon: String) -> NSMenuItem {
+            let item = ActionItem(title, checked: current == icon) { set(icon) }
+            item.image = image(for: icon)
+            return item
+        }
+        let other = current.flatMap { icon in IconCatalog.common.contains { $0.symbol == icon } ? nil : icon }
+        return [ActionItem(none, checked: current == nil) { set(nil) }]
+            + (other.map { [item(IconCatalog.isEmoji($0) ? "Emoji" : $0, $0)] } ?? [])
+            + IconCatalog.common.map { item($0.name, $0.symbol) } + [.separator(), ActionItem("More Icons…", more)]
     }
 }
 
@@ -75,6 +125,8 @@ struct GroupMenuBuilder {
     let displayNames: [(id: DisplayID, name: String)]
     let act: (_ name: String, _ change: @escaping (inout Desk) -> Void) -> Void
     let rename: () -> Void
+    let pickColor: () -> Void
+    let pickIcon: () -> Void
 
     static func title(of group: TabGroup, in workspaces: Workspaces) -> String {
         let count = workspaces.members(of: group.id).count
@@ -86,12 +138,11 @@ struct GroupMenuBuilder {
         let home = workspaces.members(of: id).first.flatMap { workspaces.strip(holding: $0)?.display }
         var items: [NSMenuItem] = [
             ActionItem("Rename Group…", rename),
-            submenu("Color", TabColor.allCases.map { color in
-                let item = ActionItem(color.rawValue.capitalized, checked: group.color == color) {
-                    act("group color") { $0.workspaces.setGroupColor(color, for: id) }
-                }
-                item.image = color.dot
-                return item
+            submenu("Color", ItemLook.colorItems(current: group.color, recent: workspaces.settings.recentColors, pick: pickColor) { color in
+                if let color { act("group color") { $0.workspaces.setGroupColor(color, for: id) } }
+            }),
+            submenu("Icon", ItemLook.iconItems(none: "No Icon", current: group.icon, more: pickIcon) { icon in
+                act("group icon") { $0.workspaces.setGroupIcon(icon, for: id) }
             }),
             ActionItem("New Tab in Group") { act("new tab") { $0.workspaces.addTab(in: id) } },
         ]
@@ -123,14 +174,8 @@ struct TabMenuBuilder {
     let rename: () -> Void
     let nameNewGroup: (GroupID) -> Void
     let addTitleRule: () -> Void
-
-    static let icons: [(name: String, symbol: String)] = [
-        ("Star", "star.fill"), ("Home", "house.fill"), ("Work", "briefcase.fill"), ("Code", "chevron.left.forwardslash.chevron.right"),
-        ("Terminal", "terminal.fill"), ("Chat", "bubble.left.and.bubble.right.fill"), ("Mail", "envelope.fill"),
-        ("Calendar", "calendar"), ("Web", "globe"), ("Notes", "note.text"), ("Book", "book.fill"), ("Music", "music.note"),
-        ("Photos", "photo.fill"), ("Video", "play.rectangle.fill"), ("Games", "gamecontroller.fill"), ("Money", "dollarsign.circle.fill"),
-        ("Build", "hammer.fill"), ("3D", "cube.fill"), ("Idea", "lightbulb.fill"), ("Heart", "heart.fill"),
-    ]
+    let pickColor: () -> Void
+    let pickIcon: () -> Void
 
     private var workspaces: Workspaces { desk.workspaces }
 
@@ -259,26 +304,16 @@ struct TabMenuBuilder {
 
     private func colorItems() -> [NSMenuItem] {
         let id = tab.id
-        return [ActionItem("None", checked: tab.color == nil) { act("color") { $0.workspaces.setColor(nil, for: id) } }]
-            + TabColor.allCases.map { color in
-                let item = ActionItem(color.rawValue.capitalized, checked: tab.color == color) {
-                    act("color") { $0.workspaces.setColor(color, for: id) }
-                }
-                item.image = color.dot
-                return item
-            }
+        return ItemLook.colorItems(current: tab.color, recent: workspaces.settings.recentColors, allowsNone: true, pick: pickColor) { color in
+            act("color") { $0.workspaces.setColor(color, for: id) }
+        }
     }
 
     private func iconItems() -> [NSMenuItem] {
         let id = tab.id
-        return [ActionItem("Automatic", checked: tab.icon == nil) { act("icon") { $0.workspaces.setIcon(nil, for: id) } }]
-            + Self.icons.map { icon in
-                let item = ActionItem(icon.name, checked: tab.icon == icon.symbol) {
-                    act("icon") { $0.workspaces.setIcon(icon.symbol, for: id) }
-                }
-                item.image = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil)
-                return item
-            }
+        return ItemLook.iconItems(none: "Automatic", current: tab.icon, more: pickIcon) { icon in
+            act("icon") { $0.workspaces.setIcon(icon, for: id) }
+        }
     }
 
     private func assignmentItems() -> [NSMenuItem] {

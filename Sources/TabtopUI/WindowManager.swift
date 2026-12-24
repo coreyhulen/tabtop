@@ -310,6 +310,12 @@ final class WindowManager {
         }
     }
 
+    func restyle(_ change: (inout Desk) -> Void) {
+        change(&desk)
+        onChange()
+        store.save(desk.saved)
+    }
+
     func changeSettings(_ change: (inout Desk) -> Void) {
         let height = desk.workspaces.settings.stripHeight
         act("settings", keepsFocus: true, change)

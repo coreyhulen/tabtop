@@ -41,20 +41,27 @@ enum StripAction {
 }
 
 extension TabColor {
-    var nsColor: NSColor {
-        switch self {
-        case .gray: return .systemGray
-        case .blue: return .systemBlue
-        case .red: return .systemRed
-        case .yellow: return .systemYellow
-        case .green: return .systemGreen
-        case .pink: return .systemPink
-        case .purple: return .systemPurple
-        case .cyan: return .systemCyan
-        }
+    private static let systemColors: [TabColor: NSColor] = [
+        .gray: .systemGray, .blue: .systemBlue, .red: .systemRed, .yellow: .systemYellow,
+        .green: .systemGreen, .pink: .systemPink, .purple: .systemPurple, .cyan: .systemCyan,
+    ]
+
+    var nsColor: NSColor { custom?.nsColor ?? Self.systemColors[self] ?? .systemGray }
+
+    var chipTextColor: NSColor {
+        if let custom { return custom.textColor.nsColor }
+        return [.yellow, .cyan, .green].contains(self) ? NSColor(white: 0.1, alpha: 1) : .white
     }
 
-    var chipTextColor: NSColor { [.yellow, .cyan, .green].contains(self) ? NSColor(white: 0.1, alpha: 1) : .white }
+    func visible(on background: NSColor) -> NSColor {
+        guard let custom, let background = RGB(background) else { return nsColor }
+        return custom.visible(on: background).nsColor
+    }
+
+    func needsOutline(on background: NSColor) -> Bool {
+        guard let custom, let background = RGB(background) else { return false }
+        return custom.contrast(with: background) < 1.6
+    }
 }
 
 final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
@@ -206,14 +213,15 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
 
     private func drawGap(at x: CGFloat, joining group: GroupID?) {
-        let color = model.groups.first { $0.group.id == group }?.group.color.nsColor ?? .controlAccentColor
+        let joined = model.groups.first { $0.group.id == group }?.group.color
+        let color = joined?.visible(on: barColor) ?? .controlAccentColor
         let badge = CGRect(x: x - 7, y: bounds.midY - 7, width: 14, height: 14)
         barColor.setFill()
         NSBezierPath(ovalIn: badge.insetBy(dx: -1.5, dy: -1.5)).fill()
         color.setFill()
         NSBezierPath(roundedRect: CGRect(x: x - 1.5, y: 1, width: 3, height: bounds.height - 2), xRadius: 1.5, yRadius: 1.5).fill()
         NSBezierPath(ovalIn: badge).fill()
-        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: .white)
+        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: RGB(color)?.textColor == .black && joined?.custom != nil ? .black : .white)
     }
 
     private func drawDropTarget(_ frame: CGRect) {
@@ -247,28 +255,52 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let group = layout.groups[index]
         let color = group.group.color
         let area = layout.chip(index).offsetBy(dx: shift, dy: 0)
-        color.nsColor.setFill()
+        let shade = color.visible(on: barColor)
+        shade.setFill()
         if !group.group.isCollapsed {
             let extent = layout.extent(ofGroup: index).offsetBy(dx: shift, dy: 0)
             NSBezierPath(roundedRect: CGRect(x: extent.minX + 2, y: 0, width: extent.width - 4, height: 2), xRadius: 1, yRadius: 1).fill()
         }
         let text = group.group.chipText(tabs: group.count)
         if text.isEmpty {
-            NSBezierPath(ovalIn: CGRect(x: area.midX - 5, y: area.midY - 5, width: 10, height: 10)).fill()
+            let place = CGRect(x: area.midX - 8, y: area.midY - 8, width: 16, height: 16)
+            if !drawArt(group.group.icon, in: place, size: 12.5, color: shade) { drawDot(in: place, size: 10, color: shade) }
         } else {
-            let pill = CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16)
-            NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
-            let style = NSMutableParagraphStyle()
-            style.lineBreakMode = .byTruncatingTail
-            style.alignment = .center
-            NSAttributedString(string: text, attributes: [
-                .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: color.chipTextColor, .paragraphStyle: style,
-            ]).draw(with: CGRect(x: pill.minX + 4, y: pill.minY + 1, width: pill.width - 8, height: 14),
-                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            drawPill(group.group, text: text, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16))
         }
         if group.group.isCollapsed, group.tabs.contains(where: { model.items.indices.contains($0) && model.dropTarget == .tab(model.items[$0].tab.id) }) {
             drawDropTarget(area.insetBy(dx: 0, dy: 1))
         }
+    }
+
+    private func drawPill(_ group: TabGroup, text: String, in pill: CGRect) {
+        group.color.nsColor.setFill()
+        NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
+        if group.color.needsOutline(on: barColor) {
+            group.color.visible(on: barColor).setStroke()
+            NSBezierPath(roundedRect: pill.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5).stroke()
+        }
+        let textColor = group.color.chipTextColor
+        var place = CGRect(x: pill.minX + 4, y: pill.minY + 1, width: pill.width - 8, height: 14)
+        if let icon = group.icon {
+            let hasRoomForText = pill.width >= TabGroup.iconSpace + 22
+            let spot = CGRect(x: hasRoomForText ? pill.minX + 4 : pill.midX - 7, y: pill.minY + 1, width: 14, height: 14)
+            if !drawArt(icon, in: spot, size: 10.5, color: textColor) { drawDot(in: spot, size: 7, color: textColor) }
+            guard hasRoomForText else { return }
+            place.origin.x += TabGroup.iconSpace + 1
+            place.size.width -= TabGroup.iconSpace + 1
+        }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        style.alignment = .center
+        NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: textColor, .paragraphStyle: style,
+        ]).draw(with: place, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    private func drawDot(in frame: CGRect, size: CGFloat, color: NSColor) {
+        color.setFill()
+        NSBezierPath(ovalIn: CGRect(x: frame.midX - size / 2, y: frame.midY - size / 2, width: size, height: size)).fill()
     }
 
     private func isHovered(_ index: Int, _ hit: StripLayout.Hit?) -> Bool { hit == .tab(index) || hit == .close(index) }
@@ -314,7 +346,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             drawClose(layout.closeButton(in: frame), isHovered: hit == .close(index), isActive: isActive)
         }
         if let color = item.tab.color {
-            color.nsColor.setFill()
+            color.visible(on: isActive ? activeColor : barColor).setFill()
             let line = CGRect(x: frame.minX + 10, y: frame.maxY - 2, width: max(frame.width - 20, 6), height: 2)
             NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
         }
@@ -359,9 +391,9 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
 
     private func drawIcon(_ item: StripModel.Item, in frame: CGRect, isActive: Bool) {
-        if let name = item.tab.icon {
-            drawSymbol(name, in: frame, size: 11.5, color: item.tab.color?.nsColor ?? (isActive ? textColor : quietTextColor))
-        } else if let image = item.image {
+        let tint = item.tab.color?.visible(on: isActive ? activeColor : barColor) ?? (isActive ? textColor : quietTextColor)
+        if drawArt(item.tab.icon, in: frame, size: 11.5, color: tint) { return }
+        if let image = item.image {
             image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: isActive ? 1 : 0.85,
                        respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
         } else {
@@ -369,13 +401,24 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
     }
 
-    private func drawSymbol(_ name: String, in frame: CGRect, size: CGFloat, weight: NSFont.Weight = .medium, color: NSColor) {
+    private func drawArt(_ icon: String?, in frame: CGRect, size: CGFloat, color: NSColor) -> Bool {
+        guard let icon else { return false }
+        guard IconCatalog.isEmoji(icon) else { return drawSymbol(icon, in: frame, size: size, color: color) }
+        let text = NSAttributedString(string: icon, attributes: [.font: NSFont.systemFont(ofSize: size)])
+        let wide = text.size()
+        text.draw(at: CGPoint(x: frame.midX - wide.width / 2, y: frame.midY - wide.height / 2))
+        return true
+    }
+
+    @discardableResult
+    private func drawSymbol(_ name: String, in frame: CGRect, size: CGFloat, weight: NSFont.Weight = .medium, color: NSColor) -> Bool {
         let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
             .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else { return }
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else { return false }
         let target = CGRect(x: frame.midX - image.size.width / 2, y: frame.midY - image.size.height / 2,
                             width: image.size.width, height: image.size.height)
         image.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        return true
     }
 
     private func drawClose(_ frame: CGRect, isHovered: Bool, isActive: Bool) {

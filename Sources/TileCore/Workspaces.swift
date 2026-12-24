@@ -5,10 +5,6 @@ public typealias WindowID = UInt32
 public typealias TabID = UUID
 public typealias DisplayID = String
 
-public enum TabColor: String, Codable, CaseIterable {
-    case gray, blue, red, yellow, green, pink, purple, cyan
-}
-
 public struct Away: Codable, Equatable {
     public let display: DisplayID
     public let index: Int
@@ -65,6 +61,7 @@ public struct ClosedTab: Codable, Equatable {
     public let titleRules: [TitleRule]
     var layout: TabLayout?
     var slots: [SlotName]?
+    var group: TabGroup?
 
     struct SlotName: Codable, Equatable {
         let bundleID: String
@@ -182,6 +179,7 @@ public struct Workspaces: Codable, Equatable {
                 } else {
                     var copy = TabGroup(color: groups![id]!.color)
                     copy.name = groups![id]!.name
+                    copy.icon = groups![id]!.icon
                     saveGroup(copy)
                     home[copy.id] = display
                     copies[id] = copy.id
@@ -524,7 +522,7 @@ public struct Workspaces: Codable, Equatable {
                                 titleRules: titleRules.filter { $0.tab == id }, layout: layout(of: id),
                                 slots: slottedApps.flatMap { app in
                                     slots(for: app).filter { $0.tab == id }.map { .init(bundleID: app, number: $0.number) }
-                                }))
+                                }, group: group(of: id)))
         editSlots { _, slot in if slot.tab == id { slot.tab = neighbor } }
         if beforeOther?[strips[s].display] == id { beforeOther?[strips[s].display] = neighbor }
         layouts?[id] = nil
@@ -537,6 +535,12 @@ public struct Workspaces: Codable, Equatable {
         if wasActive { strips[s].activeID = neighbor }
         tidyGroups()
         return true
+    }
+
+    public mutating func rememberColor(_ color: TabColor) { settings.remember(color) }
+
+    mutating func forgetClosed(_ group: GroupID) {
+        for index in closed.indices where closed[index].group?.id == group { closed[index].group = nil }
     }
 
     public mutating func closeOthers(keeping id: TabID) {
@@ -552,6 +556,10 @@ public struct Workspaces: Codable, Equatable {
     @discardableResult
     public mutating func reopen() -> TabID? {
         guard !strips.isEmpty, let last = closed.popLast() else { return nil }
+        if var group = last.group, self.group(group.id) == nil {
+            group.isCollapsed = false
+            saveGroup(group)
+        }
         let mates = last.tab.group.map { group in strips.firstIndex { $0.tabs.contains { $0.group == group } } } ?? nil
         let s = mates ?? strips.firstIndex { $0.display == last.display }
             ?? strips.firstIndex { $0.display == focusedDisplay } ?? 0

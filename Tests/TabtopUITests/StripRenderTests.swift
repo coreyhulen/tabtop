@@ -246,7 +246,7 @@ final class TabMenuTests: XCTestCase {
         let windows = MenuWindow.labels(desk.workspaces.windows(in: tab.id).map { ($0, "Parallels", $0 == 1 ? "macOS VM" : nil) })
         return TabMenuBuilder(desk: desk, tab: tab, displayNames: (0..<displays).map { ("\($0)", "Display \($0)") },
                               currentApp: MenuApp(bundleID: "a", name: "Mail"), apps: [MenuApp(bundleID: "a", name: "Mail")],
-                              windows: windows, act: { change($1) }, bringToFront: { id in change { $0.bringToFront(id) } }, rename: {}, nameNewGroup: { _ in }, addTitleRule: {}).build()
+                              windows: windows, act: { change($1) }, bringToFront: { id in change { $0.bringToFront(id) } }, rename: {}, nameNewGroup: { _ in }, addTitleRule: {}, pickColor: {}, pickIcon: {}).build()
     }
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
@@ -267,7 +267,7 @@ final class TabMenuTests: XCTestCase {
         XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
         func groupMenu(_ displays: Int) -> NSMenu {
             GroupMenuBuilder(workspaces: desk.workspaces, group: group, displayNames: (0..<displays).map { ("\($0)", "D\($0)") },
-                             act: { $1(&desk) }, rename: {}).build()
+                             act: { $1(&desk) }, rename: {}, pickColor: {}, pickIcon: {}).build()
         }
         XCTAssertNil(groupMenu(1).item(withTitle: "Move Group to Display"))
         XCTAssertNotNil(groupMenu(2).item(withTitle: "Move Group to Display"))
@@ -316,7 +316,7 @@ final class TabMenuTests: XCTestCase {
     }
 
     func testEveryTabIconExists() {
-        for icon in TabMenuBuilder.icons {
+        for icon in IconCatalog.common {
             XCTAssertNotNil(NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil), icon.symbol)
         }
     }

@@ -91,7 +91,7 @@ Tabtop waits about a second after such an app launches, so its windows are match
 ## Tab groups
 
 Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has a name, a color and a line along its
-tabs. Without a name it shows a dot.
+tabs. Without a name it shows a dot, or its icon if you picked one.
 
 - Click the chip to close or open the group. Closed, it shows how many tabs are inside. Closing the group you are in
   goes to the nearest tab outside it. If there is none, the group stays open.
@@ -99,6 +99,9 @@ tabs. Without a name it shows a dot.
 - Drag tabs in and out, or drag the chip to move the whole group. A group's only tab takes the group with it. Use
   "Remove from Group" to take it out.
 - A window dropped on a closed group goes to the tab you last used in it.
+- Tabs and groups take an icon and a color from their right-click menus. "More Icons…" searches all of Apple's symbols
+  and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
+  stay in the menu. Where a color would be hard to see on the strip, its lines and icons are drawn darker or lighter.
 - Right-click the chip to rename, color, move, ungroup or close the group. Closing moves its windows to the nearest tab
   outside it. No app quits.
 - Shortcuts count and visit only the tabs you can see. The new tab shortcut adds to the group you are in. The + button

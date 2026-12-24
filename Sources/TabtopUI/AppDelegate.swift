@@ -8,6 +8,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var panels: [DisplayID: StripPanel] = [:]
     private var picker: AppPicker?
     private var settingsWindow: SettingsWindow?
+    private var iconPicker: IconPicker?
+    private let colorPicker = ColorPicker()
+    private var isSwitchingPicker = false
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
@@ -84,7 +87,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
         manager.onEmptyTab = { [weak self] in self?.showPicker(for: $0) }
         manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
-        manager.isTypingInTabtop = { [weak self] in self?.settingsWindow?.isKey ?? false }
+        manager.isTypingInTabtop = { [weak self] in
+            guard let self else { return false }
+            return self.settingsWindow?.isKey == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
+        }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0) }
         self.hotKeys = hotKeys
@@ -152,7 +158,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             model.pauseShortcuts = { [weak self] in if $0 { self?.hotKeys?.unregister() } else { self?.registerShortcuts() } }
             settingsWindow = SettingsWindow(model: model) { [weak self] in
                 self?.settingsWindow = nil
-                if NSApp.isActive { self?.manager?.act("settings", alwaysFocus: true) { _ in } }
+                self?.giveFocusBack()
             }
             DispatchQueue.global(qos: .userInitiated).async { [weak model] in
                 let apps = InstalledApp.findAll().filter { $0.bundleID != Workspaces.finder && $0.bundleID != Engine.appBundleID }
@@ -161,6 +167,35 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         picker?.orderOut(nil)
         settingsWindow?.show(on: screen, below: manager.desk.workspaces.settings.stripHeight)
+    }
+
+    private func giveFocusBack() {
+        if NSApp.isActive, settingsWindow == nil, !isSwitchingPicker { manager?.act("settings", alwaysFocus: true) { _ in } }
+    }
+
+    private func replacePicker(_ close: () -> Void) {
+        isSwitchingPicker = true
+        close()
+        isSwitchingPicker = false
+    }
+
+    private func pickIcon(current: String?, on display: DisplayID, set: @escaping (inout Desk, String) -> Void) {
+        replacePicker(colorPicker.close)
+        let picker = iconPicker ?? IconPicker()
+        iconPicker = picker
+        picker.choose(current: current, on: screen(for: display), onClose: { [weak self] in self?.giveFocusBack() }) { [weak self] icon in
+            self?.manager?.restyle { set(&$0, icon) }
+        }
+    }
+
+    private func pickColor(current: TabColor?, on display: DisplayID, set: @escaping (inout Desk, TabColor) -> Void) {
+        replacePicker { iconPicker?.close() }
+        colorPicker.onClose = { [weak self] in self?.giveFocusBack() }
+        colorPicker.begin(from: current, change: { [weak self] color in self?.manager?.restyle { set(&$0, color) } }) { [weak self] last in
+            if let last { self?.manager?.restyle { $0.workspaces.rememberColor(last) } }
+        }
+        let height = manager?.desk.workspaces.settings.stripHeight ?? 0
+        colorPicker.show(near: NSEvent.mouseLocation, in: screen(for: display)?.area(below: height))
     }
 
     static func editingMenu() -> NSMenu {
@@ -186,6 +221,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager else { return }
         self.manager = nil
         settingsWindow?.close()
+        iconPicker?.close()
+        colorPicker.close()
         hotKeys = nil
         picker?.orderOut(nil)
         panels.values.forEach { $0.orderOut(nil) }
@@ -267,7 +304,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager else { return StripModel.Item(tab: tab, apps: [], image: nil) }
         let (apps, isOpen) = manager.appNames(for: tab.id)
         var image: NSImage?
-        if tab.icon == nil { image = tab.hasOwnName && isOpen ? manager.appIcon(for: tab.id) : apps.first.flatMap { look(of: $0).icon } }
+        if tab.icon.map(IconCatalog.exists) != true { image = tab.hasOwnName && isOpen ? manager.appIcon(for: tab.id) : apps.first.flatMap { look(of: $0).icon } }
         return StripModel.Item(tab: tab, apps: apps.map { TabName.short(look(of: $0).name) }, image: image)
     }
 
@@ -361,7 +398,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
                       let home = desk.workspaces.strip(holding: member)?.display else { return }
                 self?.panels[home]?.strip.beginRenaming(group: group)
             },
-            addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } })
+            addTitleRule: { [weak self] in if let current { self?.askForTitleRule(current, tab: id) } },
+            pickColor: { [weak self] in self?.pickColor(current: tab.color, on: display) { $0.workspaces.setColor($1, for: id) } },
+            pickIcon: { [weak self] in self?.pickIcon(current: tab.icon, on: display) { $0.workspaces.setIcon($1, for: id) } })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
 
@@ -373,7 +412,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager, let group = manager.desk.workspaces.group(id), let strip = panels[display]?.strip else { return }
         let builder = GroupMenuBuilder(workspaces: manager.desk.workspaces, group: group, displayNames: displayNames(manager.desk),
                                        act: { name, change in manager.act(name, change) },
-                                       rename: { [weak strip] in strip?.beginRenaming(group: id) })
+                                       rename: { [weak strip] in strip?.beginRenaming(group: id) },
+                                       pickColor: { [weak self] in
+                                           self?.pickColor(current: group.color, on: display) { $0.workspaces.setGroupColor($1, for: id) }
+                                       },
+                                       pickIcon: { [weak self] in
+                                           self?.pickIcon(current: group.icon, on: display) { $0.workspaces.setGroupIcon($1, for: id) }
+                                       })
         NSMenu.popUpContextMenu(builder.build(), with: event, for: strip)
     }
 

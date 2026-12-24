@@ -229,6 +229,111 @@ final class TabGroupTests: XCTestCase {
     }
 }
 
+final class LookTests: XCTestCase {
+    private func workspaces() -> (Workspaces, TabID, GroupID) {
+        var w = Workspaces(displays: ["A"])
+        w.addTab()
+        let tab = w.strips[0].tabs[0].id
+        let group = w.addToNewGroup(tab)!
+        return (w, tab, group)
+    }
+
+    private let orange = TabColor(custom: RGB(red: 1, green: 0.5, blue: 0))
+
+    private func reloaded(_ w: Workspaces) throws -> Workspaces { try JSONDecoder().decode(Workspaces.self, from: JSONEncoder().encode(w)) }
+
+    func testIconsAndCustomColorsAreSaved() throws {
+        var (w, tab, group) = workspaces()
+        w.setGroupIcon("🚀", for: group)
+        w.setGroupColor(orange, for: group)
+        w.setIcon("bolt.fill", for: tab)
+        w.setColor(orange, for: tab)
+        w.rememberColor(orange)
+        let loaded = try reloaded(w)
+        XCTAssertEqual(loaded, w)
+        XCTAssertEqual(loaded.group(group)?.icon, "🚀")
+        XCTAssertEqual(loaded.group(group)?.color.custom?.hex, "#FF8000")
+        XCTAssertEqual(loaded.settings.recentColors, [orange])
+        let copy = w.addTab(after: tab, copying: tab)!
+        XCTAssertEqual(w.tab(copy)?.color, orange)
+        XCTAssertEqual(w.tab(copy)?.icon, "bolt.fill")
+    }
+
+    func testColorsKeepTheFormatOfOlderFiles() throws {
+        for color in TabColor.allCases {
+            XCTAssertEqual(String(data: try JSONEncoder().encode([color]), encoding: .utf8), "[\"\(color.name)\"]")
+        }
+        let loaded = try JSONDecoder().decode([TabColor].self, from: Data(##"["blue", "#0a0B0c", "mauve", "#12345", "#+12345"]"##.utf8))
+        XCTAssertEqual(loaded.map(\.name), ["blue", "#0A0B0C", "gray", "gray", "gray"])
+        let old = try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
+        XCTAssertEqual(old.recentColors, [])
+    }
+
+    func testAClosedGroupComesBackWithItsLook() throws {
+        var (w, tab, group) = workspaces()
+        w.renameGroup(group, to: "Work")
+        w.setGroupIcon("star", for: group)
+        w.setGroupColor(orange, for: group)
+        let look = w.group(group)
+        XCTAssertEqual(look?.icon, "star")
+        w.closeGroup(group)
+        XCTAssertNil(w.group(group))
+        w = try reloaded(w)
+        w.reopen()
+        let back = w.group(of: tab)
+        XCTAssertEqual(back?.id, look?.id)
+        XCTAssertEqual(back?.name, "Work")
+        XCTAssertEqual(back?.icon, "star")
+        XCTAssertEqual(back?.color, orange)
+    }
+
+    func testGroupsSplitAcrossDisplaysKeepTheirLook() {
+        var w = Workspaces(displays: ["A", "B"])
+        w.addTab(on: "A")
+        let tabs = w.strips[0].tabs.map(\.id)
+        let group = w.addToNewGroup(tabs[0])!
+        w.setGroupIcon("star", for: group)
+        w.setGroupColor(orange, for: group)
+        w.showDisplays(["B"])
+        w.showDisplays(["A", "B"])
+        XCTAssertEqual(w.group(of: tabs[0])?.icon, "star")
+        XCTAssertEqual(w.group(of: tabs[0])?.color, orange)
+    }
+
+    func testRecentColorsAreFewNewestFirstAndOnlyCustom() {
+        var settings = Preferences()
+        settings.remember(.blue)
+        let colors = (0..<8).map { TabColor(custom: RGB(red: Double($0) / 10, green: 0, blue: 0)) }
+        colors.forEach { settings.remember($0) }
+        settings.remember(colors[5])
+        XCTAssertEqual(settings.recentColors, [colors[5], colors[7], colors[6], colors[4], colors[3], colors[2]])
+    }
+
+    func testEveryColorIsReadableAndVisible() {
+        let backgrounds = [RGB(red: 0.12, green: 0.12, blue: 0.12), RGB(red: 0.25, green: 0.25, blue: 0.25), RGB(red: 0.87, green: 0.88, blue: 0.9), .white]
+        let steps = stride(from: 0.0, through: 1, by: 0.125)
+        for red in steps { for green in steps { for blue in steps {
+            let color = RGB(red: red, green: green, blue: blue)
+            XCTAssertGreaterThanOrEqual(color.contrast(with: color.textColor), 4.5, color.hex)
+            for background in backgrounds {
+                let shown = color.visible(on: background)
+                XCTAssertGreaterThanOrEqual(shown.contrast(with: background), 2, "\(color.hex) on \(background.hex)")
+                if color.contrast(with: background) >= 2 { XCTAssertEqual(shown, color) }
+            }
+        } } }
+    }
+
+    func testAnIconMakesRoomInTheChipOnlyNextToText() {
+        var group = TabGroup(color: .blue)
+        XCTAssertEqual(group.chipWidth(tabs: 2), 22)
+        group.icon = "star"
+        XCTAssertEqual(group.chipWidth(tabs: 2), 22)
+        let plain = { () -> CGFloat in var g = TabGroup(color: .blue); g.name = "Work"; return g.chipWidth(tabs: 2) }()
+        group.name = "Work"
+        XCTAssertEqual(group.chipWidth(tabs: 2), plain + TabGroup.iconSpace)
+    }
+}
+
 final class GroupedStripTests: XCTestCase {
     private func strip(_ count: Int, _ groups: [(first: Int, count: Int, collapsed: Bool)], width: CGFloat = 1512) -> StripLayout {
         StripLayout(width: width, count: count, groups: groups.map {

@@ -8,6 +8,7 @@ public struct TabGroup: Codable, Equatable, Identifiable {
     public let id: GroupID
     public internal(set) var name = ""
     public internal(set) var color: TabColor
+    public internal(set) var icon: String?
     public internal(set) var isCollapsed = false
     var lastUsed: TabID?
 
@@ -17,6 +18,7 @@ public struct TabGroup: Codable, Equatable, Identifiable {
     }
 
     static let widestChip: CGFloat = 110
+    public static let iconSpace: CGFloat = 15
 
     public func chipText(tabs: Int) -> String {
         [name, isCollapsed ? "\(tabs)" : ""].filter { !$0.isEmpty }.joined(separator: " ")
@@ -25,10 +27,11 @@ public struct TabGroup: Codable, Equatable, Identifiable {
     public func chipWidth(tabs: Int) -> CGFloat {
         let text = chipText(tabs: tabs)
         if text.isEmpty { return 22 }
+        let space = icon == nil ? 0 : Self.iconSpace
         let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, 11, nil)!
         let line = CTLineCreateWithAttributedString(NSAttributedString(
             string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
-        return min(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20, Self.widestChip)
+        return min(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20, Self.widestChip) + space
     }
 }
 
@@ -102,6 +105,7 @@ extension Workspaces {
     }
 
     public mutating func setGroupColor(_ color: TabColor, for id: GroupID) { editGroup(id) { $0.color = color } }
+    public mutating func setGroupIcon(_ icon: String?, for id: GroupID) { editGroup(id) { $0.icon = icon } }
 
     public mutating func setCollapsed(_ isCollapsed: Bool, _ id: GroupID) {
         guard group(id) != nil else { return }
@@ -115,6 +119,7 @@ extension Workspaces {
 
     public mutating func ungroup(_ id: GroupID) {
         members(of: id).forEach { editTab($0) { $0.group = nil } }
+        forgetClosed(id)
         tidyGroups()
     }
 
