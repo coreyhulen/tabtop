@@ -43,6 +43,17 @@ public struct TabSpot: Equatable {
 
 extension Workspaces {
     public func members(of group: GroupID) -> [TabID] { strips.flatMap(\.tabs).filter { $0.group == group }.map(\.id) }
+    public func tab(_ number: Int, in group: GroupID) -> TabID? {
+        let members = members(of: group)
+        return members.indices.contains(number - 1) ? members[number - 1] : nil
+    }
+
+    public func tab(numbered number: Int) -> TabID? {
+        guard let strip = focusedStrip else { return nil }
+        let targets = groups(on: strip.display).compactMap { members(of: $0.id).first } + strip.tabs.filter { $0.group == nil }.map(\.id)
+        return targets.indices.contains(number - 1) ? targets[number - 1] : nil
+    }
+
     public func group(of tab: TabID) -> TabGroup? { self.tab(tab)?.group.flatMap { group($0) } }
     public func groups(on display: DisplayID) -> [TabGroup] {
         var seen: Set<GroupID> = []

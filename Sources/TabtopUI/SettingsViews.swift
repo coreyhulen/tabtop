@@ -237,6 +237,8 @@ struct ShortcutSettings: View {
         VStack(spacing: 0) {
             Form {
                 Section {
+                    SectionNote("Option and a number goes to a tab group, counted from the left. Keep Option down and press another number for a tab in it. "
+                        + "Tabs outside groups take the numbers after the last group. While Option and a number is set here, it cannot type symbols such as ¡ or ™ in any app.")
                     ForEach(ShortcutAction.allCases, id: \.self) { action in
                         LabeledContent(action.title) {
                             HStack(spacing: 6) {

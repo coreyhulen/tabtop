@@ -27,6 +27,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
+    private var presses = ShortcutPresses()
     private let windowHider = WindowHider()
     private var statusItem: NSStatusItem?
     private var blocker: NSWindow?
@@ -118,7 +119,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
-        let hotKeys = HotKeys { [weak self] in self?.press($0) }
+        let hotKeys = HotKeys { [weak self] in self?.press($0, modifierChanges: $1) }
         self.hotKeys = hotKeys
         registerShortcuts()
         placeStrips()
@@ -565,8 +566,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
     }
 
-    private func press(_ shortcut: ShortcutAction) {
-        if let action = manager?.desk.action(for: shortcut) { perform(action) }
+    private func press(_ shortcut: ShortcutAction, modifierChanges: Int) {
+        guard let manager else { return }
+        if let action = presses.action(for: shortcut, modifierChanges: modifierChanges, on: manager.desk) { perform(action) }
     }
 
     private func menuApps(including workspaces: Workspaces) -> [MenuApp] {

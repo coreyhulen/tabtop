@@ -198,8 +198,10 @@ public enum Commands {
         command("group icon", "Set a group's icon.", [group, icon], actions: [.iconGroup]) { call in
             try onGroup(call, "Changed the group's icon.") { .iconGroup($0, try call.icon()) }
         },
-        command("group select", "Switch to the first tab in a group.", [group], actions: [.selectTab]) {
-            try goTo($0.workspaces.members(of: try $0.group()).first, $0)
+        command("group select", "Switch to the first tab in a group, or to the one you number.", [
+            group, .option("number", .number, "Which of the group's tabs, counted from 1. The first if left out."),
+        ], actions: [.selectTab]) {
+            try goTo($0.workspaces.tab(try $0.whole("number") ?? 1, in: try $0.group()), $0)
         },
         command("group collapse", "Close a group's tabs up behind its label.", [group], actions: [.collapseGroup]) {
             try onGroup($0, "Collapsed the group.") { .collapseGroup($0, true) }

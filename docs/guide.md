@@ -185,8 +185,23 @@ Chrome. A new group gets a random emoji as its icon. Pick another, or No Icon, i
   rust, cyan is ranger, purple is dusk, pink is blaze and gray is gunmetal.
 - Right-click the chip to rename, color, move, ungroup or close the group. Closing moves its windows to the nearest tab
   outside it. No app quits.
-- Shortcuts count and visit only the tabs you can see. The new tab shortcut adds to the group you are in. The + button
+- The shortcuts for next, previous, last and sending a window count and visit only the tabs you can see. The new tab shortcut adds to the group you are in. The + button
   never does.
+
+### Number keys
+
+Hold Option and press a number from 1 to 9 to go to the first tab of that group, counted from the left. Keep Option down and
+press another number to go to that tab in the group: Option down, 1, 2 ends on the second tab of the first group. More
+numbers go to other tabs in the same group. Let go of Option to start over. Any other modifier key you press also starts over.
+
+- Closed groups count too, and open when you go to them.
+- Tabs outside groups take the numbers after the last group, from left to right. Without groups, the numbers are the tabs.
+- A number with no group or tab behind it does nothing.
+- While these shortcuts are set, Option and a number no longer types symbols such as ¡, ™ and £, or reaches the app you are in.
+  To get one back, change or clear it in Settings > Shortcuts, or run `tabtop shortcuts clear goTo1`.
+- Some early versions of macOS 15 may refuse shortcuts that use Option alone. `tabtop status` lists any that were refused.
+- A setup file saved by an older Tabtop brings its old keys, Ctrl-Cmd-1 to 8, back with it.
+- In Terminal, use `tabtop group select Work --number 2`.
 
 ## Settings
 
