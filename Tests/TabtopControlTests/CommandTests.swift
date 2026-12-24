@@ -98,7 +98,7 @@ final class CoverageTests: ControlTestCase {
         ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
-        ["window", "always-float", "1", "on"],
+        ["window", "always-float", "1", "on"], ["window", "frame", "4", "--at", "center"], ["layout", "order", "3", "1"],
         ["layout", "set", "grid"], ["layout", "next"], ["layout", "even"], ["layout", "gap", "8"], ["layout", "widths", "50", "25", "25"],
         ["layout", "heights", "100", "--column", "1"], ["layout", "new-windows", "float"], ["layout", "apply-defaults"],
         ["app", "assign", "Mail", "2"], ["app", "assign", "Chrome", "2", "--number", "1"], ["app", "assign-window", "Chrome", "1"],
@@ -116,6 +116,9 @@ final class CoverageTests: ControlTestCase {
         ok("group", "new", "2", "--name", "G")
         ok("app", "assign", "Chrome", "1")
         ok("app", "assign-window", "Chrome", "1", "--window", "1")
+        host.open(4, "com.apple.mail")
+        ok("window", "float", "4")
+        host.focus(3)
         host.performed = []
     }
 
@@ -207,6 +210,16 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(ok("tab", "color", "id:" + id(3).uuidString, "none")["color"], .null)
     }
 
+    func testTheStartOfAnIDMayBeAllDigits() throws {
+        var text = String(decoding: try JSONEncoder().encode(host.desk.config), as: UTF8.self)
+        text = text.replacingOccurrences(of: id(1).uuidString, with: "67850594-0000-4000-8000-000000000000")
+        try host.desk.perform(.applyConfig(try Config.decode(text)))
+        ok("tab", "rename", "67850594", "Letters")
+        XCTAssertEqual(tabNames, ["Letters"])
+        XCTAssertEqual(code(run("tab", "rename", "6785059", "x", "--json")), nil)
+        XCTAssertEqual(code(run("tab", "rename", "99", "x")), "not_found")
+    }
+
     func testAmbiguousNamesChangeNothing() {
         ok("tab", "new", "Mail")
         ok("tab", "new", "mail")
@@ -265,11 +278,41 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on")] {
+        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+                              ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 5)
+        XCTAssertEqual(ok("settings", "list").array!.count, 8)
+    }
+
+    func testPlacingAFloatingWindow() {
+        let area = host.desk.tabArea(of: id(1))!
+        XCTAssertEqual(code(run("window", "frame", "1", "--at", "center")), "refused")
+        ok("window", "float", "1")
+        let answer = ok("window", "frame", "1", "--x", "10%", "--y", "50", "--width", "50%", "--height", "400")
+        XCTAssertEqual(host.desk.records[1]!.home, CGRect(x: area.minX + 150, y: area.minY + 50, width: 750, height: 400))
+        XCTAssertEqual(answer["place"], ["x": 150, "y": 50, "width": 750, "height": 400])
+        ok("window", "frame", "1", "--at", "bottom-right")
+        XCTAssertEqual(host.desk.records[1]!.home, CGRect(x: area.maxX - 750, y: area.maxY - 400, width: 750, height: 400))
+        ok("window", "frame", "1", "--x", "-600")
+        XCTAssertEqual(host.desk.records[1]!.home.minX, area.minX - 600)
+        for bad in [["--x", "-700"], ["--y", "-1"], ["--y", "99%"], ["--x", "3000"], ["--width", "101%"], ["--width", "20"]] {
+            XCTAssertEqual(code(ControlService(host: host).respond(to: request(["window", "frame", "1"] + bad))), "refused", "\(bad)")
+        }
+        XCTAssertEqual(code(run("window", "frame", "1", "--x", "wide")), "usage")
+        XCTAssertEqual(code(run("window", "frame", "1", "--x", "1", "--at", "center")), "usage")
+        XCTAssertEqual(code(run("window", "frame", "1")), "usage")
+        ok("window", "send", "1", "other")
+        host.focus(1)
+        XCTAssertEqual(code(run("window", "frame", "current", "--at", "center")), "refused")
+        ok("window", "frame", "1", "--at", "top-left")
+        XCTAssertEqual(host.desk.records[1]!.home.origin, area.origin)
+    }
+
+    private func request(_ words: [String]) -> Request {
+        guard case .run(let invocation)? = try? CommandParser.parse(words) else { fatalError("\(words)") }
+        return Request(invocation)
     }
 
     func testTitlesOnlyWhenAsked() {

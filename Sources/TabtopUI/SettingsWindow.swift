@@ -24,6 +24,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
          ("Layout", "rectangle.split.3x1", AnyView(LayoutSettings(model: model))),
          ("Apps", "square.grid.2x2", AnyView(AppSettings(model: model))),
          ("Shortcuts", "command", AnyView(ShortcutSettings(model: model))),
+         ("AI", "sparkles", AnyView(AISettings(model: model))),
          ("About", "info.circle", AnyView(AboutSettings(model: model)))]
     }
 

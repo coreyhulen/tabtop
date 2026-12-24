@@ -813,6 +813,25 @@ public struct Workspaces: Codable, Equatable {
 }
 
 extension Workspaces {
+    func putBack(_ before: Workspaces, changedTo after: Workspaces) -> Workspaces {
+        var old = before
+        old.settings = before.settings.keepingPersonalChoices(of: settings)
+        old.showDisplays(strips.map(\.display))
+        for strip in strips where strip.activeID != after.strip(on: strip.display)?.activeID && old.strip(on: strip.display)?.index(of: strip.activeID) != nil {
+            old.show(strip.activeID)
+        }
+        if focusedDisplay != after.focusedDisplay { old.focusedDisplay = focusedDisplay }
+        for window in old.windows.keys where windows[window] == nil { old.forget(window) }
+        for (window, tab) in windows where old.windows[window] == nil {
+            if let home = old.tab(tab) != nil ? tab : old.other(on: old.focusedDisplay)?.id { old.assign(window, to: home) }
+        }
+        old.recent = recent
+        old.desktops = desktops
+        old.visitors = visitors
+        old.dropVisitors()
+        return old
+    }
+
     mutating func replaceTabs(_ places: [(display: DisplayID, tabs: [(tab: Tab, layout: TabLayout)])], groups new: [TabGroup]) {
         let replaced = Set(places.map(\.display))
         let wanted = Set(places.flatMap { $0.tabs.map(\.tab.id) })

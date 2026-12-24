@@ -518,12 +518,16 @@ final class WindowManager {
     func perform(_ action: Action, focusing: Focusing? = nil) throws -> ActionResult {
         var next = desk
         let result = try next.perform(action)
-        let height = desk.workspaces.settings.stripHeight
-        act(action.kind.rawValue, focusing ?? action.focusing) { $0 = next }
-        if desk.workspaces.settings.stripHeight != height { onDisplaysChanged() }
-        if let bundleID = action.titleRuleApp { sortByTitle(bundleID: bundleID) }
-        if case .applyConfig = action { Set(desk.workspaces.titleRules.map(\.bundleID)).forEach(sortByTitle) }
+        adopt(next, after: [action], trigger: action.kind.rawValue, focusing: focusing ?? action.focusing)
         return result
+    }
+
+    func adopt(_ next: Desk, after actions: [Action], trigger: String, focusing: Focusing) {
+        let height = desk.workspaces.settings.stripHeight
+        act(trigger, focusing) { $0 = next }
+        if desk.workspaces.settings.stripHeight != height { onDisplaysChanged() }
+        let replacesRules = actions.contains { $0.kind == .applyConfig }
+        Set(actions.compactMap(\.titleRuleApp) + (replacesRules ? desk.workspaces.titleRules.map(\.bundleID) : [])).forEach(sortByTitle)
     }
 
     func refocus() { act("focus", .always) { _ in } }
@@ -536,8 +540,8 @@ final class WindowManager {
         }
         let before = view()
         let watched = desk.focused.flatMap { desk.workspaces.isVisible($0) ? $0 : nil }
-        desk.userActed()
         change(&desk)
+        desk.userActed()
         _ = desk.leaveEmptyOthers()
         let changed = view() != before
         onChange()

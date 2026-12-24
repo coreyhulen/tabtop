@@ -11,6 +11,8 @@ public protocol ControlHost: AnyObject {
     func iconExists(_ icon: String) -> Bool
     func titles(of windows: [WindowID]) -> [WindowID: String]
     func problem(with shortcut: Shortcut) -> Shortcuts.Problem?
+    func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool)
+    var aiChanges: AIChanges { get }
     var opensAtLogin: String { get }
     var knowsWindows: Bool { get }
     var version: String { get }
@@ -95,10 +97,8 @@ public struct Call {
         }
         let parts = wanted.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
         if parts.count <= 2, let number = parts.last ?? nil, let display = parts.count == 2 ? parts[0] : displayNumber(strip.display) {
-            guard workspaces.strips.indices.contains(display - 1), case let tabs = workspaces.strips[display - 1].tabs, tabs.indices.contains(number - 1) else {
-                throw ControlError.notFound("There is no tab \(wanted).")
-            }
-            return tabs[number - 1].id
+            if workspaces.strips.indices.contains(display - 1), case let tabs = workspaces.strips[display - 1].tabs, tabs.indices.contains(number - 1) { return tabs[number - 1].id }
+            if parts.count == 2 || wanted.count < 4 { throw ControlError.notFound("There is no tab \(wanted).") }
         }
         return try pick(wanted, "tab", workspaces.strips.flatMap(\.tabs).map { ($0.id, $0.id.uuidString, self.name(of: $0), "\(label($0.id)), id \($0.id.uuidString)") })
     }
@@ -134,7 +134,7 @@ public struct Call {
             return window
         }
         if let id = WindowID(wanted) {
-            guard desk.records[id] != nil else { throw ControlError.notFound("There is no window \(id). “tabtop window list” shows them.") }
+            guard desk.records[id] != nil else { throw ControlError.notFound("There is no window \(id).") }
             return id
         }
         let app = try self.app(name)
@@ -143,6 +143,32 @@ public struct Call {
         guard !matches.isEmpty else { throw ControlError.notFound("\(host.appName(app)) has no window that Tabtop manages.") }
         throw ControlError.ambiguous("\(host.appName(app)) has several windows. Nothing was changed. Use a window id.",
                                      matches: matches.map { id in "\(id) in tab \(workspaces.windows[id].map(label) ?? "none")" })
+    }
+
+    static let spots: [(name: String, x: CGFloat, y: CGFloat)] = [
+        ("center", 0.5, 0.5), ("top-left", 0, 0), ("top", 0.5, 0), ("top-right", 1, 0), ("left", 0, 0.5), ("right", 1, 0.5),
+        ("bottom-left", 0, 1), ("bottom", 0.5, 1), ("bottom-right", 1, 1),
+    ]
+
+    func frame(of window: WindowID) throws -> CGRect {
+        guard let home = desk.records[window]?.home, let tab = workspaces.windows[window], let area = desk.tabArea(of: tab) else {
+            throw ControlError.refused("Window \(window) is not in a tab.")
+        }
+        guard ["at", "x", "y", "width", "height"].contains(where: has) else { throw ControlError.usage("Give a spot, or at least one of x, y, width and height.") }
+        guard !has("at") || !has("x") && !has("y") else { throw ControlError.usage("Give a spot, or x and y, not both.") }
+        func length(_ name: String, _ whole: CGFloat) -> CGFloat? { text(name).flatMap(Length.init)?.points(of: whole) }
+        let size = CGSize(width: length("width", area.width) ?? min(home.width, area.width), height: length("height", area.height) ?? min(home.height, area.height))
+        if let spot = Self.spots.first(where: { $0.name == text("at") }) {
+            return CGRect(x: (area.minX + (area.width - size.width) * spot.x).rounded(), y: (area.minY + (area.height - size.height) * spot.y).rounded(),
+                          width: size.width, height: size.height)
+        }
+        return CGRect(x: length("x", area.width).map { area.minX + $0 } ?? home.minX, y: length("y", area.height).map { area.minY + $0 } ?? home.minY,
+                      width: size.width, height: size.height)
+    }
+
+    func place(of window: WindowID) -> JSONValue {
+        guard let home = desk.records[window]?.home, let tab = workspaces.windows[window], let area = desk.tabArea(of: tab) else { return .null }
+        return ["x": JSONValue(Int(home.minX - area.minX)), "y": JSONValue(Int(home.minY - area.minY)), "width": JSONValue(Int(home.width)), "height": JSONValue(Int(home.height))]
     }
 
     func app(_ name: String = "app") throws -> String {
@@ -219,14 +245,18 @@ public struct Call {
         ])
     }
 
+    func state(of id: WindowID) -> String {
+        guard let record = desk.records[id], let tab = workspaces.windows[id] else { return "" }
+        let isFree = workspaces.layout(of: tab).kind == .free
+        return record.info.isMinimized ? "minimized" : record.info.isFullScreen ? "full-screen" : desk.isMaximized(id) ? "maximized"
+            : workspaces.isOther(tab) || isFree ? "free" : record.tile == nil || desk.isFloating(id) ? "floating" : "tiled"
+    }
+
     func json(window id: WindowID, title: String?? = nil) -> JSONValue {
         guard let record = desk.records[id], let tab = workspaces.windows[id] else { return .null }
-        let isFree = workspaces.layout(of: tab).kind == .free
-        let state = record.info.isMinimized ? "minimized" : record.info.isFullScreen ? "full-screen" : desk.isMaximized(id) ? "maximized"
-            : workspaces.isOther(tab) || isFree ? "free" : record.tile == nil || desk.isFloating(id) ? "floating" : "tiled"
         var fields: [String: JSONValue] = [
             "id": JSONValue(Int(id)), "app": .string(record.info.bundleID), "appName": .string(host.appName(record.info.bundleID)),
-            "tab": .string(tab.uuidString), "tabName": .string(name(of: tab)), "state": .string(state),
+            "tab": .string(tab.uuidString), "tabName": .string(name(of: tab)), "state": .string(state(of: id)), "place": place(of: id),
             "isVisible": .bool(workspaces.isVisible(id) && !record.info.isMinimized), "hasFocus": .bool(desk.focused == id),
             "frame": .object(["x": JSONValue(Int(record.home.minX)), "y": JSONValue(Int(record.home.minY)),
                               "width": JSONValue(Int(record.home.width)), "height": JSONValue(Int(record.home.height))]),
@@ -259,7 +289,8 @@ public struct Call {
         })
     }
 
-    static let settingNames = ["strip-height", "switch-to-opened-apps", "new-tab-layout", "new-tab-gap", "open-at-login"]
+    static let settingNames = ["strip-height", "switch-to-opened-apps", "new-tab-layout", "new-tab-gap", "open-at-login"] + aiSettingNames
+    static let aiSettingNames = ["ai-access", "ai-sees-titles", "ai-changes-protected"]
 
     func setting(_ name: String) -> (value: String, choices: String) {
         let settings = workspaces.settings
@@ -268,6 +299,9 @@ public struct Call {
         case "switch-to-opened-apps": return (settings.switchesToOpenedApps ? "on" : "off", "on, off")
         case "new-tab-layout": return (settings.defaultLayout.word, LayoutKind.allCases.map(\.word).joined(separator: ", "))
         case "new-tab-gap": return (JSONValue.number(Double(settings.defaultGap)).plain, "0 to \(Int(Config.gaps.upperBound))")
+        case "ai-access": return (settings.allowsAI ? "on" : "off", "on, off")
+        case "ai-sees-titles": return (settings.sharesTitlesWithAI ? "on" : "off", "on, off")
+        case "ai-changes-protected": return (settings.letsAIChangeProtected ? "on" : "off", "on, off")
         default: return (host.opensAtLogin, "on, off")
         }
     }
@@ -295,6 +329,9 @@ public struct Call {
         case "new-tab-gap":
             guard let gap = Double(value), gap.isFinite else { throw ControlError.usage("new-tab-gap is a number of points.") }
             return .change(.defaultGap(gap))
+        case "ai-access": return .change(.allowsAI(try onOff()))
+        case "ai-sees-titles": return .change(.sharesTitlesWithAI(try onOff()))
+        case "ai-changes-protected": return .change(.letsAIChangeProtected(try onOff()))
         default: return .openAtLogin(try onOff())
         }
     }

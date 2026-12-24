@@ -6,6 +6,7 @@ public enum Help {
         "tab": "Make, change, move and close tabs.", "group": "Make and change tab groups.", "window": "Move, focus, float and tile windows.",
         "layout": "Change how a tab arranges its windows.", "app": "Choose where apps open.", "desktop": "Show or hide the desktop.",
         "settings": "Read and change settings.", "shortcuts": "Read and change keyboard shortcuts.", "config": "Save or replace the whole setup.",
+        "ai": "Connect AI apps, and see or undo what they changed.",
     ]
 
     static func topics(_ commands: [Command] = Commands.all) -> [String] {

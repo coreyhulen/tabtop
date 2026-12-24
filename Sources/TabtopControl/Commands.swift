@@ -67,7 +67,7 @@ public enum Commands {
         return changedTab(call, tab, "Switched to")
     }
 
-    public static let all: [Command] = tabs + groups + windows + layoutCommands + apps + desktop + settings + shortcuts + config + general
+    public static let all: [Command] = tabs + groups + windows + layoutCommands + apps + desktop + settings + shortcuts + config + ai + general
 
     private static let tabs: [Command] = [
         command("tab list", "List the tabs on every display.", place: .appOrSaved, columns: tabColumns) { Answer(result: $0.tabs, message: "") },
@@ -241,6 +241,18 @@ public enum Commands {
                 slot.map { .dropWindow(window, .dock(call.workspaces.windows[window]!, slot: $0 - 1)) } ?? .floatWindow(window, false)
             }
         },
+        command("window frame", "Set a floating window's position and size, in points from the tab area's top left corner or in percent.", [
+            .argument("window", .window, "A window: its id, its app if that has one window, or current."),
+            .option("x", .length, "Its left edge, such as 100 or 25%."), .option("y", .length, "Its top edge, below the strip."),
+            .option("width", .length, "Its width."), .option("height", .length, "Its height."),
+            .option("at", .choice(Call.spots.map(\.name)), Call.spots.map(\.name).joined(separator: ", ") + "."),
+        ], actions: [.placeWindow]) { call in
+            let window = try call.window()
+            if call.text("window") == "current", call.workspaces.windows[window].map(call.workspaces.isOther) == true {
+                throw ControlError.refused("The current window is in Other. Use its id if you want to place it.")
+            }
+            return try onWindow(call, "Placed") { .placeWindow($0, try call.frame(of: $0)) }
+        },
         command("window maximize", "Fill the tab with a window.", [window], actions: [.maximizeWindow]) { try onWindow($0, "Maximized") { .maximizeWindow($0, true) } },
         command("window unmaximize", "Put a maximized window back.", [window], actions: [.maximizeWindow]) { try onWindow($0, "Put back") { .maximizeWindow($0, false) } },
         command("window always-float", "Make a rule that floats this window.", [window, .argument("value", .switchedOn, "on or off.")],
@@ -270,6 +282,12 @@ public enum Commands {
         ], actions: [.setRows]) { call in
             let column = try call.whole("column")! - 1
             return try onLayout(call) { .setRows($0, column: column, call.numbers("heights")) }
+        },
+        command("layout order", "Tile windows in this order, and bring them to the tab if needed.", [
+            .argument("windows", .window, "Window ids, first place first.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
+        ], actions: [.orderWindows]) { call in
+            let windows = try call.arguments["windows"]!.map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
+            return try onLayout(call) { .orderWindows($0, windows) }
         },
         command("layout new-windows", "Choose what happens to new windows in a tab.", [tab, .argument("value", .choice(["tile", "float"]), "tile or float.")],
                 actions: [.tileNewWindows]) { call in
@@ -419,7 +437,21 @@ public enum Commands {
         },
     ]
 
+    private static let ai: [Command] = [
+        here("ai setup", "Print how to connect Claude Code and Claude Desktop. It changes nothing."),
+        command("ai changes", "List the last changes AI apps made, newest first.", columns: ["steps", "app", "change", "minutesAgo"]) { call in
+            Answer(result: call.host.aiChanges.json, message: "")
+        },
+        command("ai undo", "Undo the last changes AI apps made.", [
+            .option("steps", .number, "How many changes. 1 if left out."), .flag("force", "Undo even if that also loses changes you made since."),
+        ]) { call in
+            let undone = try call.host.aiChanges.undo(try call.whole("steps") ?? 1, on: call.host, force: call.has("force"))
+            return Answer(result: call.host.aiChanges.json, message: undone == 1 ? "Undid the last change." : "Undid the last \(undone) changes.")
+        },
+    ]
+
     private static let general: [Command] = [
+        here("mcp", "Answer an AI app over MCP. The AI app starts this itself."),
         command("status", "Show whether Tabtop runs, and what it manages.", columns: ["version", "commit", "currentTab", "tabs", "windows", "opensAtLogin"]) { call in
             Answer(result: .object([
                 "isRunning": true, "version": .string(call.host.version), "commit": .string(call.host.commit), "displays": call.displays,

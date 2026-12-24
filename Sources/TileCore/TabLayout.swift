@@ -108,6 +108,17 @@ public struct TabLayout: Codable, Equatable {
         }
     }
 
+    mutating func order(_ ids: [WindowID]) {
+        slots = ids.map { [$0] } + slots.map { $0.filter { !ids.contains($0) } }.filter { !$0.isEmpty }
+        floating.subtract(ids)
+        maximized = nil
+        for id in ids { seats[id] = nil }
+        while slots.count > max(kind.capacity, 1) {
+            let extra = slots.removeLast()
+            slots[slots.count - 1] += extra
+        }
+    }
+
     private mutating func normalize(focused: WindowID?) {
         while slots.count > max(kind.capacity, 1) {
             let extra = slots.removeLast()

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import TileCore
 
@@ -45,7 +46,7 @@ public enum ControlError: Error, Equatable {
 
 public struct Parameter {
     public enum Kind: Equatable {
-        case tab, group, window, app, display, color, icon, side, text, number, document, file, switchedOn, choice([String])
+        case tab, group, window, app, display, color, icon, side, text, number, length, document, file, switchedOn, choice([String])
     }
     public enum Style { case argument, option, flag }
 
@@ -86,6 +87,19 @@ public struct Parameter {
     }
 }
 
+struct Length: Equatable {
+    let amount: CGFloat
+    let isPercent: Bool
+
+    init?(_ text: String) {
+        isPercent = text.hasSuffix("%")
+        guard let value = Double(isPercent ? String(text.dropLast()) : text), value.isFinite, abs(value) <= 100_000 else { return nil }
+        amount = value
+    }
+
+    func points(of whole: CGFloat) -> CGFloat { (isPercent ? whole * amount / 100 : amount).rounded() }
+}
+
 public struct Answer: Equatable {
     public let result: JSONValue
     public let message: String
@@ -123,6 +137,7 @@ public struct Command {
                 guard parameter.choices.isEmpty || parameter.choices.contains(value) else {
                     throw ControlError.usage("“\(value)” is not a choice for \(name). Use \(parameter.choices.joined(separator: ", ")).")
                 }
+                if parameter.kind == .length, Length(value) == nil { throw ControlError.usage("“\(value)” is neither a number of points nor a percentage such as 25%.") }
                 if parameter.kind == .number, Double(value).map(\.isFinite) != true { throw ControlError.usage("“\(value)” is not a number.") }
             }
         }

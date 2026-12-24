@@ -142,7 +142,7 @@ public struct Desk {
 
     public var workspaces: Workspaces
     public private(set) var displays: [DisplayArea]
-    public private(set) var records: [WindowID: WindowRecord] = [:]
+    public internal(set) var records: [WindowID: WindowRecord] = [:]
     public private(set) var focused: WindowID?
     public private(set) var journalChanged = false
 
@@ -221,7 +221,7 @@ public struct Desk {
         }.sorted().joined(separator: "|")
     }
 
-    private func area(of tab: TabID) -> DisplayArea? {
+    func area(of tab: TabID) -> DisplayArea? {
         guard let id = workspaces.strip(holding: tab)?.display else { return nil }
         return displays.first { $0.id == id }
     }
@@ -593,7 +593,7 @@ public struct Desk {
         }
     }
 
-    private mutating func editLayout(of tab: TabID, _ change: (inout TabLayout) -> Void) {
+    mutating func editLayout(of tab: TabID, _ change: (inout TabLayout) -> Void) {
         var layout = workspaces.layout(of: tab)
         change(&layout)
         workspaces.setLayout(layout, of: tab)
@@ -968,7 +968,7 @@ public struct Desk {
                                                  minimum: { records[$0]?.minimum ?? .zero })
     }
 
-    private mutating func layOut(_ tab: TabID) {
+    mutating func layOut(_ tab: TabID) {
         guard let area = area(of: tab)?.usable else { return }
         let ids = workspaces.windows(in: tab)
         let isOther = workspaces.isOther(tab)

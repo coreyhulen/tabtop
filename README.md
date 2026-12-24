@@ -109,7 +109,7 @@ tabs. Without a name it shows a dot, or its icon if you picked one.
 
 ## Settings
 
-The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts and About.
+The gear at the right end of the strip. General, Layout (for new tabs), Apps (every rule), Shortcuts, AI and About.
 Settings are saved in `tabs.json` with everything else.
 
 ## Tab names
@@ -126,6 +126,7 @@ folder on your PATH, and replaces nothing. For zsh completion, add this to `~/.z
 
 Examples:
 
+    tabtop window frame 1234 --at top-right --width 40% --height 50%
     tabtop tab new "Email" --color blue --icon envelope.fill
     tabtop app assign Mail Email
     tabtop layout set Email wide-plus-two
@@ -145,10 +146,32 @@ Examples:
 - While Tabtop is not running, `list`, `get` and `config export` show what it saved last. Nothing can be changed.
 - `watch` prints `{"changed": [...], "state": {...}}` after each change. It never contains window titles.
 - Only `window list --titles` shows window titles.
+- `window frame` measures from the top left corner of the tab area, below the strip. It refuses places where the title bar
+  would be out of reach, and tiled windows.
+- `config export` leaves out the three AI switches, so that a config can never give AI apps more access.
 - `config import` checks the whole file first. A config with an unknown icon, color or tab changes nothing. Parts that
   are left out stay as they are.
 
 The command reaches the app through a socket in Tabtop's folder that only your user can open. There is no network port.
+
+## AI apps
+
+AI apps can read and arrange your tabs over MCP. The app starts `tabtop mcp` itself, which talks to Tabtop through the
+same socket as the command. `tabtop ai setup`, or Settings > AI, shows how to connect Claude Code and Claude Desktop.
+
+- `get_state` reads the setup. `apply_layout` arranges tabs and windows in one step: all of it happens or none, and
+  `dry_run` shows the result first. The other tools change one thing each. `undo` goes back up to 20 changes.
+- An AI app sees app names, tab names, rules and window places. Window titles are left out until you turn on “Share window
+  titles with AI apps”. It never sees what is in a window.
+- It cannot open or quit apps, close windows, type, run commands, change macOS settings or quit Tabtop.
+- Shortcuts, open at login, sharing titles and replacing the whole setup are refused until you turn on “Let AI apps change
+  these”. An AI app can never change that switch, or the one that turns AI access on.
+- Settings > AI lists recent changes, each with Undo. `tabtop ai changes` and `tabtop ai undo` do the same. Undo stops if
+  you changed something since, so that it does not lose that.
+- Names and titles are data from other programs. They are shortened, and invisible characters are removed.
+- The server is written by hand and adds no dependency. It speaks MCP 2026-07-28, 2025-11-25, 2025-06-18 and 2024-11-05.
+
+## Every command
 
 <!-- commands -->
 ### tabtop tab
@@ -202,6 +225,7 @@ Move, focus, float and tile windows.
 - `tabtop window new-tab [window] [--position <position>] [--group <group>] [--display <display>]`: Send a window to a new tab.
 - `tabtop window float [window]`: Float a window above the layout.
 - `tabtop window tile [window] [--slot <slot>]`: Put a window in the layout.
+- `tabtop window frame <window> [--x <x>] [--y <y>] [--width <width>] [--height <height>] [--at <at>]`: Set a floating window's position and size, in points from the tab area's top left corner or in percent.
 - `tabtop window maximize [window]`: Fill the tab with a window.
 - `tabtop window unmaximize [window]`: Put a maximized window back.
 - `tabtop window always-float [window] <value>`: Make a rule that floats this window.
@@ -217,6 +241,7 @@ Change how a tab arranges its windows.
 - `tabtop layout gap [tab] <points>`: Set the gap around a tab's windows.
 - `tabtop layout widths <widths>... [--tab <tab>]`: Set the column widths, for example 50 25 25.
 - `tabtop layout heights <heights>... --column <column> [--tab <tab>]`: Set the row heights in one column, for example 60 40.
+- `tabtop layout order <windows>... [--tab <tab>]`: Tile windows in this order, and bring them to the tab if needed.
 - `tabtop layout new-windows [tab] <value>`: Choose what happens to new windows in a tab.
 - `tabtop layout apply-defaults`: Use the new-tab layout and gap for every tab.
 
@@ -266,6 +291,15 @@ Save or replace the whole setup.
 - `tabtop config export`: Print tabs, groups, rules and settings as JSON. Add “> file” to save it.
 - `tabtop config import <config> [--dry-run]`: Replace tabs, groups, rules and settings with a config. It is checked first, and a bad one changes nothing.
 
+### tabtop ai
+
+Connect AI apps, and see or undo what they changed.
+
+- `tabtop ai setup`: Print how to connect Claude Code and Claude Desktop. It changes nothing.
+- `tabtop ai changes`: List the last changes AI apps made, newest first.
+- `tabtop ai undo [--steps <steps>] [--force]`: Undo the last changes AI apps made.
+
+- `tabtop mcp`: Answer an AI app over MCP. The AI app starts this itself.
 ### Other commands
 
 - `tabtop status`: Show whether Tabtop runs, and what it manages.
@@ -285,7 +319,8 @@ Save or replace the whole setup.
 
 - `TileCore`: tabs, rules, focus, dragging, settings, display changes, parking and recovery. Plain types, no window calls.
   `Desk` decides what should happen and returns a `Plan`. Every change goes through one list, `Action`.
-- `TabtopControl`: the commands, their help, and the socket. A test fails if an `Action` has no command.
+- `TabtopControl`: the commands, their help, and the socket. A test fails if an `Action` has no command,
+  or no MCP tool. It also holds the MCP server.
 - `TileEngine`: Accessibility calls, one thread per app, so a hung app only delays itself.
 - `TabtopUI`: strip, menus, shortcuts, app picker, and `WindowManager`, which carries out plans.
 - `TabtopApp`: starts the app.

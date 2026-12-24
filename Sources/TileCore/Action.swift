@@ -3,6 +3,7 @@ import Foundation
 
 public enum SettingChange: Equatable {
     case tallStrip(Bool), switchesToOpenedApps(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 }
 
 public enum Action: Equatable {
@@ -17,6 +18,7 @@ public enum Action: Equatable {
     case renameGroup(GroupID, String), colorGroup(GroupID, TabColor), iconGroup(GroupID, String?), collapseGroup(GroupID, Bool)
     case moveGroup(GroupID, to: Int), sendGroup(GroupID, to: DisplayID), ungroup(GroupID), closeGroup(GroupID)
     case focusWindow(WindowID), dropWindow(WindowID, DropTarget), floatWindow(WindowID, Bool), maximizeWindow(WindowID, Bool)
+    case placeWindow(WindowID, CGRect), orderWindows(TabID, [WindowID])
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
@@ -32,7 +34,7 @@ public enum Action: Equatable {
         case newTab, newTabFromActive, newTabInGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
         case renameTab, colorTab, iconTab, placeTab, nudgeTab, sendTab, newGroup, joinGroup, leaveGroup
         case renameGroup, colorGroup, iconGroup, collapseGroup, moveGroup, sendGroup, ungroup, closeGroup
-        case focusWindow, dropWindow, floatWindow, maximizeWindow, focusSide, swapSide
+        case focusWindow, dropWindow, floatWindow, maximizeWindow, placeWindow, orderWindows, focusSide, swapSide
         case setLayout, evenOut, setGap, tileNewWindows, setColumns, setRows, applyDefaults
         case assignApp, assignWindow, addWindowRule, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
@@ -71,6 +73,8 @@ public enum Action: Equatable {
         case .dropWindow: return .dropWindow
         case .floatWindow: return .floatWindow
         case .maximizeWindow: return .maximizeWindow
+        case .placeWindow: return .placeWindow
+        case .orderWindows: return .orderWindows
         case .focusSide: return .focusSide
         case .swapSide: return .swapSide
         case .setLayout: return .setLayout
@@ -271,6 +275,18 @@ extension Desk {
         case .maximizeWindow(let window, let value):
             try needWindow(window)
             try need(setMaximized(window, value), "That window cannot be maximized.")
+        case .placeWindow(let window, let frame):
+            try needWindow(window)
+            try place(window, at: frame)
+        case .orderWindows(let tab, let windows):
+            try needTab(tab)
+            try need(!windows.isEmpty && Set(windows).count == windows.count, "Name each window once.")
+            try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
+            for window in windows {
+                try needWindow(window)
+                try need(!records[window]!.isFinder && records[window]!.info.isResizable, "Window \(window) cannot be tiled. Finder and windows with a fixed size always float.")
+            }
+            order(windows, in: tab)
         case .focusSide(let side):
             try need(neighbor(on: side) != nil, "There is no window on that side.")
             focusNeighbor(on: side)
@@ -350,6 +366,9 @@ extension Desk {
                 case .switchesToOpenedApps(let value): $0.switchesToOpenedApps = value
                 case .defaultLayout(let kind): $0.defaultLayout = kind
                 case .defaultGap(let gap): $0.defaultGap = gap
+                case .allowsAI(let value): $0.allowsAI = value
+                case .sharesTitlesWithAI(let value): $0.sharesTitlesWithAI = value
+                case .letsAIChangeProtected(let value): $0.letsAIChangeProtected = value
                 }
             }
         case .setShortcut(let action, let shortcut):

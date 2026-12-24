@@ -27,6 +27,9 @@ public enum JSONValue: Equatable, Codable {
 
     public subscript(_ key: String) -> JSONValue? { if case .object(let fields) = self { return fields[key] } else { return nil } }
     public var string: String? { if case .string(let value) = self { return value } else { return nil } }
+    public var number: Double? { if case .number(let value) = self { return value } else { return nil } }
+    public var bool: Bool? { if case .bool(let value) = self { return value } else { return nil } }
+    public var fields: [String: JSONValue]? { if case .object(let value) = self { return value } else { return nil } }
     public var array: [JSONValue]? { if case .array(let value) = self { return value } else { return nil } }
 
     public func text(pretty: Bool = false) -> String {
@@ -48,7 +51,9 @@ public enum JSONValue: Equatable, Codable {
     }
 }
 
-extension JSONValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral, ExpressibleByIntegerLiteral {
+extension JSONValue: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral, ExpressibleByIntegerLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral {
+    public init(arrayLiteral elements: JSONValue...) { self = .array(elements) }
+    public init(dictionaryLiteral elements: (String, JSONValue)...) { self = .object(Dictionary(elements) { $1 }) }
     public init(stringLiteral value: String) { self = .string(value) }
     public init(booleanLiteral value: Bool) { self = .bool(value) }
     public init(integerLiteral value: Int) { self = .number(Double(value)) }

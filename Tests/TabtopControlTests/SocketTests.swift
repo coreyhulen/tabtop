@@ -79,6 +79,27 @@ final class SocketTests: XCTestCase {
         XCTAssertEqual(command("config", "import", "/no/such/file").code, 2)
     }
 
+    func testAnAIAppReachesTheAppAndNoticesWhenItQuits() throws {
+        try server.start()
+        let mcp = MCPServer(version: "1") { [folder] in try ControlClient.ask(Request($0), folder: folder!) }
+        func call(_ name: String, _ input: JSONValue) -> JSONValue {
+            away {
+                mcp.answer(["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": [
+                    "name": .string(name), "arguments": input,
+                    "_meta": ["io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": [:]],
+                ]])!["result"]!
+            }
+        }
+        let made = call("apply_layout", ["tabs": [["name": "Work", "windows": [1]]]])
+        XCTAssertEqual(made["isError"], false)
+        XCTAssertEqual(made["structuredContent"]?["changed"], true)
+        XCTAssertTrue(command("ai", "changes").out.contains("An AI app"))
+        XCTAssertEqual(command("ai", "undo").code, 0)
+        XCTAssertFalse(command("tab", "list").out.contains("Work"))
+        server.stop()
+        XCTAssertEqual(call("get_state", [:])["isError"], true)
+    }
+
     func testErrorsInJSON() throws {
         try server.start()
         let answer = command("tab", "reopen", "--json")

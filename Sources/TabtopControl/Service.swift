@@ -6,10 +6,17 @@ public struct Request: Codable, Equatable {
     public var version = Request.currentVersion
     public var command: [String]
     public var arguments: [String: [String]]
+    public var tool: ToolCall?
 
     public init(_ invocation: Invocation) {
         command = invocation.command
         arguments = invocation.arguments
+    }
+
+    public init(_ call: ToolCall) {
+        command = ["mcp"]
+        arguments = [:]
+        tool = call
     }
 
     var isWatch: Bool { command == ["watch"] }
@@ -39,6 +46,7 @@ public final class ControlService {
             guard request.version == Request.currentVersion else {
                 throw ControlError.failed("This command and the running Tabtop are different versions. Rebuild, then restart Tabtop.")
             }
+            if let call = request.tool { return Response(result: try AIService(host: host).run(call)) }
             guard let command = Commands.all.first(where: { $0.path == request.command }), command.place != .here else {
                 throw ControlError.usage("The running Tabtop does not know “\(request.command.joined(separator: " "))”.")
             }

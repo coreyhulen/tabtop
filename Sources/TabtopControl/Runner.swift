@@ -5,6 +5,8 @@ public final class SavedHost: ControlHost {
     public let desk: Desk
     private let name: (String) -> String
 
+    public let aiChanges = AIChanges()
+
     public init(desk: Desk, appName: @escaping (String) -> String = { $0 }) {
         self.desk = desk
         name = appName
@@ -19,6 +21,7 @@ public final class SavedHost: ControlHost {
     }
 
     public func perform(_ action: Action, asksForFocus: Bool) throws -> ActionResult { throw ActionError.needsApp }
+    public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) {}
     public func appName(_ bundleID: String) -> String { name(bundleID) }
     public func findApps(named name: String) -> [String] { [] }
     public func displayName(_ id: DisplayID) -> String { "Display" }
@@ -95,7 +98,7 @@ public struct Runner {
         }
     }
 
-    private func explainingSilence<Result>(_ body: () throws -> Result) throws -> Result {
+    public func explainingSilence<Result>(_ body: () throws -> Result) throws -> Result {
         do { return try body() } catch ControlError.notRunning(let message) {
             guard isAppRunning() else { throw ControlError.notRunning(message) }
             throw ControlError.notRunning("Tabtop is open but not taking commands. It may be an older build, or waiting for Accessibility permission or for AeroSpace to quit.")

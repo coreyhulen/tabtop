@@ -9,6 +9,8 @@ final class TestHost: ControlHost {
     var outside: [Action] = []
     var titles: [WindowID: String] = [:]
     var login = false
+    let aiChanges = AIChanges()
+    var adopted: [[Action]] = []
     var taken: Set<Shortcut> = []
     private var now: TimeInterval = 100
 
@@ -27,6 +29,11 @@ final class TestHost: ControlHost {
         desk.moveByHand(id, to: tab)
         desk.workspaces.select(tab)
         settle()
+        _ = desk.focusChanged(to: id, previousIsGone: false, now: now)
+        settle()
+    }
+
+    func focus(_ id: WindowID) {
         _ = desk.focusChanged(to: id, previousIsGone: false, now: now)
         settle()
     }
@@ -53,6 +60,13 @@ final class TestHost: ControlHost {
         if asksForFocus { focusAsked += 1 }
         settle()
         return result
+    }
+
+    func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) {
+        self.desk = desk
+        adopted.append(actions)
+        if asksForFocus { focusAsked += 1 }
+        settle()
     }
 
     func appName(_ bundleID: String) -> String { ["com.google.Chrome": "Google Chrome", "com.apple.mail": "Mail", "com.apple.finder": "Finder"][bundleID] ?? bundleID }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TabtopControl
 import TileCore
 import XCTest
 @testable import TabtopUI
@@ -58,6 +59,11 @@ final class SettingsTests: XCTestCase {
         let model = SettingsModel(state: state, loginItem: LoginItem(status: { .needsApproval }, set: { _ in }), hasAccess: false,
                                   accepts: { _ in true }, taken: { [] }) { _ in }
         model.apps = names.map { InstalledApp(url: URL(fileURLWithPath: "/a"), name: $0 + " Application", bundleID: $0) }
+        model.state.aiChanges = [
+            .init(id: 2, date: Date(), client: "Claude Code", summary: "Arranged 6 tabs and 14 windows."),
+            .init(id: 1, date: Date(), client: "An AI app with a very long name that goes on", summary: "Renamed tab 12 “\(String(repeating: "Very long name ", count: 12))”."),
+        ]
+        model.undoProblem = "Something else changed since then, so undoing would lose that too. Nothing was undone."
         model.shortcutProblem = "⌃⌘T is already used for “New tab”. Clear that one first."
         return model
     }
@@ -77,6 +83,35 @@ final class SettingsTests: XCTestCase {
             if isBelow, view.enclosingScrollView == nil { found.append("cannot be reached: \(type(of: view)) \(frame)") }
         }
         return found + view.subviews.flatMap { problems(in: $0, of: root) }
+    }
+
+    func testUndoingAIChangesFromSettings() {
+        let model = crowdedModel()
+        var asked: [String] = []
+        var refuses = true
+        model.undoAIChanges = { steps, force in
+            asked.append("\(steps) \(force)")
+            if refuses && !force { throw ControlError.refused("Changed since.") }
+        }
+        model.undoAIChange(1)
+        XCTAssertEqual(model.undoProblem, "Changed since.")
+        model.undoAnyway()
+        XCTAssertNil(model.undoProblem)
+        refuses = false
+        model.undoAIChange(2)
+        XCTAssertEqual(asked, ["2 false", "2 true", "1 false"])
+    }
+
+    func testAISwitches() {
+        let box = box()
+        let model = model(box)
+        XCTAssertTrue(model.state.settings.allowsAI)
+        XCTAssertFalse(model.state.settings.sharesTitlesWithAI || model.state.settings.letsAIChangeProtected)
+        model.setting(\.sharesTitlesWithAI, SettingChange.sharesTitlesWithAI).wrappedValue = true
+        model.setting(\.allowsAI, SettingChange.allowsAI).wrappedValue = false
+        XCTAssertTrue(box.desk.workspaces.settings.sharesTitlesWithAI)
+        XCTAssertFalse(box.desk.workspaces.settings.allowsAI)
+        XCTAssertFalse(box.desk.workspaces.settings.letsAIChangeProtected)
     }
 
     func testEverySectionFitsTheRealWindow() throws {

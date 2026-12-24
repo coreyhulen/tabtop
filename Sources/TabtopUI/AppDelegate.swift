@@ -14,6 +14,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var isSwitchingPicker = false
     private var controlServer: ControlServer?
     private var controlFeed: ChangeFeed?
+    public let aiChanges = AIChanges()
     private var dockPreview: DockPreview?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
@@ -102,6 +103,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         self.hotKeys = hotKeys
         registerShortcuts()
         placeStrips()
+        aiChanges.onChange = { [weak self] in self?.updateSettings() }
         manager.start()
         startAnsweringCommands()
     }
@@ -155,7 +157,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let found = look(of: row.rule.bundleID)
             looks[row.rule.bundleID] = AppLook(name: found.name, icon: found.icon)
         }
-        return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks)
+        let changes = aiChanges.all.reversed().map { SettingsState.AIChange(id: $0.id, date: $0.date, client: $0.client, summary: $0.summary) }
+        return SettingsState(settings: workspaces.settings, rules: rules, tabs: tabs, looks: looks, aiChanges: changes)
     }
 
     private func updateSettings() {
@@ -169,6 +172,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if settingsWindow == nil {
             let model = SettingsModel(state: settingsState()) { [weak self] in self?.perform($0, focusing: .never) }
             model.pauseShortcuts = { [weak self] in if $0 { self?.hotKeys?.unregister() } else { self?.registerShortcuts() } }
+            model.undoAIChanges = { [weak self] steps, force in
+                guard let self else { return }
+                try self.aiChanges.undo(steps, on: self, force: force)
+            }
             settingsWindow = SettingsWindow(model: model) { [weak self] in
                 self?.settingsWindow = nil
                 self?.giveFocusBack()
@@ -192,8 +199,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func carryOut(_ action: Action, focusing: WindowManager.Focusing?) throws -> ActionResult {
         guard let manager else { throw ActionError.refused("Tabtop is not managing windows yet.") }
+        return try registeringNewShortcuts(manager) { try manager.perform(action, focusing: focusing) }
+    }
+
+    private func registeringNewShortcuts<Result>(_ manager: WindowManager, _ change: () throws -> Result) rethrows -> Result {
         let old = manager.desk.workspaces.settings.shortcuts
-        let result = try manager.perform(action, focusing: focusing)
+        let result = try change()
         if manager.desk.workspaces.settings.shortcuts != old, settingsWindow?.model.recording == nil { registerShortcuts() }
         return result
     }
@@ -605,6 +616,11 @@ extension AppDelegate: ControlHost {
         default: return try carryOut(action, focusing: asksForFocus ? .always : .onlyIfLost)
         }
         return ActionResult()
+    }
+
+    public func adopt(_ desk: Desk, after actions: [Action], asksForFocus: Bool) {
+        guard let manager else { return }
+        registeringNewShortcuts(manager) { manager.adopt(desk, after: actions, trigger: "ai", focusing: asksForFocus ? .always : .onlyIfLost) }
     }
 
     public func appName(_ bundleID: String) -> String { look(of: bundleID).name }

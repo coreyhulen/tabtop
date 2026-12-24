@@ -31,10 +31,17 @@ struct SettingsState: Equatable {
         let id: TabID
         let name: String
     }
+    struct AIChange: Equatable, Identifiable {
+        let id: Int
+        let date: Date
+        let client: String
+        let summary: String
+    }
     var settings = Preferences()
     var rules: [RuleRow] = []
     var tabs: [TabChoice] = []
     var looks: [String: AppLook] = [:]
+    var aiChanges: [AIChange] = []
 }
 
 enum NewRuleKind: String, CaseIterable, Identifiable {
@@ -50,11 +57,14 @@ final class SettingsModel: ObservableObject {
     @Published var login: LoginItem.Status
     @Published var loginProblem: String?
     @Published var commandNote: String?
+    @Published var undoProblem: String?
+    private(set) var stepsToForce = 0
     @Published var recording: ShortcutAction?
     @Published var shortcutProblem: String?
     @Published var hasAccess: Bool
 
     let perform: (Action) -> Void
+    var undoAIChanges: (_ steps: Int, _ force: Bool) throws -> Void = { _, _ in }
     var pauseShortcuts: (Bool) -> Void = { _ in }
     private let loginItem: LoginItem
     private let accepts: (Shortcut) -> Bool
@@ -85,8 +95,30 @@ final class SettingsModel: ObservableObject {
         login = loginItem.status()
     }
 
+    static var command: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(CommandLink.name)") }
+
+    func undoAIChange(_ id: Int) {
+        guard let index = state.aiChanges.firstIndex(where: { $0.id == id }) else { return }
+        undo(steps: index + 1, force: false)
+    }
+
+    func undoAnyway() { undo(steps: stepsToForce, force: true) }
+
+    private func undo(steps: Int, force: Bool) {
+        undoProblem = nil
+        do { try undoAIChanges(steps, force) } catch {
+            stepsToForce = steps
+            undoProblem = (error as? ControlError)?.message ?? error.localizedDescription
+        }
+    }
+
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
     func installCommand() {
-        let command = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(CommandLink.name)")
+        let command = Self.command
         do { commandNote = try CommandLink.install(command: command, path: CommandLink.pathsMacOSUses()) } catch let error as ControlError {
             commandNote = error.message
         } catch { commandNote = error.localizedDescription }

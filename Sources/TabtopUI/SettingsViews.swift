@@ -6,7 +6,7 @@ struct SectionNote: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).foregroundStyle(.secondary).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).foregroundStyle(.secondary).font(.callout).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
