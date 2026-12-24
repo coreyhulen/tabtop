@@ -69,7 +69,7 @@ public enum Commands {
         return changedTab(call, tab, "Switched to")
     }
 
-    public static let all: [Command] = tabs + groups + windows + layoutCommands + apps + icons + desktop + settings + shortcuts + config + ai + general
+    public static let all: [Command] = tabs + groups + windows + layoutCommands + apps + icons + desktop + settings + shortcuts + config + ai + update + general
 
     private static let tabs: [Command] = [
         command("tab list", "List the tabs on every display.", place: .appOrSaved, columns: tabColumns) { Answer(result: $0.tabs, message: "") },
@@ -502,6 +502,20 @@ public enum Commands {
             let undone = try call.whole("steps") ?? 1
             try call.act(.undoAI(steps: undone, force: call.has("force")))
             return Answer(result: call.host.aiChanges.json, message: undone == 1 ? "Undid the last change." : "Undid the last \(undone) changes.")
+        },
+    ]
+
+    private static let update: [Command] = [
+        command("update status", "Show whether a newer Tabtop is known. It does not go online.", columns: ["status", "version", "newVersion", "message"]) { call in
+            Answer(result: call.host.updateStatus.json(current: call.host.version), message: "")
+        },
+        command("update check", "Ask GitHub for the latest version. “tabtop update status” shows the answer.", actions: [.checkForUpdates]) { call in
+            try call.act(.checkForUpdates)
+            return Answer(result: call.host.updateStatus.json(current: call.host.version), message: "Asking GitHub. “tabtop update status” shows the answer.")
+        },
+        command("update install", "Install the version that “update check” found. Tabtop puts every window back and restarts.", actions: [.installUpdate]) { call in
+            try call.act(.installUpdate)
+            return Answer(result: call.host.updateStatus.json(current: call.host.version), message: "Downloading the update. Tabtop restarts when it is ready. “tabtop update status” shows any problem.")
         },
     ]
 

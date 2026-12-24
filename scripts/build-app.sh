@@ -3,16 +3,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-app="dist/Tabtop.app"
+app="${APP:-dist/Tabtop.app}"
+version="$(cat VERSION)"
+build="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
+config="${CONFIG:-release}"
+sign="${SIGN:-auto}"
+scripts/stop-if-running.sh "$app"
 commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain 2>/dev/null || true)" ]; then commit="$commit with local changes"; fi
-swift build -c release --product TabtopApp
-swift build -c release --product tabtop
+scripts/swift-build.sh "$config" --product TabtopApp
+scripts/swift-build.sh "$config" --product tabtop
+binaries="$(scripts/swift-build.sh "$config" --show-bin-path)"
 
 staging="$(mktemp -d)/Tabtop.app"
 mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Helpers"
-cp .build/release/TabtopApp "$staging/Contents/MacOS/Tabtop"
-cp .build/release/tabtop "$staging/Contents/Helpers/tabtop"
+cp "$binaries/TabtopApp" "$staging/Contents/MacOS/Tabtop"
+cp "$binaries/tabtop" "$staging/Contents/Helpers/tabtop"
 cat > "$staging/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -22,8 +28,8 @@ cat > "$staging/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.coreyhulen.tabtop</string>
     <key>CFBundleName</key><string>Tabtop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.3</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>$version</string>
+    <key>CFBundleVersion</key><string>$build</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Corey Hulen. MIT License.</string>
     <key>TabtopCommit</key><string>$commit</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -33,22 +39,36 @@ cat > "$staging/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-identities="$(security find-identity -v -p codesigning)"
-identity="$(grep -m1 '"Developer ID Application:' <<<"$identities" | awk '{print $2}' || true)"
-kind="Developer ID"
-if [ -z "$identity" ]; then
-    identity="$(grep -m1 '"Apple Development:' <<<"$identities" | awk '{print $2}' || true)"
-    kind="Apple Development"
-fi
-if [ -z "$identity" ]; then
-    identity="-"
-    kind="ad hoc (no Apple certificate found, so macOS may ask for Accessibility again after every rebuild)"
-fi
-codesign --force --timestamp=none --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
-codesign --force --timestamp=none --sign "$identity" "$staging"
+case "$sign" in
+    auto)
+        identities="$(security find-identity -v -p codesigning)"
+        identity="$(grep -m1 '"Developer ID Application:' <<<"$identities" | awk '{print $2}' || true)"
+        kind="Developer ID"
+        if [ -z "$identity" ]; then
+            identity="$(grep -m1 '"Apple Development:' <<<"$identities" | awk '{print $2}' || true)"
+            kind="Apple Development"
+        fi
+        if [ -z "$identity" ]; then
+            identity="-"
+            kind="ad hoc (no Apple certificate found, so macOS may ask for Accessibility again after every rebuild)"
+        fi
+        ;;
+    adhoc)
+        identity="-"
+        kind="ad hoc (macOS may ask for Accessibility again after every rebuild)"
+        ;;
+    *)
+        identity="$sign"
+        kind="$sign"
+        ;;
+esac
+if [ -n "${NOTARIZE:-}" ]; then flags=(--options runtime --timestamp); else flags=(--timestamp=none); fi
+codesign --force "${flags[@]}" --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
+codesign --force "${flags[@]}" --sign "$identity" "$staging"
 codesign --verify --strict "$staging"
 
-mkdir -p dist
+scripts/stop-if-running.sh "$app"
+mkdir -p "$(dirname "$app")"
 rm -rf "$app"
 mv "$staging" "$app"
 echo "Signed with: $kind"

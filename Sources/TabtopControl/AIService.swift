@@ -87,7 +87,7 @@ struct AIState {
 struct AIService {
     let host: ControlHost
 
-    private static let onlyChangesTheView: Set<Action.Kind> = [.selectTab, .focusWindow, .focusSide, .showDesktop, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .undoImport, .quit]
+    private static let onlyChangesTheView: Set<Action.Kind> = [.selectTab, .focusWindow, .focusSide, .showDesktop, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoImport, .quit]
 
     func run(_ call: ToolCall) throws -> JSONValue {
         guard host.desk.workspaces.settings.allowsAI else {

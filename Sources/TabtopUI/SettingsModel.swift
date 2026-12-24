@@ -44,6 +44,7 @@ struct SettingsState: Equatable {
     var connections: [AIApp: AIConnections.Status] = [:]
     var command = ""
     var canUndoImport = false
+    var update = UpdateStatus.unknown
 }
 
 enum NewRuleKind: String, CaseIterable, Identifiable {
@@ -89,6 +90,7 @@ final class SettingsModel: ObservableObject {
     @Published var loginProblem: String?
     @Published var commandNote: String?
     @Published var undoProblem: String?
+    @Published var updateProblem: String?
     @Published var aiApp = AIApp.claudeCode
     @Published var importing: WaitingImport?
     @Published var setupProblem: String?
@@ -163,6 +165,9 @@ final class SettingsModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+
+    func checkForUpdates() { updateProblem = problem(with: .checkForUpdates) }
+    func installUpdate() { updateProblem = problem(with: .installUpdate) }
 
     func installCommand() { do { commandNote = try perform(.installCommand).note } catch { commandNote = Self.explain(error) } }
 

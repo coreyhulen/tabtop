@@ -102,6 +102,9 @@ enum AITools {
             """, ["app open", "settings open", "settings close", "layout edit", "layout close-editor", "open-link"]),
         single("install_command", "Install the tabtop command", "Make a link to the tabtop command in a folder where Terminal looks for commands. It replaces nothing.", "install-cli",
                protected: "which commands are installed"),
+        single("check_for_updates", "Check for a new Tabtop", "Ask GitHub for the latest version. look_up with updates shows the answer.", "update check", protected: "whether Tabtop goes online"),
+        single("install_update", "Update Tabtop", "Install the version that check_for_updates found. Tabtop puts every window back and restarts, which ends this connection for a moment. Only do this when the person asks.",
+               "update install", protected: "which version of Tabtop runs", removesThings: true),
         single("quit_tabtop", "Quit Tabtop", "Quit Tabtop and put every window back where it was. Nothing can start it again from here.", "quit", protected: "whether Tabtop runs", removesThings: true),
         AITool(name: "undo", title: "Undo AI changes", summary: "Undo the last changes that AI apps made, newest first. Refused if the person changed something since, unless force is true, which the person has to allow.",
                removesThings: true, input: Schema.object(["steps": Schema.value(["integer"], "How many changes, from 1 to \(AIChanges.limit). 1 if left out."),
@@ -114,7 +117,7 @@ enum AITools {
     private static func command(_ name: String) -> Command { Commands.all.first { $0.name == name }! }
 
     private static let changeSettings: AITool = {
-        let protected = ["open-at-login", "ai-sees-titles"]
+        let protected = ["open-at-login", "check-for-updates", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. strip-height is compact or regular, new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
             new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. auto-collapse-groups collapses a tab group when the person switches to a tab outside it. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
@@ -129,12 +132,12 @@ enum AITools {
     }()
 
     private static let lookUp = AITool(name: "look_up", title: "Look something up", summary: """
-        Look up installed_apps on this Mac, icons for tabs and groups, ai_connections (when each AI app last connected), or ai_setup (the steps to connect one). It changes nothing.
+        Look up installed_apps on this Mac, icons for tabs and groups, ai_connections (when each AI app last connected), ai_setup (the steps to connect one), or updates (whether a newer Tabtop is known). It changes nothing.
         """, isReadOnly: true, input: Schema.object([
-            "what": Schema.choice(["installed_apps", "icons", "ai_connections", "ai_setup"], "What to look up."),
+            "what": Schema.choice(["installed_apps", "icons", "ai_connections", "ai_setup", "updates"], "What to look up."),
             "search": Schema.value(["string"], "For icons, what it shows. For installed_apps, part of the name."),
             "app": Schema.choice(AIApp.allCases.map(\.rawValue), "For ai_setup, the app to connect."),
-        ], required: ["what"]), actions: [], commands: ["app installed", "icon search", "ai connections", "ai setup"]) { _ in "" }
+        ], required: ["what"]), actions: [], commands: ["app installed", "icon search", "ai connections", "ai setup", "update status"]) { _ in "" }
 
     static func look(up input: JSONValue, on host: ControlHost) throws -> JSONValue {
         let search = input["search"]?.string.map { [$0] }
@@ -143,6 +146,7 @@ enum AITools {
         case "icons":
             guard let search else { throw ControlError.usage("icons needs “search”.") }
             return try command("icon search").run(Call(host: host, arguments: ["text": search])).result
+        case "updates": return try command("update status").run(Call(host: host, arguments: [:])).result
         case "ai_connections": return try command("ai connections").run(Call(host: host, arguments: [:])).result
         default: return .string(AISetup.text(for: input["app"]?.string.flatMap(AIApp.init), command: host.command))
         }
