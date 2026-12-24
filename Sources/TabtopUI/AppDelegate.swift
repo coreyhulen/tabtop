@@ -542,7 +542,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .rename(let id, let name): perform(.renameTab(id, name))
         case .finishedRenaming: manager.refocus()
         case .place(let id, let spot): perform(.placeTab(id, spot))
-        case .toggleGroup(let id): perform(.collapseGroup(id, manager.desk.workspaces.group(id)?.isCollapsed == false))
+        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { perform(action) }
         case .renameGroup(let id, let name): perform(.renameGroup(id, name))
         case .moveGroup(let id, let index): perform(.moveGroup(id, to: index))
         case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)

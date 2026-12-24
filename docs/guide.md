@@ -105,8 +105,10 @@ Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has 
 tabs. The line goes up and around the tab you are in, as in Chrome. Without a name the group shows a dot, or its icon if
 you picked one.
 
-- Click the chip to close or open the group. Closed, it shows how many tabs are inside. Closing the group you are in
-  goes to the nearest tab outside it. If there is none, the group stays open.
+- Click the chip to open the group and go to its first tab, or run `tabtop group select`. Click it again on the first tab
+  to close the group. Closed, it shows how many tabs are inside. Closing the group you are in goes to the nearest tab
+  outside it. If there is none, the group stays open.
+- To close or open a group without going to its first tab, right-click the chip and choose Collapse Group or Expand Group.
 - Anything that switches to a tab in a closed group opens the group.
 - Switching to a tab outside a group closes the group you leave, however you switch. It stays open if it holds the
   display's only open tabs. To keep groups open, turn off "Collapse a tab group when you leave it" in Settings > General,

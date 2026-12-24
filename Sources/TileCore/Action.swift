@@ -199,6 +199,12 @@ extension Desk {
         }
     }
 
+    public func action(forClickOn group: GroupID) -> Action? {
+        guard let first = workspaces.members(of: group).first, let strip = workspaces.strip(holding: first) else { return nil }
+        let isThere = strip.activeID == first && !workspaces.desktops.contains(strip.display)
+        return isThere ? .collapseGroup(group, true) : .selectTab(first)
+    }
+
     @discardableResult
     public mutating func perform(_ action: Action) throws -> ActionResult {
         var copy = self

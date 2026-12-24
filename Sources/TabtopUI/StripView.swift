@@ -33,7 +33,7 @@ enum StripAction {
     case finishedRenaming
     case place(TabID, TabSpot)
     case tabMenu(TabID, NSEvent)
-    case toggleGroup(GroupID)
+    case clickGroup(GroupID)
     case renameGroup(GroupID, String)
     case moveGroup(GroupID, Int)
     case groupMenu(GroupID, NSEvent)
@@ -534,11 +534,13 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
                 if drag.isMoving, let index = index(of: id) { onAction(.place(id, spot(of: drag, movingTab: index, layout))) }
             case .group(let id):
                 guard let index = index(ofGroup: id) else { break }
-                if !drag.isMoving, groupsHeldOpen.contains(id), model.groups[index].group.isCollapsed {
-                    releaseGroups()
-                    break
+                if drag.isMoving {
+                    onAction(.moveGroup(id, layout.spot(movingGroup: index, minX: drag.x - drag.grabOffset)))
+                } else if event.clickCount < 2 {
+                    holdOpenGroups()
+                    groupsHeldOpen.remove(id)
+                    onAction(.clickGroup(id))
                 }
-                onAction(drag.isMoving ? .moveGroup(id, layout.spot(movingGroup: index, minX: drag.x - drag.grabOffset)) : .toggleGroup(id))
             }
             needsDisplay = true
         }
