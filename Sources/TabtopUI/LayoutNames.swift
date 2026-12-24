@@ -17,6 +17,8 @@ extension LayoutKind {
         case .grid: return "Grid"
         case .largeLeft: return "Large Left"
         case .largeRight: return "Large Right"
+        case .splitRight: return "Split Right"
+        case .splitLeft: return "Split Left"
         case .rows: return "Two Rows"
         case .free: return "Free"
         }
@@ -32,6 +34,8 @@ extension LayoutKind {
         case .grid: return "Two by two"
         case .largeLeft: return "One large on the left, two stacked on the right"
         case .largeRight: return "One large on the right, two stacked on the left"
+        case .splitRight: return "Three equal columns, the right one split into top and bottom"
+        case .splitLeft: return "Three equal columns, the left one split into top and bottom"
         case .rows: return "One above the other"
         case .free: return "Windows stay where you put them"
         }
