@@ -104,7 +104,7 @@ final class CoverageTests: ControlTestCase {
         ["app", "title-rule", "Mail", "Inbox", "2", "--area", "left"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
-        ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "include-pre-releases", "on"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
+        ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "flash-shortcuts", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "include-pre-releases", "on"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
         ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "layout"], ["settings", "close"],
         ["open-link", "accessibility"], ["update", "check"], ["update", "install"],
     ]
@@ -310,12 +310,12 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("check-for-updates", "off"), ("include-pre-releases", "on"), ("hide-names-from-viewers", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+        for (name, value) in [("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("flash-shortcuts", "off"), ("check-for-updates", "off"), ("include-pre-releases", "on"), ("hide-names-from-viewers", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
                               ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 11)
+        XCTAssertEqual(ok("settings", "list").array!.count, 12)
     }
 
     func testScriptsThatStillSetTheStripHeightAreToldItIsAlwaysCompact() {

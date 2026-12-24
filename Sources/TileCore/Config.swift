@@ -7,6 +7,7 @@ public struct Config: Codable, Equatable {
     public struct Settings: Codable, Equatable {
         public var switchToOpenedApps: Bool
         public var autoCollapseGroups: Bool?
+        public var flashShortcuts: Bool?
         public var newTabLayout: String
         public var newTabGap: Double
     }
@@ -125,7 +126,7 @@ extension Desk {
         let settings = workspaces.settings
         var config = Config()
         config.settings = .init(switchToOpenedApps: settings.switchesToOpenedApps,
-                                autoCollapseGroups: settings.autoCollapsesGroups, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
+                                autoCollapseGroups: settings.autoCollapsesGroups, flashShortcuts: settings.flashesShortcuts, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
         config.shortcuts = Dictionary(uniqueKeysWithValues: ShortcutAction.allCases.map { ($0.id, settings.shortcuts[$0]?.text ?? "none") })
         config.displays = workspaces.strips.map { strip in
             Config.Display(id: strip.display, tabs: strip.tabs.map { tab in
@@ -172,6 +173,7 @@ extension Desk {
         if let settings = config.settings {
             preferences.switchesToOpenedApps = settings.switchToOpenedApps
             preferences.autoCollapsesGroups = settings.autoCollapseGroups ?? preferences.autoCollapsesGroups
+            preferences.flashesShortcuts = settings.flashShortcuts ?? preferences.flashesShortcuts
             preferences.defaultLayout = try layout(settings.newTabLayout)
             preferences.defaultGap = try gap(settings.newTabGap)
         }

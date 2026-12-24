@@ -4,17 +4,18 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), checksForUpdates(Bool), includesPrereleases(Bool), hidesNamesFromViewers(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case switchesToOpenedApps(Bool), autoCollapsesGroups(Bool), flashesShortcuts(Bool), checksForUpdates(Bool), includesPrereleases(Bool), hidesNamesFromViewers(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case switchesToOpenedApps, autoCollapsesGroups, checksForUpdates, includesPrereleases, hidesNamesFromViewers, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case switchesToOpenedApps, autoCollapsesGroups, flashesShortcuts, checksForUpdates, includesPrereleases, hidesNamesFromViewers, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
         switch self {
         case .switchesToOpenedApps: return .switchesToOpenedApps
         case .autoCollapsesGroups: return .autoCollapsesGroups
+        case .flashesShortcuts: return .flashesShortcuts
         case .checksForUpdates: return .checksForUpdates
         case .includesPrereleases: return .includesPrereleases
         case .hidesNamesFromViewers: return .hidesNamesFromViewers
@@ -447,6 +448,7 @@ extension Desk {
                 switch change {
                 case .switchesToOpenedApps(let value): $0.switchesToOpenedApps = value
                 case .autoCollapsesGroups(let value): $0.autoCollapsesGroups = value
+                case .flashesShortcuts(let value): $0.flashesShortcuts = value
                 case .checksForUpdates(let value): $0.checksForUpdates = value
                 case .includesPrereleases(let value): $0.includesPrereleases = value
                 case .hidesNamesFromViewers(let value): $0.hidesNamesFromViewers = value

@@ -153,9 +153,10 @@ final class CaptureCoverTests: XCTestCase {
         }
     }
 
-    func testTheStripAndTheDockPreviewAreNotLeftOutAsAWhole() {
+    func testWindowsWithoutNamesOfTheirOwnAreNotLeftOutAsAWhole() {
         XCTAssertFalse(WindowHider.showsNames(StripPanel(frame: CGRect(x: 0, y: 0, width: 100, height: 26))))
         XCTAssertFalse(WindowHider.showsNames(DockPreview()))
+        XCTAssertFalse(WindowHider.showsNames(ShortcutFlash()))
         XCTAssertTrue(WindowHider.showsNames(NSPanel()))
     }
 }

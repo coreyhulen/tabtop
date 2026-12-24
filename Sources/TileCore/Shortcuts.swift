@@ -143,9 +143,11 @@ public struct Shortcut: Codable, Hashable {
         return names
     }()
 
-    public var label: String {
+    public var label: String { keys.joined() }
+
+    public var keys: [String] {
         let symbols: [(Modifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-        return symbols.filter { modifiers.contains($0.0) }.map(\.1).joined() + (Self.names[keyCode] ?? "Key \(keyCode)")
+        return symbols.filter { modifiers.contains($0.0) }.map(\.1) + [Self.names[keyCode] ?? "Key \(keyCode)"]
     }
 
     private static let words: [Int: String] = {

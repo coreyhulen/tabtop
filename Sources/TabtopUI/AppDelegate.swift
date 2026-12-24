@@ -25,6 +25,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let imports = Imports(backups: Backups(folder: StateStore.folder))
     private let updater = Updater(version: AppInfo.version, app: Bundle.main.bundleURL, restart: Outside.restart)
     private var dockPreview: DockPreview?
+    private lazy var shortcutFlash = ShortcutFlash()
+    private var flashed: Flashed?
     private var dropTarget: DropTarget?
     private var hotKeys: HotKeys?
     private var presses = ShortcutPresses()
@@ -35,6 +37,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var signals: [DispatchSourceSignal] = []
     private var saveFailed = false
     private var lookedUp: [String: (name: String, icon: NSImage?)] = [:]
+
+    private struct Flashed {
+        let tab: TabID
+        let display: DisplayID
+        let middle: (StripView) -> CGFloat?
+    }
 
     private enum Blocker { case permission, aeroSpace }
 
@@ -402,6 +410,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         iconPicker?.close()
         colorPicker.close()
         hotKeys = nil
+        endFlash()
         picker?.orderOut(nil)
         watchPointer(false)
         stripReveal = StripReveal()
@@ -449,6 +458,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let panel = panels[display.id] ?? StripPanel(frame: DisplayArea.topLeftOrigin(fromAppKit: frame, primaryHeight: primaryHeight))
             panels[display.id] = panel
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
+            panel.strip.onTabsMoved = { [weak self] in self?.followFlashedTab() }
         }
         followNameSetting()
         showOrHideStrips()
@@ -517,6 +527,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         updateSettings()
         updateEditor()
         windowHider.hideShownWindows()
+        followFlashedTab()
         CATransaction.flush()
     }
 
@@ -549,13 +560,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func perform(_ action: StripAction, on display: DisplayID) {
         guard let manager else { return }
         switch action {
-        case .select(let id): perform(.selectTab(id))
+        case .select(let id): click(.selectTab(id), on: display) { $0.middle(of: id) }
         case .close(let id): perform(.closeTab(id))
         case .newTab: perform(.newTab(on: display))
         case .rename(let id, let name): perform(.renameTab(id, name))
         case .finishedRenaming: finishRenaming()
         case .place(let id, let spot): perform(.placeTab(id, spot))
-        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { perform(action) }
+        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { click(action, on: display) { $0.middle(ofGroup: id) } }
         case .renameGroup(let id, let name): perform(.renameGroup(id, name))
         case .moveGroup(let id, let index): perform(.moveGroup(id, to: index))
         case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)
@@ -564,6 +575,32 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
         case .emptyMenu(let event): showBarMenu(event, on: display)
         }
+    }
+
+    private func click(_ action: Action, on display: DisplayID, middle: @escaping (StripView) -> CGFloat?) {
+        let shortcuts = manager?.desk.shortcuts(for: action, refused: hotKeys?.failed ?? []) ?? []
+        endFlash()
+        guard perform(action) != nil, case .selectTab(let tab) = action, !shortcuts.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.flashed = Flashed(tab: tab, display: display, middle: middle)
+            self.shortcutFlash.prepare(shortcuts)
+            self.followFlashedTab()
+            if self.flashed != nil { self.shortcutFlash.flash { [weak self] in self?.flashed = nil } }
+        }
+    }
+
+    private func followFlashedTab() {
+        guard let flashed else { return }
+        guard let panel = panels[flashed.display], !panel.strip.isDragging, let middle = flashed.middle(panel.strip),
+              manager?.desk.workspaces.strip(on: flashed.display)?.activeID == flashed.tab else { return endFlash() }
+        shortcutFlash.place(under: middle, of: panel.frame)
+    }
+
+    private func endFlash() {
+        guard flashed != nil else { return }
+        flashed = nil
+        shortcutFlash.end()
     }
 
     private func press(_ shortcut: ShortcutAction, modifierChanges: Int) {

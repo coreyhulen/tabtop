@@ -329,6 +329,7 @@ public struct Call {
         switch name {
         case "switch-to-opened-apps": return (settings.switchesToOpenedApps ? "on" : "off", "on, off")
         case "auto-collapse-groups": return (settings.autoCollapsesGroups ? "on" : "off", "on, off")
+        case "flash-shortcuts": return (settings.flashesShortcuts ? "on" : "off", "on, off")
         case "check-for-updates": return (settings.checksForUpdates ? "on" : "off", "on, off")
         case "include-pre-releases": return (settings.includesPrereleases ? "on" : "off", "on, off")
         case "hide-names-from-viewers": return (settings.hidesNamesFromViewers ? "on" : "off", "on, off")
@@ -356,6 +357,7 @@ public struct Call {
         switch name {
         case "switch-to-opened-apps": return .change(.switchesToOpenedApps(try onOff()))
         case "auto-collapse-groups": return .change(.autoCollapsesGroups(try onOff()))
+        case "flash-shortcuts": return .change(.flashesShortcuts(try onOff()))
         case "check-for-updates": return .change(.checksForUpdates(try onOff()))
         case "include-pre-releases": return .change(.includesPrereleases(try onOff()))
         case "hide-names-from-viewers": return .change(.hidesNamesFromViewers(try onOff()))
@@ -415,6 +417,7 @@ extension SettingChange.Kind {
         switch self {
         case .switchesToOpenedApps: return "switch-to-opened-apps"
         case .autoCollapsesGroups: return "auto-collapse-groups"
+        case .flashesShortcuts: return "flash-shortcuts"
         case .checksForUpdates: return "check-for-updates"
         case .includesPrereleases: return "include-pre-releases"
         case .hidesNamesFromViewers: return "hide-names-from-viewers"
@@ -430,6 +433,7 @@ extension SettingChange.Kind {
         switch self {
         case .switchesToOpenedApps: return "Switch to an app's tab when it opens"
         case .autoCollapsesGroups: return "Collapse a tab group when you leave it"
+        case .flashesShortcuts: return "Flash keyboard shortcuts"
         case .checksForUpdates: return "Check for updates every day"
         case .includesPrereleases: return "Include pre-releases in updates"
         case .hidesNamesFromViewers: return "Hide tab and group names in recordings and shared screens"

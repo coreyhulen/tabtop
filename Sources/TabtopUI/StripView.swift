@@ -63,6 +63,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
     var onAction: (StripAction) -> Void = { _ in }
     var onNamesDrawn: ([CGRect]) -> Void = { _ in }
+    var onTabsMoved: () -> Void = {}
     private var drawnNames: [CGRect] = []
     var hoverPoint: CGPoint? { didSet { needsDisplay = true } }
 
@@ -79,6 +80,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
     private static let groupLine: CGFloat = 2
     private var drag: Drag?
+    var isDragging: Bool { drag?.isMoving == true }
     private var pressedClose: TabID?
     private var groupsHeldOpen: Set<GroupID> = []
     private var pendingRelease: DispatchWorkItem?
@@ -112,6 +114,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         groupsHeldOpen = []
         updateToolTips()
         needsDisplay = true
+        onTabsMoved()
     }
 
     private func followDraggedTab() {
@@ -534,6 +537,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         drag = current
         followDraggedTab()
         hoverPoint = nil
+        if isDragging { onTabsMoved() }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -582,7 +586,10 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
     }
 
+    func middle(ofGroup id: GroupID) -> CGFloat? { index(ofGroup: id).map { layout.chip($0).midX } }
+
     func middle(of id: TabID) -> CGFloat {
+        if id == model.other?.tab.id, let other = layout.other { return other.midX }
         guard let index = index(of: id), layout.isShown(index) else { return bounds.midX }
         return layout.tab(index).midX
     }
