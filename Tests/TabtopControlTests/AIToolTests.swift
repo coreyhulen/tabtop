@@ -74,7 +74,7 @@ final class AIToolTests: AITestCase {
         ("apply_layout", [
             "tabs": [
                 ["tab": 1, "name": "Main", "color": "#123456", "icon": "star.fill", "group": "New", "layout": "grid", "gap": 4, "new_windows": "float", "windows": [1, 2],
-                 "widths": [60, 40], "heights": [[100]], "floating": [["window": 4, "at": "top-right"]], "apps": ["Mail"], "show": true],
+                 "widths": [60, 40], "heights": [[50, 50]], "floating": [["window": 4, "at": "top-right"]], "apps": ["Mail"], "show": true],
                 ["tab": 2, "group": "none", "floating": [["window": 3]]], ["name": "Third", "display": 2], ["name": "Fifth", "group": "New"], ["tab": 4, "display": 2, "group": "New2"],
             ],
             "groups": [["group": "New", "name": "Newer", "color": "blue", "icon": "none", "collapsed": false]], "close_other_tabs": true,
@@ -242,14 +242,14 @@ final class AIToolTests: AITestCase {
 
 final class ApplyLayoutTests: AITestCase {
     private let arrangement: JSONValue = ["tabs": [
-        ["name": "Mail", "windows": [3], "show": true], ["tab": 1, "layout": "wide-plus-two", "gap": 8, "windows": [2, 1], "widths": [70, 30]],
+        ["name": "Mail", "windows": [3], "show": true], ["tab": 1, "layout": "wide-plus-two", "gap": 8, "windows": [2, 1], "widths": [70, 15, 15]],
     ]]
 
     func testArrangesEverythingAtOnce() {
         done("apply_layout", arrangement)
         XCTAssertEqual(tabNames, ["Mail", "New Tab"])
         XCTAssertEqual(host.desk.workspaces.strips[0].activeID, id(1))
-        XCTAssertEqual(host.desk.workspaces.layout(of: id(2)).slots, [[2], [1]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(2)).slots, [[2], [1], []])
         XCTAssertEqual(host.adopted.count, 1)
         XCTAssertTrue(host.performed.isEmpty)
         XCTAssertGreaterThan(home(2).width, home(1).width * 2)

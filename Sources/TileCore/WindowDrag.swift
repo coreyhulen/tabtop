@@ -90,7 +90,8 @@ extension Desk {
     func dockingChoice(for window: WindowID, in tab: TabID, at pointer: CGPoint) -> (slot: Int, frame: CGRect)? {
         let current = workspaces.layout(of: tab)
         let count = current.slots.filter { !$0.allSatisfy { $0 == window } }.count
-        let choices = (0...(count < current.kind.capacity ? count : max(count - 1, 0))).compactMap { slot -> (slot: Int, frame: CGRect)? in
+        let last = current.kind.keepsAreas ? current.kind.capacity - 1 : count < current.kind.capacity ? count : max(count - 1, 0)
+        let choices = (0...last).compactMap { slot -> (slot: Int, frame: CGRect)? in
             var layout = current
             layout.dock(window, at: slot)
             return frames(of: layout, in: tab)[window].map { (slot, $0) }

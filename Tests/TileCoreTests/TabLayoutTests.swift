@@ -40,7 +40,7 @@ final class TabLayoutTests: XCTestCase {
     }
 
     func testWidePlusTwoFromOneToEightWindows() {
-        let expected: [[CGFloat]] = [[2560], [1707, 853]] + Array(repeating: [1280, 640, 640], count: 6)
+        let expected: [[CGFloat]] = [[1280], [1280, 640]] + Array(repeating: [1280, 640, 640], count: 6)
         for count in 1...8 {
             XCTAssertEqual(widths(frames(layout(.widePlusTwo, WindowID(count)))), expected[count - 1], "\(count)")
         }
@@ -53,7 +53,7 @@ final class TabLayoutTests: XCTestCase {
             let distinct = Set(frames.values.map { "\($0)" })
             XCTAssertEqual(distinct.count, min(count, 4))
             let covered = Dictionary(grouping: frames.values) { "\($0)" }.values.reduce(0) { $0 + $1[0].width * $1[0].height }
-            XCTAssertEqual(covered, area.width * area.height)
+            XCTAssertEqual(covered, area.width * area.height * CGFloat(min(count, 4)) / 4)
         }
         let four = frames(layout(.grid, 4))
         XCTAssertEqual(four[2]?.origin, CGPoint(x: 1280, y: 50))
@@ -61,13 +61,13 @@ final class TabLayoutTests: XCTestCase {
     }
 
     func testSplitLayoutsFromOneToEightWindows() {
-        let expected: [[CGFloat]] = [[2560], [1280, 1280]] + Array(repeating: [853, 854, 853], count: 6)
-        for kind in [LayoutKind.splitRight, .splitLeft] {
+        let full = Array(repeating: [CGFloat(853), 854, 853], count: 5)
+        for (kind, expected) in [(LayoutKind.splitRight, [[853], [853, 854], [853, 854, 853]] + full), (.splitLeft, [[853], [853], [853, 854]] + full)] {
             for count in 1...8 {
                 let frames = frames(layout(kind, WindowID(count)))
                 XCTAssertEqual(widths(frames), expected[count - 1], "\(kind) \(count)")
                 XCTAssertEqual(Set(frames.values.map { "\($0)" }).count, min(count, 4))
-                if count < 4 { XCTAssertTrue(frames.values.allSatisfy { $0.height == area.height }) }
+                XCTAssertEqual(frames.values.filter { $0.height < area.height }.count, kind == .splitLeft ? min(count, 2) : max(min(count, 4) - 2, 0))
             }
         }
     }
@@ -202,6 +202,44 @@ final class TabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.slots, [[1], [2], [3], [4]])
         XCTAssertEqual(layout.floating, [])
         XCTAssertNil(layout.crowdedOut)
+    }
+
+    func testWindowsStayInTheirAreaWhenOthersComeAndGo() {
+        for kind in LayoutKind.allCases where kind.keepsAreas {
+            var layout = layout(kind, WindowID(kind.capacity))
+            let full = frames(layout)
+            for gone in 1...WindowID(kind.capacity) {
+                let rest = full.keys.filter { $0 != gone }.sorted()
+                sync(&layout, rest)
+                XCTAssertEqual(frames(layout), full.filter { $0.key != gone }, "\(kind) without \(gone)")
+                sync(&layout, rest + [gone])
+                XCTAssertEqual(frames(layout), full, "\(kind) with \(gone) again")
+            }
+        }
+    }
+
+    func testLayoutsSavedWithoutEmptyAreasGetThem() {
+        var layout = TabLayout(kind: .thirds)
+        layout.slots = [[1], [2]]
+        layout.sync(present: [1, 2], pending: [], belongs: { _ in true }, areas: [2: 3])
+        XCTAssertEqual(layout.slots, [[1], [], [2]])
+    }
+
+    func testNewWindowsLeaveAreasAloneThatWaitForAnApp() {
+        var layout = TabLayout(kind: .thirds)
+        for id in 1...3 as ClosedRange<WindowID> { layout.sync(present: Array(1...id), pending: [], belongs: { _ in true }, awaited: { [1] }) }
+        XCTAssertEqual(layout.slots, [[3], [1], [2]])
+    }
+
+    func testChangingBetweenLayoutsKeepsEmptyAreas() {
+        var layout = TabLayout(kind: .thirds)
+        layout.order([[], [1], [2]])
+        layout.setKind(.widePlusTwo)
+        XCTAssertEqual(layout.slots, [[], [1], [2]])
+        layout.setKind(.halves)
+        XCTAssertEqual(layout.slots, [[2], [1]])
+        layout.setKind(.even)
+        XCTAssertEqual(layout.slots, [[2], [1]])
     }
 
     func testLayoutsCycle() {

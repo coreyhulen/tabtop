@@ -353,7 +353,8 @@ extension Desk {
         case .orderWindows(let tab, let places):
             let windows = places.flatMap { $0 }
             try needTab(tab)
-            try need(!places.contains(where: \.isEmpty), "Every place needs a window.")
+            let kind = workspaces.layout(of: tab).kind
+            try need(!places.contains(where: \.isEmpty) || kind.keepsAreas && places.count <= kind.capacity, "Only the areas of a layout can stay empty, and even columns have none.")
             try need(!windows.isEmpty && Set(windows).count == windows.count, "Name each window once.")
             try need(workspaces.layout(of: tab).kind != .free, "That tab uses the free layout, so nothing in it is tiled.")
             for window in windows {

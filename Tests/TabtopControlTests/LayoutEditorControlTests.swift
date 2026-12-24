@@ -29,6 +29,20 @@ final class LayoutEditorControlTests: AITestCase {
         }
     }
 
+    func testAnAreaCanBeLeftEmptyByCommandAndTool() {
+        ok("window", "float", "2")
+        ok("window", "float", "3")
+        ok("layout", "set", "50-50")
+        ok("layout", "order", "empty", "1")
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots, [[], [1]])
+        done("edit_layout", ["operation": "order", "windows": [1]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots, [[1], []])
+        done("apply_layout", ["tabs": [["tab": 1, "windows": [[], 1]]]])
+        XCTAssertEqual(host.desk.workspaces.layout(of: id(1)).slots, [[], [1]])
+        ok("layout", "set", "even")
+        XCTAssertNotNil(run("layout", "order", "empty", "1").error)
+    }
+
     func testStacksCanBeMadeByCommandAndToolAndUndoneInOneStep() {
         ok("layout", "set", "50-50")
         ok("layout", "order", "3", "1+2")

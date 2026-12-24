@@ -125,7 +125,7 @@ final class FullLayoutTests: PlacementTestCase {
         try desk.perform(.floatWindow(5, true))
         try desk.perform(.setLayout(first, .grid))
         mac.run(&desk, now: 13)
-        XCTAssertEqual(slots(desk, first), [[1], [4]])
+        XCTAssertEqual(slots(desk, first), [[1], [4], [], []])
     }
 
     func testPickingASmallerLayoutKeepsAPinnedWindowInTheLayout() throws {
@@ -161,7 +161,7 @@ final class FullLayoutTests: PlacementTestCase {
         info.isMinimized = true
         _ = desk.observe([info], arrival: .existing, versions: [:], now: 12)
         mac.run(&desk, now: 12)
-        XCTAssertEqual(slots(desk, first), [[1]])
+        XCTAssertEqual(slots(desk, first), [[1], []])
         info.isMinimized = false
         _ = desk.observe([info], arrival: .existing, versions: [:], now: 13)
         mac.run(&desk, now: 13)

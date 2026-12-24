@@ -26,7 +26,7 @@ final class LayoutEditorModel: ObservableObject {
         var target: Target?
     }
 
-    enum Target: Equatable { case place(LayoutDraft.Drop), empty(Int), shelf }
+    enum Target: Equatable { case place(LayoutDraft.Drop), shelf }
     enum Spot: Equatable { case area(Int), column, floating }
 
     struct Rule: Identifiable {
@@ -79,7 +79,7 @@ final class LayoutEditorModel: ObservableObject {
     init?(tab: TabID, desk: Desk, look: @escaping (String) -> (name: String, icon: NSImage?), tabName: @escaping (Desk) -> String = { _ in "" }) {
         let draft = LayoutDraft(tab: tab)
         let next = draft.applied(to: desk).desk
-        guard let preview = next.preview(of: tab, showsEmptyAreas: true) else { return nil }
+        guard let preview = next.preview(of: tab) else { return nil }
         self.tab = tab
         self.draft = draft
         self.preview = preview
@@ -123,7 +123,7 @@ final class LayoutEditorModel: ObservableObject {
 
     private func refresh() {
         let next = draft.applied(to: base).desk
-        guard let shown = next.preview(of: tab, showsEmptyAreas: true) else { return }
+        guard let shown = next.preview(of: tab) else { return }
         desk = next
         if shown != preview { preview = shown }
         if selected.map({ !choices.contains($0) }) ?? true { selected = choices.first }
@@ -223,12 +223,6 @@ final class LayoutEditorModel: ObservableObject {
         if all.indices.contains(index) { choose(all[index]) }
     }
 
-    func reset() {
-        let shown = preview
-        change { $0.reset(from: shown, keeping: pinned) }
-        say("Even columns.")
-    }
-
     var displays: [DisplayID] { desk.displays.map(\.id) }
     var display: DisplayID {
         get { desk.workspaces.strip(holding: tab)?.display ?? "" }
@@ -279,10 +273,6 @@ final class LayoutEditorModel: ObservableObject {
 
     func onScreen(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x / scale + preview.area.minX, y: point.y / scale + preview.area.minY) }
 
-    var emptyAreasNote: String? {
-        preview.isTiled && preview.kind != .even && !preview.emptyAreas.isEmpty ? "Empty areas close up until a window opens in them." : nil
-    }
-
     var looseFrames: [(window: WindowID, frame: CGRect)] {
         preview.isTiled ? [] : backToFront(preview.floating).compactMap { id in desk.records[id].map { (id, onCanvas($0.home)) } }
     }
@@ -303,7 +293,6 @@ final class LayoutEditorModel: ObservableObject {
         let isOnShelf = point.x > canvas.width + Self.shelfGap / 2
         if isOnShelf { return isFloating(window) ? nil : .shelf }
         guard CGRect(origin: .zero, size: canvas).insetBy(dx: -20, dy: -20).contains(point) else { return nil }
-        if preview.kind != .even, let empty = preview.emptyArea(at: onScreen(point)) { return .empty(empty.area) }
         return LayoutDraft.drop(window, at: onScreen(point), in: preview).map(Target.place)
     }
 
@@ -328,39 +317,20 @@ final class LayoutEditorModel: ObservableObject {
         let shown = preview
         switch target {
         case .shelf: change { $0.float(window, from: shown) }
-        case .empty(let area): fill(area, with: window)
-        case .place(let drop): change { $0.tile(window, drop, from: shown) }
+        case .place(let drop):
+            asOneStep {
+                if case .replace(let slot) = drop, let waiting = shown.emptyAreas.first(where: { $0.area == slot + 1 })?.waiting { setArea(area(of: window), for: waiting) }
+                change { $0.tile(window, drop, from: shown) }
+            }
         }
         selected = window
         say(place(of: window))
     }
 
-    private func insertion(of window: WindowID, into area: Int) -> LayoutDraft.Drop {
-        .insert(at: preview.tiles.filter { $0.area < area && $0.windows != [window] }.count)
-    }
-
     private func nextInsertion(of window: WindowID) -> LayoutDraft.Drop {
-        guard preview.kind != .even, let next = preview.emptyAreas.first(where: { $0.waiting == nil }) ?? preview.emptyAreas.first else { return .insert(at: preview.tiles.count) }
-        return insertion(of: window, into: next.area)
-    }
-
-    private func draftLandingWithoutAPin(_ window: WindowID, in area: Int) -> LayoutDraft? {
-        guard pin(of: window) == nil, preview.emptyAreas.contains(where: { $0.area == area && $0.waiting == nil }) else { return nil }
-        var next = draft
-        next.tile(window, insertion(of: window, into: area), from: preview)
-        return next.applied(to: base).desk.preview(of: tab, showsEmptyAreas: true)?.tile(of: window)?.area == area ? next : nil
-    }
-
-    private func fill(_ area: Int, with window: WindowID) {
-        guard let empty = preview.emptyAreas.first(where: { $0.area == area }) else { return }
-        if let next = draftLandingWithoutAPin(window, in: area) { return change { $0 = next } }
-        let old = self.area(of: window)
-        asOneStep {
-            if let waiting = empty.waiting { setArea(old, for: waiting) }
-            if desk.alwaysFloats(window) { act(.alwaysFloatWindow(window, false)) }
-            if pin(of: window) == nil { act(.assignWindow(window, to: tab)) }
-            if let rule = pin(of: window) { setArea(area, for: rule) }
-        }
+        guard preview.kind.keepsAreas else { return .insert(at: preview.tiles.count) }
+        let free = preview.emptyAreas.first { $0.waiting == nil } ?? preview.emptyAreas.first
+        return .replace((free?.area ?? preview.kind.capacity) - 1)
     }
 
     func place(of window: WindowID) -> String {
@@ -369,23 +339,24 @@ final class LayoutEditorModel: ObservableObject {
         return "\(appName(window)) is in area \(tile.area) of \(preview.tiles.count + preview.emptyAreas.count)\(stack)."
     }
 
+    private func tile(_ slot: Int) -> LayoutPreview.Tile { preview.tiles.first { $0.slot == slot }! }
+
     var highlight: (frame: CGRect, word: String)? {
         guard let window = drag?.window else { return nil }
-        if case .empty(let area)? = drag?.target, let empty = preview.emptyAreas.first(where: { $0.area == area }) {
-            return (onCanvas(empty.frame), pin(of: window) != nil ? "Move" : draftLandingWithoutAPin(window, in: area) != nil ? "Tile" : "Pin Here")
-        }
         guard case .place(let drop)? = drag?.target else { return nil }
         switch drop {
         case .swap(let other):
             return preview.tile(of: other).map { (onCanvas($0.frame), preview.tile(of: window) == nil ? "Replace" : "Swap") }
-        case .replace(let slot): return (onCanvas(preview.tiles[slot].frame), preview.tile(of: window)?.windows.count == 1 ? "Swap" : "Replace")
-        case .stack(let slot): return (onCanvas(preview.tiles[slot].frame), "Stack")
+        case .replace(let slot) where !preview.tiles.contains { $0.slot == slot }:
+            return preview.emptyAreas.first { $0.area == slot + 1 }.map { (onCanvas($0.frame), preview.tile(of: window) == nil ? "Tile" : "Move") }
+        case .replace(let slot): return (onCanvas(tile(slot).frame), preview.tile(of: window)?.windows.count == 1 ? "Swap" : "Replace")
+        case .stack(let slot): return (onCanvas(tile(slot).frame), "Stack")
         case .insert(let slot):
             guard !preview.tiles.isEmpty else { return (CGRect(origin: .zero, size: canvas), "Tile") }
             var next = LayoutDraft(tab: tab)
             next = draft
             next.tile(window, .insert(at: slot), from: preview)
-            guard let result = next.applied(to: base).desk.preview(of: tab, showsEmptyAreas: true), let tile = result.tile(of: window) else { return nil }
+            guard let result = next.applied(to: base).desk.preview(of: tab), let tile = result.tile(of: window) else { return nil }
             return (onCanvas(tile.frame), "Tile")
         }
     }
@@ -416,7 +387,7 @@ final class LayoutEditorModel: ObservableObject {
             return
         }
         if !stacks, preview.kind != .even, let empty = preview.emptyArea(from: tile, on: side) {
-            put(selected, .empty(empty.area))
+            put(selected, .place(.replace(empty.area - 1)))
         } else if let next = preview.neighbor(of: tile, on: side) {
             put(selected, .place(stacks ? .stack(on: next.slot) : .swap(with: next.front)))
         } else if side == .right, !stacks {

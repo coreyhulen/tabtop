@@ -6,7 +6,7 @@
 
 Each tab has its own layout, even columns unless you change it. Free leaves windows where you put them.
 
-- Drag a border to resize neighbors. Drag a window onto another to swap them. Anywhere else, it snaps back.
+- Drag a border to resize neighbors. Drag a window onto another to swap them, or onto an empty area to move it there. Anywhere else, it snaps back.
 - Gaps go between windows and around the outside. A maximized window has none.
 - When every area is taken, the next window floats instead of stacking. That goes for a window that opens, one you drag onto the
   tab, and the extra ones when you pick a layout with fewer areas. A window with a chosen area stays in the layout.
@@ -36,8 +36,8 @@ Right-click a tab and choose Edit Layout. It works for any tab, also one that is
 saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
 you press Return or leave the field. Press Esc or close the window when you are finished.
 
-Undo, or Cmd-Z, takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
-If something else changed the setup since, such as a command, Undo is off, because it would lose that change too.
+Cmd-Z takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
+If something else changed the setup since, such as a command, it does nothing, because it would lose that change too.
 
 - The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
@@ -48,9 +48,10 @@ If something else changed the setup since, such as a command, Undo is off, becau
 - Areas without a window stay empty in the copy, each with an Add button. Pick an app, or windows with a title, and its next window
   opens there. If the app has a window open in another tab, that one comes over at once. If not, the area shows the app's icon,
   faded, until it opens. If the app is already in this tab, its windows here are pinned first and the new area waits for the next one.
-- On the screen, empty areas close up until a window opens in them, so the windows you have fill the tab.
-- Even columns have no empty areas. "Add Column" under the copy adds one.
-- Drop a window on an empty area to put it there. When only a pin can keep it there, the area says "Pin Here" and the window is pinned.
+- The screen looks the same. Each window stays in its own area, also when it is the only one, and an empty area stays free for
+  floating windows until a window opens in it. A new window takes an area that does not wait for an app first.
+- Even columns have no empty areas, so the windows you have fill the tab. "Add Column" under the copy adds one.
+- Drop a window on an empty area to put it there. That works on the screen too.
 - Drag a window to Floating to take it out of the layout, and back to put it in. Dropped on another window, it replaces that one, which
   goes to Floating. In even columns it gets its own column while there is room. Dragging never stacks windows.
 - Floating always has an Add button too. It takes an app's next window, all of its windows, or windows with a title, and they float.
@@ -66,7 +67,6 @@ If something else changed the setup since, such as a command, Undo is off, becau
 - Right-click a window there for Fill Screen, "Always Open This Window Here", the same for one area or for all windows of the app, and "Always Float".
 - With more than one display, pick the tab's display below the gaps.
 - At the bottom are the gaps and what new windows do.
-- Reset goes back to even columns of equal width.
 - If a window opens or closes meanwhile, the copy follows and your edits stay.
 
 With the keyboard: arrows pick a window, Shift-arrows move it, Option-arrows stack it on its neighbor, F floats it or puts it
@@ -80,7 +80,7 @@ Window titles are shown in the editor only. There is no shortcut for it until yo
 Drag a window to Floating in the layout editor. "Always Float" is a rule, separate from the tab an app is assigned to.
 It remembers the window's last place and size in that tab. Tiling such a window by hand lasts until it closes.
 
-A floating window takes no space in the layout. The tiled windows fill the tab without it. It comes to the front when
+A floating window takes no space in the layout. The tiled windows stay in their areas, or fill the tab in even columns. It comes to the front when
 it opens, when you float it, and once each time its tab is shown. After that it behaves like any other window, so
 clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab's right-click menu.
 If it belongs to the same app as the window you used last, it stays behind that window when the tab is shown.
@@ -143,7 +143,7 @@ that number, it loses it.
 
 - An area is left, right, top-left and so on, or its number. Each layout has its own. In a layout with fewer areas, the
   last one is used. The free layout has none. Moving a rule to another tab clears its area.
-- Windows fill the tab, so a window alone in its tab gets all of it. It goes to its side once another window is there.
+- A window goes to its area even when it is alone in the tab. Only even columns have no areas to keep, so there it fills the tab.
 - If another window is in the area, that one moves to a free area. When there is none, it floats, and stays floating until you
   put it back.
 - Two windows with the same tab and area do not stack. The one that opened last gets the area.

@@ -30,6 +30,7 @@ Examples:
 - `layout apply` takes what the MCP tool `apply_layout` takes:
   `{"tabs": [{"name": "Mail", "apps": ["Mail"]}, {"tab": 1, "layout": "grid", "windows": [12, 34]}]}`.
   In `windows`, a list such as `[12, [34, 56]]` stacks windows in one place. `layout order` writes that as `12 34+56`.
+  To leave an area empty, write `[]` in `windows`, or `empty` in `layout order`.
 - `layout edit` opens the layout editor for a tab. `layout undo` takes back the last change made in it.
 - Exit codes: 0 done, 1 something failed, 2 bad command or no such thing, 3 Tabtop is not running, 4 refused.
 - While Tabtop waits for permission or for AeroSpace to quit, only `quit`, `open-link` and `install-cli` work.

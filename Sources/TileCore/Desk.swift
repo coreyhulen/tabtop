@@ -540,6 +540,9 @@ public struct Desk {
             }?.element
             if let under, let front = workspaces.recent.first(where: under.contains) ?? under.last, layout.maximized == nil {
                 editByHand(tab) { $0.swap(info.id, front) }
+            } else if layout.maximized == nil, layout.kind.keepsAreas,
+                      let empty = areas(of: layout, in: tab).firstIndex(where: { $0.windows.isEmpty && $0.frame.contains(center) }) {
+                editByHand(tab) { $0.move(info.id, toEmpty: empty) }
             }
         }
         snapBack(info.id, from: info.frame)
@@ -978,7 +981,7 @@ public struct Desk {
         Set(frames.values.compactMap { Fit.display(for: $0, displays)?.id })
     }
 
-    public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? { sizes(of: tab, windows: visibleSlots(in: tab)) }
+    public func sizes(of tab: TabID) -> (columns: [CGFloat], rows: [[CGFloat]])? { sizes(of: tab, windows: areaCount(in: tab)) }
 
     func sizes(of tab: TabID, windows count: Int) -> (columns: [CGFloat], rows: [[CGFloat]])? {
         guard count > 0 else { return nil }
@@ -986,32 +989,24 @@ public struct Desk {
         return (shares.columns, shares.rows)
     }
 
-    private func visibleSlots(in tab: TabID) -> Int {
-        workspaces.layout(of: tab).slots.filter { $0.contains { records[$0]?.isPresent == true } }.count
+    private func areaCount(in tab: TabID) -> Int {
+        let kind = workspaces.layout(of: tab).kind
+        return kind != .even ? kind.capacity : workspaces.layout(of: tab).slots.filter { $0.contains { records[$0]?.isPresent == true } }.count
     }
 
     mutating func setShares(_ sizes: [CGFloat], column: Int?, of tab: TabID) throws {
-        let count = visibleSlots(in: tab)
+        let count = areaCount(in: tab)
         let layout = workspaces.layout(of: tab)
         guard layout.kind != .free else { throw ActionError.refused("That tab has no tiled windows.") }
         guard sizes.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw ActionError.refused("Every size must be more than 0.") }
         let setup = setup
         let total = sizes.reduce(0, +)
         let portions = sizes.map { $0 / total }
-        var changed: [Int: Shares] = [:]
-        for windows in Set([count, layout.kind == .even ? count : layout.kind.capacity]) where windows > 0 {
-            var shares = layout.currentShares(setup, windows)
-            if let column {
-                guard shares.rows.indices.contains(column), shares.rows[column].count == sizes.count else { continue }
-                shares.rows[column] = portions
-            } else {
-                guard shares.columns.count == sizes.count else { continue }
-                shares.columns = portions
-            }
-            changed[windows] = shares
-        }
-        guard !changed.isEmpty else { throw Self.wrongShares(layout.currentShares(setup, count), count, column) }
-        editLayout(of: tab) { for (windows, shares) in changed { $0.setShares(shares, setup, windows) } }
+        var shares = layout.currentShares(setup, count)
+        let expected = column.map { shares.rows.indices.contains($0) ? shares.rows[$0].count : 0 } ?? shares.columns.count
+        guard count > 0, sizes.count == expected else { throw Self.wrongShares(shares, count, column) }
+        if let column { shares.rows[column] = portions } else { shares.columns = portions }
+        editLayout(of: tab) { $0.setShares(shares, setup, count) }
     }
 
     private static func wrongShares(_ now: Shares, _ count: Int, _ column: Int?) -> ActionError {
@@ -1060,6 +1055,9 @@ public struct Desk {
         guard let (id, tab) = focusedInView, let tile = records[id]?.tile else { return }
         let layout = workspaces.layout(of: tab)
         guard layout.maximized == nil, layout.slot(of: id) != nil else { return }
+        if layout.kind.keepsAreas, let preview = preview(of: tab), let own = preview.tile(of: id), let empty = preview.emptyArea(from: own, on: side) {
+            return editByHand(tab) { $0.move(id, toEmpty: empty.area - 1) }
+        }
         let tiles = frontFrames(in: tab, except: id).filter { layout.slot(of: $0.key) != nil }
         if let other = TabLayout.neighbor(of: tile, on: side, among: tiles) { editByHand(tab) { $0.swap(id, other) } }
     }
@@ -1086,6 +1084,11 @@ public struct Desk {
                                                  minimum: { records[$0]?.minimum ?? .zero })
     }
 
+    func areas(of layout: TabLayout, in tab: TabID) -> [(windows: [WindowID], frame: CGRect)] {
+        guard let area = area(of: tab)?.usable else { return [] }
+        return layout.areas(in: area, setup: setup, present: { records[$0]?.isPresent == true }, minimum: { records[$0]?.minimum ?? .zero })
+    }
+
     mutating func layOut(_ tab: TabID) {
         guard let area = area(of: tab)?.usable else { return }
         let ids = workspaces.windows(in: tab)
@@ -1098,7 +1101,9 @@ public struct Desk {
             && !layout.floating.contains($0) }
             .sorted { (records[$0]!.home.minX, $0) < (records[$1]!.home.minX, $1) }
         if layout.kind != .free && tiled.contains(where: { !known.contains($0) && layout.seats[$0] == nil }) { layout.maximized = nil }
-        layout.sync(present: tiled, pending: Set(remembered.keys), belongs: belonging.contains, areas: areas(in: tab))
+        let capacity = layout.kind.capacity
+        layout.sync(present: tiled, pending: Set(remembered.keys), belongs: belonging.contains, areas: areas(in: tab),
+                    awaited: { Set(rulesWaitingForAWindow(in: tab).compactMap { $0.floats ? nil : $0.area }.map { min($0, capacity) }) })
         layout.floating.formIntersection(belonging)
         justFloated.formUnion(layout.floating.subtracting(workspaces.layout(of: tab).floating))
         if let id = layout.maximized, !belonging.contains(id) || records[id]?.isPresent == false { layout.maximized = nil }

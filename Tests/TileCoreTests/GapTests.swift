@@ -24,7 +24,7 @@ final class GapTests: DeskTestCase {
                     let note = "\(kind) \(count) windows, gap \(gap)"
                     desk.setGap(gap, of: tab)
                     mac.run(&desk, focusing: false, now: 2)
-                    let frames = Array(mac.frames.values)
+                    let frames = Array(mac.frames.values) + desk.preview(of: tab)!.emptyAreas.map(\.frame)
                     let room = external.usable.insetBy(dx: gap, dy: gap)
                     XCTAssertEqual(frames.dropFirst().reduce(frames[0]) { $0.union($1) }, room, note)
                     for a in frames {

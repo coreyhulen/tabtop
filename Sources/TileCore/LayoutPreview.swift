@@ -48,6 +48,7 @@ public struct LayoutPreview: Equatable {
     public let maximized: WindowID?
 
     public var places: [[WindowID]] { tiles.map(\.windows) }
+    public var seating: [[WindowID]] { (0..<(kind == .even ? tiles.count : areaCount)).map { slot in tiles.first { $0.slot == slot }?.windows ?? [] } }
     public var isTiled: Bool { kind != .free }
     public var room: Int { max(kind.capacity - tiles.count, 0) }
     public func tile(of window: WindowID) -> Tile? { tiles.first { $0.windows.contains(window) } }
@@ -101,50 +102,31 @@ public struct LayoutPreview: Equatable {
 }
 
 extension Desk {
-    public func preview(of tab: TabID, showsEmptyAreas: Bool = false) -> LayoutPreview? {
+    public func preview(of tab: TabID) -> LayoutPreview? {
         guard workspaces.tab(tab) != nil, !workspaces.isOther(tab), let area = tabArea(of: tab) else { return nil }
         let layout = workspaces.layout(of: tab)
         let ids = workspaces.windows(in: tab).filter { records[$0] != nil }
-        let frames = frames(of: layout, in: tab)
-        let visible = layout.kind == .free ? [] : layout.slots.map { $0.filter { frames[$0] != nil } }.filter { !$0.isEmpty }
-        let contents = showsEmptyAreas ? areaContents(of: layout, visible, in: tab) : visible.indices.map { .slot($0) }
-        let areaFrames = contents.count == visible.count ? nil : layout.frames(ofAreas: contents.count, in: area, setup: setup)
+        let areas = areas(of: layout, in: tab)
+        let waiting = areas.contains { $0.windows.isEmpty } ? rulesWaitingForAWindow(in: tab).filter { !$0.floats && $0.area != nil } : []
         var tiles: [LayoutPreview.Tile] = []
         var emptyAreas: [LayoutPreview.EmptyArea] = []
-        for (column, places) in layout.kind.columns(for: contents.count).enumerated() {
+        for (column, places) in layout.kind.columns(for: areas.count).enumerated() {
             for (row, place) in places.enumerated() {
-                switch contents[place] {
-                case .slot(let slot):
-                    let windows = visible[slot]
-                    tiles.append(.init(slot: slot, area: place + 1, column: column, row: row, frame: areaFrames?[place] ?? frames[windows[0]]!, windows: windows,
+                let (windows, frame) = areas[place]
+                if windows.isEmpty {
+                    emptyAreas.append(.init(area: place + 1, column: column, row: row, frame: frame,
+                                            waiting: waiting.first { min($0.area!, areas.count) == place + 1 }?.rule))
+                } else {
+                    tiles.append(.init(slot: place, area: place + 1, column: column, row: row, frame: frame, windows: windows,
                                        front: workspaces.recent.first(where: windows.contains) ?? windows[0]))
-                case .empty(let waiting):
-                    emptyAreas.append(.init(area: place + 1, column: column, row: row, frame: areaFrames![place], waiting: waiting))
                 }
             }
         }
-        let loose = ids.filter { frames[$0] == nil }.sorted { (workspaces.joinOrder($0), $0) < (workspaces.joinOrder($1), $1) }
+        let tiled = Set(tiles.flatMap(\.windows))
+        let loose = ids.filter { !tiled.contains($0) }.sorted { (workspaces.joinOrder($0), $0) < (workspaces.joinOrder($1), $1) }
         return LayoutPreview(kind: layout.kind, area: area, gap: layout.gap, tilesNewWindows: layout.tilesNewWindows,
                              tiles: tiles.sorted { $0.slot < $1.slot }, emptyAreas: emptyAreas.sorted { $0.area < $1.area }, floating: loose.filter { records[$0]!.isPresent },
                              away: loose.filter { !records[$0]!.isPresent }, maximized: layout.maximized)
-    }
-
-    private enum AreaContent { case slot(Int), empty(waiting: AppRule?) }
-
-    private func areaContents(of layout: TabLayout, _ visible: [[WindowID]], in tab: TabID) -> [AreaContent] {
-        let count = layout.kind == .even ? max(visible.count, 1) : layout.kind.capacity
-        guard visible.count < count else { return visible.indices.map { .slot($0) } }
-        let areas = areas(in: tab)
-        let taken = visible.map { slot in slot.compactMap { layout.reservedArea($0, areas) }.min() }
-        var waiting: [(rule: AppRule, area: Int)] = []
-        for row in rulesWaitingForAWindow(in: tab) where !row.floats && waiting.count < count - visible.count {
-            guard let area = row.area.map({ min($0, count) }), !waiting.contains(where: { $0.area == area }),
-                  !taken.contains(where: { $0.map { min($0, count) } == area }) else { continue }
-            waiting.append((row.rule, area))
-        }
-        let contents = visible.indices.map { AreaContent.slot($0) } + waiting.map { .empty(waiting: $0.rule) }
-        let free = Array(repeating: AreaContent.empty(waiting: nil), count: count - contents.count)
-        return TabLayout.orderByArea(taken + waiting.map(\.area) + free.map { _ in nil }).map { (contents + free)[$0] }
     }
 
     public func rulesWaitingForAWindow(in tab: TabID) -> [RuleRow] {

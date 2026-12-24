@@ -713,7 +713,6 @@ struct LayoutEditorView: View {
                         LayoutBoard(model: model, isFocused: $isBoardFocused)
                         HStack(spacing: 12) {
                             Text(model.summary).font(.callout.monospacedDigit()).lineLimit(1)
-                            if let note = model.emptyAreasNote { Text(note).font(.system(size: 11)).lineLimit(1) }
                             if model.preview.kind == .even, model.preview.room > 0, !model.preview.tiles.isEmpty {
                                 AddApp(model: model, spot: .column, title: "Add Column").controlSize(.small)
                             }
@@ -725,10 +724,8 @@ struct LayoutEditorView: View {
             }.scrollBounceBehavior(.basedOnSize)
             Divider()
             HStack {
-                Button("Undo", action: model.undo).disabled(!model.canUndo && model.typedName == nil).help("Undo the last change you made here (⌘Z)")
-                Button("Reset", action: model.reset).help("Even columns of equal width")
+                Text("Arrows pick, ⇧ moves, ⌥ stacks, F floats, P pins, ⌘Z undoes.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     .background { Button("", action: model.cancel).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
-                Text("Arrows pick, ⇧ moves, ⌥ stacks, F floats, P pins.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Text("Changes save as you make them.").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }.padding(12)

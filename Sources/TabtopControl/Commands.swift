@@ -312,7 +312,7 @@ public enum Commands {
         command("layout gap", "Set the gap around a tab's windows.", [tab, .argument("points", .number, "0 to \(Int(Config.gaps.upperBound)) points.")], actions: [.setGap]) { call in
             try onLayout(call) { .setGap($0, call.numbers("points")[0]) }
         },
-        command("layout widths", "Set the column widths, for example 50 25 25. Give one for each column now, or for each column of the full layout.", [
+        command("layout widths", "Set the column widths, for example 50 25 25. Give one for each column, also when some areas are empty.", [
             .argument("widths", .number, "One number per column. Only their proportions matter.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.setColumns]) { call in try onLayout(call) { .setColumns($0, call.numbers("widths")) } },
         command("layout heights", "Set the row heights in one column, for example 60 40. Give one for each row now, or for each row of the full layout.", [
@@ -323,9 +323,10 @@ public enum Commands {
             return try onLayout(call) { .setRows($0, column: column, call.numbers("heights")) }
         },
         command("layout order", "Tile windows in this order, and bring them to the tab if needed.", [
-            .argument("windows", .window, "Window ids, first place first. Join ids with + to stack them in one place, such as 12 34+56.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
+            .argument("windows", .window, "Window ids, first place first. Join ids with + to stack them in one place, such as 12 34+56. Write empty to leave an area of a layout empty, such as empty 12.", repeats: true), .option("tab", .tab, "The tab. Current if left out."),
         ], actions: [.orderWindows]) { call in
-            let places = try call.arguments["windows"]!.map { word in
+            let places = try call.arguments["windows"]!.map { word -> [WindowID] in
+                if word == "empty" { return [] }
                 let ids = word.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
                 return try (ids.allSatisfy { WindowID($0) != nil } ? ids : [word]).map { try Call(host: call.host, arguments: ["window": [$0]]).window() }
             }

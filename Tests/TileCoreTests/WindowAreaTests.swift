@@ -93,18 +93,18 @@ final class WindowAreaTests: PlacementTestCase {
         close(2, mac, &desk)
         XCTAssertEqual(places(desk, second), [[13], [12]])
         launch(14, "c", mac, &desk)
-        XCTAssertEqual(places(desk, second), [[13], [14], [12]])
+        XCTAssertEqual(places(desk, second), [[14], [13], [12]])
         check(desk, mac)
     }
 
-    func testAWindowAloneInItsTabFillsIt() throws {
+    func testAWindowAloneInItsTabStaysInItsArea() throws {
         let (mac, start, _, second) = try planned()
         var desk = start
         close(2, mac, &desk)
         launch(11, "web", mac, &desk)
         launch(12, "web", mac, &desk)
         XCTAssertEqual(places(desk, second), [[12]])
-        XCTAssertEqual(mac.frames[12], external.usable)
+        XCTAssertEqual(mac.frames[12], external.usable.divided(atDistance: external.usable.width / 2, from: .minXEdge).remainder)
     }
 
     func testAWindowReplacesWhatIsInItsAreaWhenEveryAreaIsTakenAndThatFloats() throws {
@@ -112,18 +112,18 @@ final class WindowAreaTests: PlacementTestCase {
         var desk = start
         desk.assignApp("c", to: first)
         launch(5, "c", mac, &desk)
-        XCTAssertEqual(places(desk, first), [[1], [5]])
+        XCTAssertEqual(places(desk, first), [[5], [1]])
         launch(11, "web", mac, &desk)
-        XCTAssertEqual(places(desk, first), [[11], [5]])
-        XCTAssertEqual(desk.preview(of: first)?.floating, [1])
-        XCTAssertTrue(desk.isFloating(1))
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+        XCTAssertEqual(desk.preview(of: first)?.floating, [5])
+        XCTAssertTrue(desk.isFloating(5))
         check(desk, mac)
         let again = try restart(mac, desk)
-        XCTAssertEqual(places(again, first), [[11], [5]])
-        XCTAssertTrue(again.isFloating(1))
-        close(5, mac, &desk)
+        XCTAssertEqual(places(again, first), [[11], [1]])
+        XCTAssertTrue(again.isFloating(5))
+        close(1, mac, &desk)
         XCTAssertEqual(places(desk, first), [[11]])
-        XCTAssertTrue(desk.isFloating(1))
+        XCTAssertTrue(desk.isFloating(5))
         check(desk, mac)
     }
 
@@ -165,7 +165,7 @@ final class WindowAreaTests: PlacementTestCase {
         desk.assignApp("c", to: first)
         try reserve(1, first, 1, &desk)
         launch(11, "web", mac, &desk)
-        try desk.perform(.dropWindow(11, .dock(first, slot: 1)))
+        try desk.perform(.orderWindows(first, [[1], [11]]))
         mac.run(&desk, now: 12)
         XCTAssertEqual(places(desk, first), [[1], [11]])
         launch(5, "c", mac, &desk)
@@ -337,6 +337,9 @@ final class WindowAreaTests: PlacementTestCase {
         desk.assignApp("web", to: first)
         try reserveTitle("Inbox", first, 1, &desk)
         launch(11, "web", title: "New Tab", mac, &desk)
+        XCTAssertEqual(places(desk, first), [[11], [1]])
+        try desk.perform(.orderWindows(first, [[1], [11]]))
+        mac.run(&desk, now: 11)
         XCTAssertEqual(places(desk, first), [[1], [11]])
         mac.titles[11] = "Inbox"
         _ = observe(&desk, mac, now: 12)
@@ -447,7 +450,7 @@ final class WindowAreaTests: PlacementTestCase {
         var desk = start
         launch(11, "web", mac, &desk)
         var draft = LayoutDraft(tab: first)
-        draft.tile(11, .insert(at: 1), from: desk.preview(of: first)!)
+        draft.tile(11, .swap(with: 1), from: desk.preview(of: first)!)
         XCTAssertEqual(places(draft.applied(to: desk).desk, first), [[1], [11]])
         draft.reserve(1, for: .window("web", number: 1), window: 11, from: draft.applied(to: desk).desk.preview(of: first)!)
         XCTAssertEqual(places(draft.applied(to: desk).desk, first), [[11], [1]])

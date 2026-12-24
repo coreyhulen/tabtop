@@ -174,10 +174,8 @@ final class LayoutEditorTests: XCTestCase {
     func testUnusedAreasStayEmptyWithAnAddButton() {
         let model = model(desk(1, .thirds))
         XCTAssertEqual(shown(model), ["1", "", ""])
-        XCTAssertNotNil(model.emptyAreasNote)
         XCTAssertEqual(shown(self.model(desk(2, .largeRight))), ["1", "2", ""])
         XCTAssertEqual(shown(self.model(desk(3, .thirds))), ["1", "2", "3"])
-        XCTAssertNil(self.model(desk(3, .thirds)).emptyAreasNote)
         XCTAssertEqual(shown(self.model(desk(2, .even))), ["1", "2"])
         XCTAssertEqual(shown(self.model(desk(0, .even))), [""])
         XCTAssertEqual(shown(self.model(desk(2, .free))), [])
@@ -243,23 +241,23 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.rules.count, 3)
     }
 
-    func testDroppingOnAnEmptyAreaPinsOnlyWhenThatIsWhatKeepsItThere() {
+    func testDroppingOnAnEmptyAreaMovesTheWindowThereWithoutAPin() {
         let model = model(desk(2, .thirds))
         let empty = model.onCanvas(model.preview.emptyAreas[0].frame)
         let point = CGPoint(x: empty.midX, y: empty.midY)
         model.drag(1, to: point)
-        XCTAssertEqual(model.highlight?.word, "Pin Here")
+        XCTAssertEqual(model.highlight?.word, "Move")
         XCTAssertEqual(model.highlight?.frame, empty)
         model.endDrag(at: point)
-        XCTAssertEqual(shown(model), ["2", "", "1"])
-        XCTAssertEqual(model.pinType(1), "1st window")
-        model.put(1, .empty(2))
-        XCTAssertEqual(shown(model), ["2", "1", ""])
+        XCTAssertEqual(shown(model), ["", "2", "1"])
+        XCTAssertNil(model.pinType(1))
+        model.put(1, .place(.replace(1)))
+        XCTAssertEqual(shown(model), ["", "1", "2"])
         model.put(2, .shelf)
         XCTAssertEqual(shown(model), ["", "1", ""])
         model.drag(2, to: middle(model, 0))
         XCTAssertEqual(model.highlight?.word, "Replace")
-        model.put(2, .empty(1))
+        model.put(2, .place(.replace(0)))
         XCTAssertEqual(shown(model), ["2", "1", ""])
         XCTAssertNil(model.pinType(2))
     }
@@ -268,13 +266,17 @@ final class LayoutEditorTests: XCTestCase {
         let model = model(desk(3, .thirds))
         model.pin(3, number: 1)
         model.put(1, .shelf)
-        XCTAssertEqual(shown(model), ["2", "", "3"])
+        XCTAssertEqual(shown(model), ["", "2", "3"])
         model.put(3, .place(.swap(with: 2)))
-        XCTAssertEqual(shown(model), ["3", "2", ""])
-        model.put(3, .empty(3))
+        XCTAssertEqual(shown(model), ["", "3", "2"])
+        XCTAssertEqual(model.rules.map(\.area), [2])
+        model.put(3, .place(.replace(0)))
+        XCTAssertEqual(shown(model), ["3", "", "2"])
+        XCTAssertEqual(model.rules.map(\.area), [1])
+        model.put(3, .place(.replace(2)))
         model.put(2, .shelf)
         XCTAssertEqual(shown(model), ["", "", "3"])
-        model.put(1, .empty(1))
+        model.put(1, .place(.replace(0)))
         XCTAssertEqual(shown(model), ["1", "", "3"])
         XCTAssertNil(model.pinType(1))
         model.toggleFloating(2)
@@ -285,7 +287,7 @@ final class LayoutEditorTests: XCTestCase {
     func testDroppingOnAnAreaThatWaitsForAnAppTradesPlaces() {
         let model = model(desk(1, .halves))
         model.add("Music", to: .area(2))
-        model.put(1, .empty(2))
+        model.put(1, .place(.replace(1)))
         XCTAssertEqual(shown(model), ["Music?", "1"])
     }
 
@@ -464,20 +466,20 @@ final class LayoutEditorTests: XCTestCase {
             { model.choose(.thirds) }, { model.setColor(.allCases[1]) }, { model.setIcon("leaf.fill") }, { model.gap = 16 }, { model.tilesNewWindows.toggle() },
             { model.put(1, .place(.swap(with: 3))) }, { model.put(2, .shelf) }, { model.pin(1, number: 2) }, { model.pin(3, title: "spring") },
             { model.toggleAlwaysOpensHere(1) }, { model.toggleFillScreen(1) }, { model.add("Music", to: .floating) }, { model.addAllWindows(of: "Maps") },
-            { model.add("Mail", title: "Order", to: .floating) }, { model.reset() },
+            { model.add("Mail", title: "Order", to: .floating) }, { model.choose(.even) },
         ]
         var desks: [Desk] = []
         for (index, step) in steps.enumerated() {
             desks.append(real.desk)
             step()
             XCTAssertEqual(real.saves, index + 1, "step \(index)")
-            XCTAssertEqual(real.desk.preview(of: model.tab, showsEmptyAreas: true), model.preview, "step \(index)")
+            XCTAssertEqual(real.desk.preview(of: model.tab), model.preview, "step \(index)")
             XCTAssertTrue(model.canUndo)
         }
         for (index, before) in desks.enumerated().reversed() {
             model.undo()
             XCTAssertEqual(real.desk.config, before.config, "step \(index)")
-            XCTAssertEqual(model.preview, before.preview(of: model.tab, showsEmptyAreas: true), "step \(index)")
+            XCTAssertEqual(model.preview, before.preview(of: model.tab), "step \(index)")
         }
         XCTAssertFalse(model.canUndo)
         XCTAssertTrue(real.desk.hasSameSetup(as: start))
@@ -743,10 +745,10 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(model.rules.map(\.label), ["Notes, 1st window · Right"])
         XCTAssertEqual(model.preview.places, [[3], [2], [1]])
         model.setArea(1, for: model.rules[0].rule)
-        XCTAssertEqual(model.preview.places, [[1], [3], [2]])
+        XCTAssertEqual(model.preview.places, [[1], [2], [3]])
         model.add("Music", to: .area(2))
         XCTAssertEqual(model.rules.map(\.label), ["Music, 1st window · Middle", "Notes, 1st window · Left"])
-        XCTAssertEqual(model.preview.places, [[1], [3], [2]])
+        XCTAssertEqual(model.preview.places, [[1], [2], [3]])
         try picture(editor(model), "editor-areas-light")
         try picture(editor(model, dark: true), "editor-areas-dark")
         model.toggleAlwaysOpensInThisArea(1)

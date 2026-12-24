@@ -37,11 +37,9 @@ final class LayoutDraftTests: DeskTestCase {
 
     func testSizesOfTheFullLayoutCanBeSetWhileItHasEmptyAreas() throws {
         var (desk, tab) = tiled(2, .thirds)
-        let now = desk.sizes(of: tab)!.columns
         try desk.perform(.setColumns(tab, [50, 25, 25]))
-        XCTAssertEqual(desk.sizes(of: tab)!.columns, now)
         XCTAssertEqual(desk.preview(of: tab)!.tiles.count, 2)
-        XCTAssertEqual(desk.sizes(of: tab, windows: 3)!.columns, [0.5, 0.25, 0.25])
+        XCTAssertEqual(desk.sizes(of: tab)!.columns, [0.5, 0.25, 0.25])
         XCTAssertTrue(desk.hasCustomSizes(tab))
         XCTAssertThrowsError(try desk.perform(.setColumns(tab, [1, 1, 1, 1])))
         XCTAssertThrowsError(try desk.perform(.setRows(tab, column: 0, [1, 1])))
@@ -52,8 +50,7 @@ final class LayoutDraftTests: DeskTestCase {
         try stack.perform(.setColumns(second, [50, 50]))
         try stack.perform(.setRows(second, column: 1, [75, 25]))
         XCTAssertEqual(stack.sizes(of: second)!.columns, [0.5, 0.5])
-        XCTAssertEqual(stack.sizes(of: second, windows: 3)!.columns, [0.5, 0.5])
-        XCTAssertEqual(stack.sizes(of: second, windows: 3)!.rows[1], [0.75, 0.25])
+        XCTAssertEqual(stack.sizes(of: second)!.rows[1], [0.75, 0.25])
 
         var (even, third) = tiled(2, .even)
         XCTAssertThrowsError(try even.perform(.setColumns(third, [1, 1, 1, 1])))
@@ -184,7 +181,9 @@ final class LayoutDraftTests: DeskTestCase {
                             draft.tile(dragged, drop, from: preview)
                             let result = shown(draft, desk)
                             XCTAssertTrue(result.places.allSatisfy { $0.count == 1 }, "\(kind) \(count) \(floats) \(x) \(y)")
-                            XCTAssertEqual(result.floating.count, floats && count == kind.capacity ? 1 : 0, "\(kind) \(count) \(floats) \(x) \(y)")
+                            var isTaken = count == kind.capacity
+                            if case .replace(let slot) = drop { isTaken = preview.tiles.contains { $0.slot == slot } }
+                            XCTAssertEqual(result.floating.count, floats && isTaken ? 1 : 0, "\(kind) \(count) \(floats) \(x) \(y)")
                         }
                     }
                 }
@@ -340,7 +339,7 @@ final class LayoutDraftTests: DeskTestCase {
         finish(draft, &desk)
         XCTAssertEqual(mac.frames[1]!.width, 1075, accuracy: 1)
         draft = LayoutDraft(tab: tab)
-        draft.reset(from: desk.preview(of: tab)!)
+        draft.choose(.even, from: desk.preview(of: tab)!)
         finish(draft, &desk)
         XCTAssertEqual(desk.preview(of: tab)!.kind, .even)
         XCTAssertEqual(mac.frames[1]!.width, 1280)
@@ -378,7 +377,7 @@ final class LayoutDraftTests: DeskTestCase {
         settle(&desk)
         try desk.perform(.setGap(tab, 12))
         let preview = shown(draft, desk)
-        XCTAssertEqual(preview.places, [[3], [1], [9]])
+        XCTAssertEqual(preview.places, [[3], [9], [1]])
         XCTAssertEqual(preview.gap, 12)
         XCTAssertEqual(preview.kind, .widePlusTwo)
         finish(draft, &desk)
