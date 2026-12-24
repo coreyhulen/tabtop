@@ -3,7 +3,6 @@
 import CoreGraphics
 
 public struct Preferences: Codable, Equatable {
-    public var usesTallStrip = false
     public var switchesToOpenedApps = true
     public var autoCollapsesGroups = true
     public var checksForUpdates = true
@@ -16,8 +15,6 @@ public struct Preferences: Codable, Equatable {
     public private(set) var recentColors: [TabColor] = []
 
     static let recentColorLimit = 6
-
-    public var stripHeight: CGFloat { usesTallStrip ? StripLayout.tallHeight : StripLayout.compactHeight }
 
     var newTabLayout: TabLayout {
         var layout = TabLayout(kind: defaultLayout)
@@ -44,7 +41,6 @@ public struct Preferences: Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        usesTallStrip = try values.decodeIfPresent(Bool.self, forKey: .usesTallStrip) ?? usesTallStrip
         switchesToOpenedApps = try values.decodeIfPresent(Bool.self, forKey: .switchesToOpenedApps) ?? switchesToOpenedApps
         autoCollapsesGroups = try values.decodeIfPresent(Bool.self, forKey: .autoCollapsesGroups) ?? autoCollapsesGroups
         checksForUpdates = try values.decodeIfPresent(Bool.self, forKey: .checksForUpdates) ?? checksForUpdates

@@ -65,15 +65,13 @@ final class WindowManager {
         let owners = Engine.windowOwners()
         let journal = (try? Journal.load(from: Journal.defaultURL))?.keeping(windowsOwnedBy: owners)
         let saved = store.load()?.keeping(windowsOwnedBy: owners)
-        desk = Desk(displays: Self.displays(reserving: (saved?.settings ?? Preferences()).stripHeight), saved: saved, journal: journal)
+        desk = Desk(displays: Self.currentDisplays(), saved: saved, journal: journal)
     }
 
-    private static func displays(reserving height: CGFloat) -> [DisplayArea] { Engine.displayAreas.map { $0.reservingStrip(height) } }
-
-    private func currentDisplays() -> [DisplayArea] { Self.displays(reserving: desk.workspaces.settings.stripHeight) }
+    private static func currentDisplays() -> [DisplayArea] { Engine.displayAreas.map { $0.reservingStrip() } }
 
     private func knownDisplays() -> [DisplayArea] {
-        DisplayArea.keepingKnownBars(currentDisplays(), from: desk.displays)
+        DisplayArea.keepingKnownBars(Self.currentDisplays(), from: desk.displays)
     }
 
     private var frontmostPID: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
@@ -98,7 +96,7 @@ final class WindowManager {
         _ = focusEpoch.advance()
         _ = engine.supersedeMoves()
         stopDragging()
-        if !currentDisplays().isEmpty { desk.displaysChanged(to: currentDisplays()) }
+        if !Self.currentDisplays().isEmpty { desk.displaysChanged(to: Self.currentDisplays()) }
 
         let moves = desk.restoreOrders().compactMap { move(for: $0) }
         let stuck = engine.restoreAndVerify(moves, attempts: 3, limit: 2)
@@ -572,9 +570,7 @@ final class WindowManager {
     }
 
     func adopt(_ next: Desk, after actions: [Action], trigger: String, focusing: Focusing) {
-        let height = desk.workspaces.settings.stripHeight
         act(trigger, focusing) { $0 = next }
-        if desk.workspaces.settings.stripHeight != height { onDisplaysChanged() }
         let replacesRules = actions.contains { $0.kind == .applyConfig }
         Set(actions.compactMap(\.titleRuleApp) + (replacesRules ? desk.workspaces.titleRules.map(\.bundleID) : [])).forEach(sortByTitle)
     }

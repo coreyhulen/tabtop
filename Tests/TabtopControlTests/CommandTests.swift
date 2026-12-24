@@ -102,7 +102,7 @@ final class CoverageTests: ControlTestCase {
         ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "title-rule", "Mail", "Inbox", "2"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
-        ["settings", "set", "strip-height", "regular"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
+        ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
         ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "apps"], ["settings", "close"],
         ["open-link", "accessibility"], ["update", "check"], ["update", "install"],
     ]
@@ -279,7 +279,7 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(code(run("layout", "widths", "0", "0", "0")), "refused")
         XCTAssertEqual(code(run("layout", "widths", "1", "1")), "refused")
         XCTAssertEqual(code(run("shortcuts", "set", "newTab", "t")), "refused")
-        XCTAssertEqual(code(run("settings", "set", "strip-height", "huge")), "usage")
+        XCTAssertEqual(code(run("settings", "set", "new-tab-layout", "huge")), "usage")
         XCTAssertEqual(code(run("window", "focus", "99")), "not_found")
         XCTAssertEqual(code(run("group", "rename", "X")), "not_found")
         XCTAssertEqual(host.performed, [])
@@ -292,12 +292,27 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("strip-height", "regular"), ("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("check-for-updates", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+        for (name, value) in [("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("check-for-updates", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
                               ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 10)
+        XCTAssertEqual(ok("settings", "list").array!.count, 9)
+    }
+
+    func testScriptsThatStillSetTheStripHeightAreToldItIsAlwaysCompact() {
+        let before = host.desk.workspaces
+        for value in ["regular", "compact"] {
+            let answer = run("settings", "set", "strip-height", value)
+            XCTAssertNil(answer.error)
+            XCTAssertEqual(answer.result, "compact")
+            XCTAssertEqual(answer.message, "strip-height is no longer a setting, because the strip is always compact. Nothing was changed.")
+        }
+        XCTAssertEqual(ok("settings", "get", "strip-height"), "compact")
+        XCTAssertFalse(ok("settings", "list").array!.contains { $0["name"] == "strip-height" })
+        XCTAssertFalse(run("settings", "set", "no-such-setting", "on").error!.message.contains("strip-height"))
+        XCTAssertEqual(host.performed, [])
+        XCTAssertEqual(host.desk.workspaces, before)
     }
 
     func testPlacingAFloatingWindow() {
@@ -468,7 +483,7 @@ final class ConfigCommandTests: ControlTestCase {
 
     func testDryRunChangesNothing() throws {
         let before = host.desk.workspaces
-        let answer = ok("config", "import", "{\"version\":1,\"settings\":{\"stripHeight\":\"regular\",\"switchToOpenedApps\":false,\"newTabLayout\":\"grid\",\"newTabGap\":4}}", "--dry-run")
+        let answer = ok("config", "import", "{\"version\":1,\"settings\":{\"switchToOpenedApps\":false,\"newTabLayout\":\"grid\",\"newTabGap\":4}}", "--dry-run")
         XCTAssertEqual(answer["changes"]?.array?.first?["what"], "Settings")
         XCTAssertEqual(host.desk.workspaces, before)
     }

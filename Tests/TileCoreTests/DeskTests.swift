@@ -125,7 +125,7 @@ class DeskTestCase: XCTestCase {
                 XCTAssertTrue(Fit.close(frame, desk.records[id]!.home), "\(id) not home \(note)", line: line)
                 XCTAssertTrue(Fit.isReachable(frame, desk.displays), "\(id) unreachable \(note)", line: line)
                 let area = Fit.display(for: frame, desk.displays)!
-                let top = desk.isFilling(id) ? area.usableWithoutStrip(desk.workspaces.settings.stripHeight).minY : area.usable.minY
+                let top = desk.isFilling(id) ? area.usableWithoutStrip(StripLayout.compactHeight).minY : area.usable.minY
                 XCTAssertGreaterThanOrEqual(frame.minY, top - 2, "\(id) under strip \(note)", line: line)
             } else {
                 XCTAssertLessThanOrEqual(Parking.visibleSize(frame, desk.displays.map(\.bounds)).width, 1,

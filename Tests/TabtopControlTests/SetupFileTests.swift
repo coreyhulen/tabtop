@@ -118,9 +118,19 @@ final class SetupFileTests: AITestCase {
         }
     }
 
+    func testAFileWithATallStripStillImports() throws {
+        for height in ["regular", "compact"] {
+            ok("config", "import", "{\"version\":1,\"settings\":{\"stripHeight\":\"\(height)\",\"switchToOpenedApps\":false,\"newTabLayout\":\"grid\",\"newTabGap\":4}}")
+            XCTAssertEqual(host.desk.workspaces.settings.defaultLayout, .grid)
+            XCTAssertEqual(host.desk.workspaces.settings.defaultGap, 4)
+            XCTAssertFalse(host.desk.workspaces.settings.switchesToOpenedApps)
+        }
+        XCTAssertFalse(try host.desk.config.encoded().contains("stripHeight"))
+    }
+
     func testAFileNeverTurnsOnAIAccess() throws {
         ok("settings", "set", "ai-access", "off")
-        let file = "{\"version\":1,\"allowsAI\":true,\"settings\":{\"stripHeight\":\"regular\",\"switchToOpenedApps\":true,\"newTabLayout\":\"grid\",\"newTabGap\":0,\"letsAIChangeProtected\":true,\"ai-sees-titles\":\"on\"}}"
+        let file = "{\"version\":1,\"allowsAI\":true,\"settings\":{\"switchToOpenedApps\":true,\"newTabLayout\":\"grid\",\"newTabGap\":0,\"letsAIChangeProtected\":true,\"ai-sees-titles\":\"on\"}}"
         XCTAssertTrue(try SetupFile(file, for: host).summary.warnings.contains { $0.contains("Only you can turn it on") })
         ok("config", "import", file)
         let settings = host.desk.workspaces.settings

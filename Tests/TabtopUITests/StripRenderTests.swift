@@ -324,11 +324,11 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
-    func testDropTargetsTallStripAndPreviewRender() throws {
+    func testDropTargetsAndPreviewRender() throws {
         for dark in [false, true] {
             let look = dark ? "dark" : "light"
             for (name, count) in [("tab", 5), ("tab", 20), ("plus", 5), ("other", 5)] {
-                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.tallHeight)))
+                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
                 view.model = model(count)
                 view.model.showsDesktop = false
                 view.model.dropTarget = name == "plus" ? .newTab("A") : .tab(name == "other" ? view.model.other!.tab.id : view.model.items[3].tab.id)
