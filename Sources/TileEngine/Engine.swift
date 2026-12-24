@@ -6,11 +6,13 @@ public struct Move {
     public let worker: AppWorker
     public let window: ManagedWindow
     public let target: CGPoint
+    public let size: CGSize?
 
-    public init(worker: AppWorker, window: ManagedWindow, target: CGPoint) {
+    public init(worker: AppWorker, window: ManagedWindow, target: CGPoint, size: CGSize? = nil) {
         self.worker = worker
         self.window = window
         self.target = target
+        self.size = size
     }
 }
 
@@ -21,10 +23,8 @@ public struct AppTiming {
 }
 
 public struct BatchResult {
-    /// Time until every app answered, or until the wait limit.
     public let milliseconds: Double
     public let apps: [AppTiming]
-    /// Apps that had not answered by the wait limit.
     public let late: [pid_t]
 }
 
@@ -33,6 +33,24 @@ public final class Engine {
     private let moveEpoch = Epoch()
 
     public init() {}
+
+    public static let appBundleID = "com.coreyhulen.tabtile"
+    public static let aeroSpaceBundleID = "bobko.aerospace"
+
+    public static var isAppRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).isEmpty
+    }
+
+    public static func setAnswerTimeout(_ seconds: Float) { AX.setGlobalTimeout(seconds) }
+
+    public static func windowOwners() -> [CGWindowID: pid_t] {
+        let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.reduce(into: [:]) { owners, info in
+            if let id = info[kCGWindowNumber as String] as? CGWindowID, let pid = info[kCGWindowOwnerPID as String] as? pid_t {
+                owners[id] = pid
+            }
+        }
+    }
 
     public static var isTrusted: Bool { AXIsProcessTrusted() }
 
@@ -47,9 +65,19 @@ public final class Engine {
     public static var displayAreas: [DisplayArea] {
         let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
         return NSScreen.screens.map { screen in
-            DisplayArea(bounds: DisplayArea.topLeftOrigin(fromAppKit: screen.frame, primaryHeight: primaryHeight),
-                        usable: DisplayArea.topLeftOrigin(fromAppKit: screen.visibleFrame, primaryHeight: primaryHeight))
+            let safeTop = screen.frame.maxY - screen.safeAreaInsets.top
+            var visible = screen.visibleFrame
+            visible.size.height = min(visible.maxY, safeTop) - visible.minY
+            return DisplayArea(id: displayID(of: screen),
+                               bounds: DisplayArea.topLeftOrigin(fromAppKit: screen.frame, primaryHeight: primaryHeight),
+                               usable: DisplayArea.topLeftOrigin(fromAppKit: visible, primaryHeight: primaryHeight))
         }
+    }
+
+    public static func displayID(of screen: NSScreen) -> DisplayID {
+        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue() else { return "display-\(number)" }
+        return CFUUIDCreateString(nil, uuid) as String
     }
 
     public static var dockDescription: String {
@@ -59,16 +87,15 @@ public final class Engine {
     }
 
     public static var isAeroSpaceRunning: Bool {
-        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "bobko.aerospace" }
+        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == aeroSpaceBundleID }
     }
 
-    /// Lists windows in all normal apps. Apps that do not answer in time are left out.
     public func discover(timeout: Double = 3) {
         workers.forEach { $0.stop() }
         AX.setGlobalTimeout(1)
         let found = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && !$0.isHidden && !$0.isTerminated }
-            .map(AppWorker.init)
+            .map { AppWorker(app: $0) }
 
         let done = Collector<pid_t>()
         let group = DispatchGroup()
@@ -96,23 +123,33 @@ public final class Engine {
         runOnAll { $0.resumeEnhancedUI() }
     }
 
-    public func perform(_ moves: [Move], limit: Double) -> BatchResult {
+    public func supersedeMoves() -> Int { moveEpoch.advance() }
+
+    public func isCurrent(_ epoch: Int) -> Bool { moveEpoch.current == epoch }
+
+    public func perform(_ moves: [Move], limit: Double, epoch: Int? = nil, keepingAnimationsOff: Bool = false,
+                        onMoved: ((Int, Bool, CGRect?) -> Void)? = nil) -> BatchResult {
         let start = DispatchTime.now().uptimeNanoseconds
         let timings = Collector<AppTiming>()
         let group = DispatchGroup()
-        let byApp = Dictionary(grouping: moves) { $0.worker.pid }
+        let byApp = Dictionary(grouping: moves.enumerated()) { $0.element.worker.pid }
         let moveEpoch = moveEpoch
-        let submittedEpoch = moveEpoch.current
+        let submittedEpoch = epoch ?? moveEpoch.current
 
         for (pid, appMoves) in byApp {
             group.enter()
-            appMoves[0].worker.submit {
+            let worker = appMoves[0].element.worker
+            worker.submit {
                 let appStart = DispatchTime.now().uptimeNanoseconds
                 var failures = 0
-                for move in appMoves {
+                if keepingAnimationsOff && moveEpoch.current == submittedEpoch { worker.suspendEnhancedUI() }
+                for (index, move) in appMoves {
                     guard moveEpoch.current == submittedEpoch else { break }
-                    if move.worker.move(move.window, to: move.target) != .success { failures += 1 }
+                    let succeeded = worker.move(move.window, to: move.target, size: move.size) == .success
+                    if !succeeded { failures += 1 }
+                    onMoved?(index, succeeded, succeeded && move.size != nil ? worker.currentFrame(move.window) : nil)
                 }
+                if keepingAnimationsOff { worker.resumeEnhancedUI() }
                 timings.add(AppTiming(pid: pid, milliseconds: Self.ms(since: appStart), failures: failures))
                 group.leave()
             }
@@ -125,27 +162,27 @@ public final class Engine {
                            late: byApp.keys.filter { !answered.contains($0) })
     }
 
-    public func restoreAndVerify(_ moves: [Move]) -> [Move] {
+    public func restoreAndVerify(_ moves: [Move], attempts: Int = 3, limit: Double = 5) -> [Move] {
         moveEpoch.advance()
         AX.setGlobalTimeout(1)
         var pending = moves
-        for _ in 0..<3 where !pending.isEmpty {
-            _ = perform(pending, limit: 5)
+        for _ in 0..<attempts where !pending.isEmpty {
+            _ = perform(pending, limit: limit)
             Thread.sleep(forTimeInterval: 0.05)
-            pending = misplaced(pending)
+            pending = misplaced(pending, limit: limit)
         }
         return pending
     }
 
-    public func misplaced(_ moves: [Move]) -> [Move] {
-        let origins = currentOrigins(moves)
+    public func misplaced(_ moves: [Move], limit: Double = 5) -> [Move] {
+        let origins = currentOrigins(moves, limit: limit)
         return moves.filter { move in
             guard let at = origins[move.window.id] else { return true }
             return abs(at.x - move.target.x) > 2 || abs(at.y - move.target.y) > 2
         }
     }
 
-    public func currentOrigins(_ moves: [Move]) -> [CGWindowID: CGPoint] {
+    public func currentOrigins(_ moves: [Move], limit: Double = 5) -> [CGWindowID: CGPoint] {
         let answers = Collector<(CGWindowID, CGPoint)>()
         let group = DispatchGroup()
         for (_, appMoves) in Dictionary(grouping: moves, by: { $0.worker.pid }) {
@@ -157,7 +194,7 @@ public final class Engine {
                 group.leave()
             }
         }
-        _ = group.wait(timeout: .now() + 5)
+        _ = group.wait(timeout: .now() + limit)
         return Dictionary(answers.values, uniquingKeysWith: { _, latest in latest })
     }
 
@@ -175,7 +212,6 @@ public final class Engine {
     }
 }
 
-/// A list that several worker threads can add to.
 final class Collector<T> {
     private let lock = NSLock()
     private var items: [T] = []

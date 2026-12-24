@@ -40,9 +40,11 @@ func doctor() {
     print("macOS:          \(ProcessInfo.processInfo.operatingSystemVersionString)")
     print("Permission:     \(Engine.isTrusted ? "granted" : "MISSING")")
     print("AeroSpace:      \(Engine.isAeroSpaceRunning ? "RUNNING, quit it before bench" : "not running")")
+    print("TabTile app:    \(Engine.isAppRunning ? "running" : "not running")")
     print("Displays:       \(Engine.displays.count)")
     let parked = FileManager.default.fileExists(atPath: Journal.defaultURL.path)
-    print("Crash recovery: \(parked ? "NEEDED, run tabtile restore" : "nothing to restore")")
+    let recovery = Engine.isAppRunning ? "saved while TabTile runs" : "NEEDED, open TabTile or run tabtile restore"
+    print("Crash recovery: \(parked ? recovery : "nothing to restore")")
 }
 
 func list() {
@@ -55,35 +57,40 @@ func list() {
 
 func restore() {
     requireTrust()
+    if Engine.isAppRunning { fail("TabTile is running and looks after your windows. Quit it to put them back.") }
     let journal: Journal
     do {
         guard let saved = try Journal.load(from: Journal.defaultURL) else { return print("Nothing to restore.") }
-        journal = saved
+        journal = saved.keeping(windowsOwnedBy: Engine.windowOwners())
     } catch { fail("Could not read \(Journal.defaultURL.path): \(error)") }
 
     let engine = Engine()
     engine.discover()
+    let displays = Engine.displayAreas
     var moves: [Move] = []
     for worker in engine.workers {
         for window in worker.windows {
             if let entry = journal.entries.first(where: { $0.pid == worker.pid && $0.windowID == window.id }) {
-                moves.append(Move(worker: worker, window: window, target: entry.origin))
+                let frame = Fit.recovered(entry.frame(currentSize: window.frame.size), displays)
+                moves.append(Move(worker: worker, window: window, target: frame.origin,
+                                  size: entry.size == nil ? nil : frame.size))
             }
         }
     }
     let missing = journal.entries.count - moves.count
     let stuck = engine.restoreAndVerify(moves)
     print("Restored \(moves.count - stuck.count) of \(journal.entries.count) windows.")
-    if missing > 0 { print("\(missing) were not found. They may be closed, hidden or minimized.") }
+    if missing > 0 { print("\(missing) could not be reached. They may be hidden, minimized or on another Space.") }
     guard stuck.isEmpty && missing == 0 else {
-        fail("Kept the saved positions so you can run restore again. If those windows are gone, delete \(Journal.defaultURL.path)")
+        fail("Kept the saved positions so you can run restore again.")
     }
     do { try Journal.remove(at: Journal.defaultURL) } catch { fail("Could not clear saved positions: \(error)") }
 }
 
-func parkingNote(_ move: Move, landed: CGPoint?, displays: [CGRect]) -> String {
+func parkingNote(_ move: Move, landed: CGPoint?, displays: [CGRect]) -> String? {
     guard let landed else { return "parked position unknown" }
     let shown = Parking.visibleSize(CGRect(origin: landed, size: move.window.frame.size), displays)
+    if shown.width <= 1 { return nil }
     return "asked \(Int(move.target.x)),\(Int(move.target.y)) got \(Int(landed.x)),\(Int(landed.y)), "
         + "\(Int(shown.width))x\(Int(shown.height)) still showing"
 }
@@ -91,6 +98,7 @@ func parkingNote(_ move: Move, landed: CGPoint?, displays: [CGRect]) -> String {
 func discoverForMoving() -> Engine {
     requireTrust()
     if Engine.isAeroSpaceRunning { fail("AeroSpace is running and would fight over the windows. Quit it first.") }
+    if Engine.isAppRunning { fail("TabTile is running. Quit it first.") }
     if FileManager.default.fileExists(atPath: Journal.defaultURL.path) {
         fail("An earlier run did not finish. Run: tabtile restore")
     }
@@ -141,6 +149,15 @@ func describe(_ size: CGSize) -> String { "\(Int(size.width))x\(Int(size.height)
 
 func describe(_ rect: CGRect) -> String { "\(describe(rect.size)) at \(describe(rect.origin))" }
 
+func showing(_ frame: CGRect, on displays: [CGRect]) -> String {
+    let parts = displays.enumerated().compactMap { index, display -> String? in
+        let shown = Parking.visibleSize(frame, [display])
+        guard shown != .zero else { return nil }
+        return displays.count == 1 ? describe(shown) : "\(describe(shown)) on display \(index + 1)"
+    }
+    return parts.isEmpty ? "nothing" : parts.joined(separator: ", ")
+}
+
 struct ParkReading {
     let move: Move
     let immediately: CGPoint?
@@ -188,13 +205,13 @@ func parktest() {
         print("\(pad("App", 24)) \(pad("Size", 10)) \(pad("Asked", 11)) \(pad("Right away", 11)) \(pad("After 250ms", 11)) Showing")
         for row in rows {
             let size = row.move.window.frame.size
-            let shown = row.settled.map { Parking.visibleSize(CGRect(origin: $0, size: size), displays) }
+            let shown = row.settled.map { showing(CGRect(origin: $0, size: size), on: displays) }
             if let settled = row.settled {
                 visibleAreas[target, default: [:]][row.move.window.id] =
                     Parking.visibleArea(CGRect(origin: settled, size: size), displays)
             }
             print("\(pad(row.move.worker.name, 24)) \(pad(describe(size), 10)) \(pad(describe(row.move.target), 11)) "
-                + "\(pad(describe(row.immediately), 11)) \(pad(describe(row.settled), 11)) \(shown.map(describe) ?? "unknown")")
+                + "\(pad(describe(row.immediately), 11)) \(pad(describe(row.settled), 11)) \(shown ?? "unknown")")
         }
     }
 

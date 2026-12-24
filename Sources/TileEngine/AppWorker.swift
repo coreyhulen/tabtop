@@ -5,26 +5,35 @@ public struct ManagedWindow {
     public let id: CGWindowID
     public let frame: CGRect
     let element: AXUIElement
+
+    public func isSameElement(as other: AXUIElement) -> Bool { CFEqual(element, other) }
 }
 
-/// One thread per app. If the app hangs, only this thread waits.
+public struct WindowSnapshot {
+    public let window: ManagedWindow
+    public let isStandard: Bool
+    public let isMinimized: Bool
+    public let isFullScreen: Bool
+    public let title: String?
+}
+
 public final class AppWorker {
     public let pid: pid_t
     public let name: String
     public private(set) var windows: [ManagedWindow] = []
 
-    private let element: AXUIElement
+    let element: AXUIElement
     private let lock = NSCondition()
     private var jobs: [() -> Void] = []
     private var stopped = false
     private var hadEnhancedUI = false
 
-    init(app: NSRunningApplication) {
+    public init(app: NSRunningApplication) {
         pid = app.processIdentifier
         name = app.localizedName ?? "pid \(app.processIdentifier)"
         element = AXUIElementCreateApplication(app.processIdentifier)
         let thread = Thread { [weak self] in
-            while let job = self?.nextJob() { job() }
+            while let job = self?.nextJob() { autoreleasepool { job() } }
         }
         thread.name = "tabtile.\(name)"
         thread.qualityOfService = .userInteractive
@@ -38,7 +47,7 @@ public final class AppWorker {
         lock.unlock()
     }
 
-    func stop() {
+    public func stop() {
         lock.lock()
         stopped = true
         lock.signal()
@@ -52,23 +61,37 @@ public final class AppWorker {
         return jobs.isEmpty ? nil : jobs.removeFirst()
     }
 
-    // The methods below must run on this worker's own thread.
-
-    /// Finds normal, movable windows. Skips minimized, full-screen, dialog and palette windows.
     func discover() {
-        windows = AX.windows(element).compactMap { window in
-            guard AX.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole,
-                  !AX.bool(window, kAXMinimizedAttribute),
-                  !AX.bool(window, "AXFullScreen"),
-                  let id = AX.windowID(window),
-                  let origin = AX.position(window),
-                  let size = AX.size(window)
-            else { return nil }
-            return ManagedWindow(id: id, frame: CGRect(origin: origin, size: size), element: window)
+        windows = (snapshot(readingTitles: false) ?? [])
+            .filter { $0.isStandard && !$0.isMinimized && !$0.isFullScreen }
+            .map(\.window)
+    }
+
+    public func snapshot(readingTitles: Bool) -> [WindowSnapshot]? {
+        var names = [kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen", kAXPositionAttribute, kAXSizeAttribute]
+        if readingTitles { names.append(kAXTitleAttribute) }
+        return AX.windows(element)?.compactMap { window in
+            guard let id = AX.windowID(window), let values = AX.values(window, names),
+                  let origin = AX.point(values[3]), let size = AX.size(values[4]) else { return nil }
+            return WindowSnapshot(window: ManagedWindow(id: id, frame: CGRect(origin: origin, size: size), element: window),
+                                  isStandard: values[0] as? String == kAXStandardWindowSubrole,
+                                  isMinimized: values[1] as? Bool ?? false,
+                                  isFullScreen: values[2] as? Bool ?? false,
+                                  title: readingTitles ? values[5] as? String : nil)
         }
     }
 
-    /// Some helper tools turn this flag on, which makes apps animate every move.
+    public func focusedWindowID() -> CGWindowID? {
+        guard let raw = AX.value(element, kAXFocusedWindowAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        return AX.windowID(raw as! AXUIElement)
+    }
+
+    public func focus(_ window: ManagedWindow) {
+        AX.setBool(window.element, kAXMainAttribute, true)
+        AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
+        AX.setBool(element, kAXFrontmostAttribute, true)
+    }
+
     func suspendEnhancedUI() {
         hadEnhancedUI = AX.bool(element, "AXEnhancedUserInterface")
         if hadEnhancedUI { AX.setBool(element, "AXEnhancedUserInterface", false) }
@@ -79,11 +102,15 @@ public final class AppWorker {
         hadEnhancedUI = false
     }
 
-    func move(_ window: ManagedWindow, to point: CGPoint) -> AXError {
-        AX.setPosition(window.element, point)
+    func move(_ window: ManagedWindow, to point: CGPoint, size: CGSize? = nil) -> AXError {
+        guard let size else { return AX.setPosition(window.element, point) }
+        _ = AX.setPosition(window.element, point)
+        let resized = AX.setSize(window.element, size)
+        let moved = AX.setPosition(window.element, point)
+        return moved == .success && resized == .cannotComplete ? resized : moved
     }
 
-    func currentOrigin(_ window: ManagedWindow) -> CGPoint? {
-        AX.position(window.element)
-    }
+    func currentFrame(_ window: ManagedWindow) -> CGRect? { AX.frame(window.element) }
+
+    func currentOrigin(_ window: ManagedWindow) -> CGPoint? { AX.position(window.element) }
 }
