@@ -85,9 +85,6 @@ struct MenuWindow {
 
 extension TabColor {
     var dot: NSImage? {
-        guard custom != nil else {
-            return NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [nsColor]))
-        }
         let color = nsColor
         return NSImage(size: NSSize(width: 15, height: 15), flipped: false) { area in
             let circle = NSBezierPath(ovalIn: area.insetBy(dx: 1.5, dy: 1.5))

@@ -127,8 +127,8 @@ Tabtop waits about a second after such an app launches, so its windows are match
 ## Tab groups
 
 Right-click a tab for "Add Tab to New Group" or "Add Tab to Group". A group has a name, a color and a line under its
-tabs. The line goes up and around the tab you are in, as in Chrome. Without a name the group shows a dot, or its icon if
-you picked one.
+tabs. The line goes up and around the tab you are in, as in Chrome. A new group gets a random emoji
+as its icon. Pick another, or No Icon, in its right-click menu. Without a name or an icon it shows a dot.
 
 - Click the chip to open the group and go to its first tab, or run `tabtop group select`. Click it again on the first tab
   to close the group. Closing the group you are in goes to the nearest tab outside it. If there is none, the group stays
@@ -144,6 +144,9 @@ you picked one.
 - Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
   and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
   stay in the menu. Where a color would be hard to see on the strip, its lines and icons are drawn darker or lighter.
+- The built-in colors are olive, coyote, steel, rust, ranger, sand, dusk, blaze, earth and gunmetal. Names from older
+  versions still work in saved tabs, setup files and commands: green is now olive, yellow is coyote, blue is steel, red is
+  rust, cyan is ranger, purple is dusk, pink is blaze and gray is gunmetal.
 - Right-click the chip to rename, color, move, ungroup or close the group. Closing moves its windows to the nearest tab
   outside it. No app quits.
 - Shortcuts count and visit only the tabs you can see. The new tab shortcut adds to the group you are in. The + button

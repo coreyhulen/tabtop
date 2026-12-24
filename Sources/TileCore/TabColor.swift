@@ -49,25 +49,44 @@ public struct RGB: Hashable {
 
 public struct TabColor: Hashable, Codable, CaseIterable {
     public let name: String
+    public let rgb: RGB
 
-    public static let gray = TabColor(name: "gray")
-    public static let blue = TabColor(name: "blue")
-    public static let red = TabColor(name: "red")
-    public static let yellow = TabColor(name: "yellow")
-    public static let green = TabColor(name: "green")
-    public static let pink = TabColor(name: "pink")
-    public static let purple = TabColor(name: "purple")
-    public static let cyan = TabColor(name: "cyan")
-    public static let allCases = [gray, blue, red, yellow, green, pink, purple, cyan]
+    public static let olive = TabColor(name: "olive", hex: "#69702F")
+    public static let coyote = TabColor(name: "coyote", hex: "#AD8B5C")
+    public static let steel = TabColor(name: "steel", hex: "#46698A")
+    public static let rust = TabColor(name: "rust", hex: "#9C4431")
+    public static let ranger = TabColor(name: "ranger", hex: "#3F6B59")
+    public static let sand = TabColor(name: "sand", hex: "#CDBC94")
+    public static let dusk = TabColor(name: "dusk", hex: "#6E5C80")
+    public static let blaze = TabColor(name: "blaze", hex: "#D26F2E")
+    public static let earth = TabColor(name: "earth", hex: "#79583F")
+    public static let gunmetal = TabColor(name: "gunmetal", hex: "#5E6973")
+    public static let allCases = [olive, coyote, steel, rust, ranger, sand, dusk, blaze, earth, gunmetal]
 
-    private init(name: String) { self.name = name }
-    public init(custom: RGB) { name = custom.hex }
+    private static let replacements = [
+        "gray": gunmetal, "blue": steel, "red": rust, "yellow": coyote, "green": olive, "pink": blaze, "purple": dusk, "cyan": ranger,
+    ]
 
-    public var custom: RGB? { RGB(hex: name) }
+    private init(name: String, hex: String) {
+        self.name = name
+        rgb = RGB(hex: hex)!
+    }
+
+    public init(custom: RGB) {
+        name = custom.hex
+        rgb = custom
+    }
+
+    public init?(text: String) {
+        let word = text.lowercased()
+        guard let color = Self.allCases.first(where: { $0.name == word }) ?? Self.replacements[word] ?? RGB(hex: text).map(TabColor.init(custom:)) else { return nil }
+        self = color
+    }
+
+    public var custom: RGB? { name.hasPrefix("#") ? rgb : nil }
 
     public init(from decoder: Decoder) throws {
-        let name = try decoder.singleValueContainer().decode(String.self)
-        self = RGB(hex: name).map(TabColor.init(custom:)) ?? Self.allCases.first { $0.name == name } ?? .gray
+        self = TabColor(text: try decoder.singleValueContainer().decode(String.self)) ?? .gunmetal
     }
 
     public func encode(to encoder: Encoder) throws {
