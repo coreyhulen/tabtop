@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import TileCore
 import TileEngine
@@ -9,6 +10,8 @@ tabtile: window-switching engine (step 1)
   tabtile list                   Count the windows it can manage, per app. Moves nothing.
   tabtile bench [--rounds N]     Time workspace switches with your open windows, then
                                  put every window back. Default 20 rounds.
+  tabtile parktest               Park every window in three places, report how much still
+                                 shows, then put every window back.
   tabtile restore                Bring windows back after a crash.
 """
 
@@ -85,32 +88,22 @@ func parkingNote(_ move: Move, landed: CGPoint?, displays: [CGRect]) -> String {
         + "\(Int(shown.width))x\(Int(shown.height)) still showing"
 }
 
-func bench(rounds: Int) {
+func discoverForMoving() -> Engine {
     requireTrust()
     if Engine.isAeroSpaceRunning { fail("AeroSpace is running and would fight over the windows. Quit it first.") }
     if FileManager.default.fileExists(atPath: Journal.defaultURL.path) {
         fail("An earlier run did not finish. Run: tabtile restore")
     }
-
     let engine = Engine()
     engine.discover()
-    let displays = Engine.displays
     guard !engine.workers.isEmpty else { fail("Found no windows to test with.") }
+    return engine
+}
 
-    // Apps alternate between two pretend workspaces.
-    var home: [[Move]] = [[], []]
-    var parked: [[Move]] = [[], []]
-    for (index, worker) in engine.workers.enumerated() {
-        for window in worker.windows {
-            home[index % 2].append(Move(worker: worker, window: window, target: window.frame.origin))
-            parked[index % 2].append(Move(worker: worker, window: window,
-                                          target: Parking.origin(for: window.frame, displays: displays)))
-        }
-    }
-    let everything = home[0] + home[1]
-
+func movingSafely(_ engine: Engine, home: [Move], answerTimeout: Float = 0.1,
+                  _ body: (_ isCancelled: () -> Bool) -> Void) -> [Move] {
     do {
-        try Journal(entries: everything.map {
+        try Journal(entries: home.map {
             .init(pid: $0.worker.pid, windowID: $0.window.id, origin: $0.target)
         }).save(to: Journal.defaultURL)
     } catch { fail("Could not save window positions, so nothing was moved: \(error)") }
@@ -124,10 +117,117 @@ func bench(rounds: Int) {
         source.resume()
         return source
     }
-    func isCancelled() -> Bool { flag.lock(); defer { flag.unlock() }; return cancelled }
+    engine.prepare(answerTimeout: answerTimeout)
+    body { flag.lock(); defer { flag.unlock() }; return cancelled }
+    let stuck = engine.restoreAndVerify(home)
+    engine.finish()
+    signals.forEach { $0.cancel() }
+    return stuck
+}
+
+func confirmRestored(_ stuck: [Move]) {
+    guard stuck.isEmpty else {
+        fail("\(stuck.count) windows did not go back (\(Set(stuck.map(\.worker.name)).sorted().joined(separator: ", "))). Run: tabtile restore")
+    }
+    do { try Journal.remove(at: Journal.defaultURL) } catch { fail("Could not clear saved positions: \(error)") }
+    print("All windows are back where they were.")
+}
+
+func describe(_ point: CGPoint?) -> String {
+    point.map { "\(Int($0.x)),\(Int($0.y))" } ?? "no answer"
+}
+
+func describe(_ size: CGSize) -> String { "\(Int(size.width))x\(Int(size.height))" }
+
+func describe(_ rect: CGRect) -> String { "\(describe(rect.size)) at \(describe(rect.origin))" }
+
+struct ParkReading {
+    let move: Move
+    let immediately: CGPoint?
+    let settled: CGPoint?
+}
+
+func parktest() {
+    let engine = discoverForMoving()
+    let areas = Engine.displayAreas
+    let displays = areas.map(\.bounds)
+    guard !displays.isEmpty else { fail("Found no displays.") }
+    let home = engine.workers.flatMap { worker in
+        worker.windows.map { Move(worker: worker, window: $0, target: $0.frame.origin) }
+    }
+
+    for (index, area) in areas.enumerated() {
+        print("Display \(index + 1): full \(describe(area.bounds)), usable \(describe(area.usable))")
+    }
+    print("Dock: \(Engine.dockDescription)")
+    print("Parking \(home.count) windows in \(ParkTarget.allCases.count) places. Ctrl-C stops and restores.")
+
+    var readings: [ParkTarget: [ParkReading]] = [:]
+    let stuck = movingSafely(engine, home: home, answerTimeout: 1) { isCancelled in
+        for target in ParkTarget.allCases where !isCancelled() {
+            let moves = home.map {
+                Move(worker: $0.worker, window: $0.window,
+                     target: target.origin(for: $0.window.frame, displays: areas))
+            }
+            _ = engine.perform(moves, limit: 3)
+            let immediately = engine.currentOrigins(moves)
+            Thread.sleep(forTimeInterval: 0.25)
+            let settled = engine.currentOrigins(moves)
+            readings[target] = moves.map {
+                ParkReading(move: $0, immediately: immediately[$0.window.id], settled: settled[$0.window.id])
+            }
+            _ = engine.perform(home, limit: 3)
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+    }
+
+    var visibleAreas: [ParkTarget: [UInt32: CGFloat]] = [:]
+    for target in ParkTarget.allCases {
+        guard let rows = readings[target] else { continue }
+        print("\n\(target.rawValue)")
+        print("\(pad("App", 24)) \(pad("Size", 10)) \(pad("Asked", 11)) \(pad("Right away", 11)) \(pad("After 250ms", 11)) Showing")
+        for row in rows {
+            let size = row.move.window.frame.size
+            let shown = row.settled.map { Parking.visibleSize(CGRect(origin: $0, size: size), displays) }
+            if let settled = row.settled {
+                visibleAreas[target, default: [:]][row.move.window.id] =
+                    Parking.visibleArea(CGRect(origin: settled, size: size), displays)
+            }
+            print("\(pad(row.move.worker.name, 24)) \(pad(describe(size), 10)) \(pad(describe(row.move.target), 11)) "
+                + "\(pad(describe(row.immediately), 11)) \(pad(describe(row.settled), 11)) \(shown.map(describe) ?? "unknown")")
+        }
+    }
+
+    if readings.count == ParkTarget.allCases.count {
+        let totals = ParkComparison.totals(visibleAreas)
+        let compared = ParkComparison.windowsAnsweredEverywhere(visibleAreas).count
+        print("\nTotal still showing, for the \(compared) of \(home.count) windows that answered every time")
+        for total in totals { print("\(pad(total.target.rawValue, 28)) \(Int(total.visibleArea)) square points") }
+        let best = ParkComparison.best(totals)
+        print("Least showing: \(best.isEmpty ? "unknown" : best.map(\.rawValue).joined(separator: " = "))")
+        print("Area behind the Dock counts as showing.")
+    } else {
+        print("\nStopped early, so there is no comparison.")
+    }
+    confirmRestored(stuck)
+}
+
+func bench(rounds: Int) {
+    let engine = discoverForMoving()
+    let displays = Engine.displays
+
+    var home: [[Move]] = [[], []]
+    var parked: [[Move]] = [[], []]
+    for (index, worker) in engine.workers.enumerated() {
+        for window in worker.windows {
+            home[index % 2].append(Move(worker: worker, window: window, target: window.frame.origin))
+            parked[index % 2].append(Move(worker: worker, window: window,
+                                          target: Parking.origin(for: window.frame, displays: displays)))
+        }
+    }
+    let everything = home[0] + home[1]
 
     print("Switching \(everything.count) windows in \(engine.workers.count) apps, \(rounds) rounds. Ctrl-C stops and restores.")
-    engine.prepare()
     var parkingNotes: [pid_t: String] = [:]
     func parkAndCheck(_ moves: [Move]) {
         _ = engine.perform(moves, limit: 1)
@@ -137,33 +237,30 @@ func bench(rounds: Int) {
             parkingNotes[move.worker.pid] = parkingNote(move, landed: origins[move.window.id], displays: displays)
         }
     }
-    parkAndCheck(parked[0])
-    _ = engine.perform(home[0], limit: 1)
-    parkAndCheck(parked[1])
-
     var visible: [Double] = []
     var total: [Double] = []
     var perApp: [pid_t: [Double]] = [:]
     var trouble: [pid_t: Int] = [:]
-    var current = 0
-    for _ in 0..<rounds where !isCancelled() {
-        let next = 1 - current
-        let show = engine.perform(home[next], limit: 0.1)
-        let hide = engine.perform(parked[current], limit: 0.1)
-        visible.append(show.milliseconds)
-        total.append(show.milliseconds + hide.milliseconds)
-        for app in show.apps + hide.apps {
-            perApp[app.pid, default: []].append(app.milliseconds)
-            if app.failures > 0 { trouble[app.pid, default: 0] += 1 }
+    let stuck = movingSafely(engine, home: everything) { isCancelled in
+        parkAndCheck(parked[0])
+        _ = engine.perform(home[0], limit: 1)
+        parkAndCheck(parked[1])
+        var current = 0
+        for _ in 0..<rounds where !isCancelled() {
+            let next = 1 - current
+            let show = engine.perform(home[next], limit: 0.1)
+            let hide = engine.perform(parked[current], limit: 0.1)
+            visible.append(show.milliseconds)
+            total.append(show.milliseconds + hide.milliseconds)
+            for app in show.apps + hide.apps {
+                perApp[app.pid, default: []].append(app.milliseconds)
+                if app.failures > 0 { trouble[app.pid, default: 0] += 1 }
+            }
+            for pid in show.late + hide.late { trouble[pid, default: 0] += 1 }
+            current = next
+            Thread.sleep(forTimeInterval: 0.15)
         }
-        for pid in show.late + hide.late { trouble[pid, default: 0] += 1 }
-        current = next
-        Thread.sleep(forTimeInterval: 0.15)
     }
-
-    let stuck = engine.restoreAndVerify(everything)
-    engine.finish()
-    signals.forEach { $0.cancel() }
 
     print("\n\(pad("Milliseconds", 28))   median      p95      max")
     if let v = Stats(visible) { print("\(pad("New tab in place", 28)) \(ms(v.median)) \(ms(v.p95)) \(ms(v.max))") }
@@ -176,7 +273,6 @@ func bench(rounds: Int) {
         if let parkingNote = parkingNotes[worker.pid] { note += "  " + parkingNote }
         print("\(pad(worker.name, 28)) \(ms(stats.median)) \(ms(stats.p95)) \(ms(stats.max))\(note)")
     }
-    // Apps that never answered inside the limit have no timing row.
     for worker in engine.workers where perApp[worker.pid] == nil && trouble[worker.pid] != nil {
         print("\(pad(worker.name, 28)) never answered in time")
     }
@@ -185,11 +281,7 @@ func bench(rounds: Int) {
     }
     print("Times are when apps confirmed the move, not when the screen redrew.")
 
-    guard stuck.isEmpty else {
-        fail("\(stuck.count) windows did not go back (\(Set(stuck.map(\.worker.name)).sorted().joined(separator: ", "))). Run: tabtile restore")
-    }
-    do { try Journal.remove(at: Journal.defaultURL) } catch { fail("Could not clear saved positions: \(error)") }
-    print("All windows are back where they were.")
+    confirmRestored(stuck)
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -197,6 +289,7 @@ switch arguments.first {
 case "doctor": doctor()
 case "list": list()
 case "restore": restore()
+case "parktest": parktest()
 case "bench":
     if arguments.count == 1 {
         bench(rounds: 20)

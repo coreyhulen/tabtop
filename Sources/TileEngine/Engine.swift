@@ -44,6 +44,20 @@ public final class Engine {
         return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
+    public static var displayAreas: [DisplayArea] {
+        let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+        return NSScreen.screens.map { screen in
+            DisplayArea(bounds: DisplayArea.topLeftOrigin(fromAppKit: screen.frame, primaryHeight: primaryHeight),
+                        usable: DisplayArea.topLeftOrigin(fromAppKit: screen.visibleFrame, primaryHeight: primaryHeight))
+        }
+    }
+
+    public static var dockDescription: String {
+        let dock = UserDefaults(suiteName: "com.apple.dock")
+        let position = dock?.string(forKey: "orientation") ?? "bottom"
+        return position + (dock?.bool(forKey: "autohide") == true ? ", hides automatically" : "")
+    }
+
     public static var isAeroSpaceRunning: Bool {
         NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "bobko.aerospace" }
     }
@@ -72,10 +86,9 @@ public final class Engine {
         found.filter { worker in !workers.contains { $0 === worker } }.forEach { $0.stop() }
     }
 
-    /// Runs around a set of moves. Uses the short timeout so a stuck app fails fast.
-    public func prepare() {
+    public func prepare(answerTimeout: Float = 0.1) {
         runOnAll { $0.suspendEnhancedUI() }
-        AX.setGlobalTimeout(0.1)
+        AX.setGlobalTimeout(answerTimeout)
     }
 
     public func finish() {

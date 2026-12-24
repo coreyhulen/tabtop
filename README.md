@@ -11,8 +11,9 @@ and a tool that times it on your real apps.
     swift build -c release
     .build/release/tabtile doctor
     .build/release/tabtile bench
+    .build/release/tabtile parktest
 
-Quit AeroSpace before `bench`. Your windows will jump around for a few seconds, then
+Quit AeroSpace before `bench` or `parktest`. Your windows will jump around for a few seconds, then
 go back. If anything goes wrong, run `.build/release/tabtile restore`.
 
 The terminal app you run it from needs Accessibility permission. `doctor` tells you.
