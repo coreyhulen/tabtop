@@ -86,8 +86,9 @@ Change how a tab arranges its windows.
 Choose where apps open.
 
 - `tabtop app list`: List the rules that decide where apps open.
-- `tabtop app assign <app> [tab] [--number <number>] [--title <title>]`: Open all of an app's windows in a tab. With --number or --title, move that rule instead.
-- `tabtop app assign-window <app> [tab] [--window <window>]`: Open one window of an app in a tab.
+- `tabtop app assign <app> [tab] [--number <number>] [--title <title>] [--area <area>]`: Open all of an app's windows in a tab. With --number, only the first, second or later window it opens. With --title, move that rule.
+- `tabtop app assign-window <app> [tab] [--window <window>] [--area <area>]`: Open one window of an app in a tab.
+- `tabtop app area <app> <area> --number <number>`: Choose the area where one window of an app opens in its tab.
 - `tabtop app title-rule <app> <text> [tab]`: Open an app's windows in a tab when their title contains some text.
 - `tabtop app unassign <app> [--number <number>] [--title <title>]`: Remove an app's rule for all windows, or one rule with --number or --title.
 - `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
@@ -181,7 +182,7 @@ What AI apps can use. Several take an `operation`.
 - `edit_groups`: Make and change tab groups. Operations: `new`, `add`, `remove`, `new_tab`, `rename`, `color`, `icon`, `select`, `collapse`, `expand`, `move`, `send`, `ungroup`. Same as `tabtop group new`, `tabtop group add`, `tabtop group remove`, `tabtop group new-tab`, `tabtop group rename`, `tabtop group color`, `tabtop group icon`, `tabtop group select`, `tabtop group collapse`, `tabtop group expand`, `tabtop group move`, `tabtop group send`, `tabtop group ungroup`.
 - `edit_windows`: Move and arrange windows. Operations: `focus`, `swap`, `send`, `new_tab`, `float`, `tile`, `maximize`, `unmaximize`, `fill`, `unfill`, `frame`. Same as `tabtop window focus`, `tabtop window swap`, `tabtop window send`, `tabtop window new-tab`, `tabtop window float`, `tabtop window tile`, `tabtop window maximize`, `tabtop window unmaximize`, `tabtop window fill`, `tabtop window unfill`, `tabtop window frame`.
 - `edit_layout`: Change a tab's layout. Operations: `set`, `next`, `order`, `even`, `gap`, `widths`, `heights`, `new_windows`, `apply_defaults`. Same as `tabtop layout set`, `tabtop layout next`, `tabtop layout order`, `tabtop layout even`, `tabtop layout gap`, `tabtop layout widths`, `tabtop layout heights`, `tabtop layout new-windows`, `tabtop layout apply-defaults`.
-- `edit_app_rules`: Choose where apps open. Operations: `app_assign`, `app_assign_window`, `app_title_rule`, `app_always_float`, `app_switch`, `app_unassign`, `window_always_float`. Same as `tabtop app assign`, `tabtop app assign-window`, `tabtop app title-rule`, `tabtop app always-float`, `tabtop app switch`, `tabtop app unassign`, `tabtop window always-float`.
+- `edit_app_rules`: Choose where apps open. Operations: `app_assign`, `app_assign_window`, `app_area`, `app_title_rule`, `app_always_float`, `app_switch`, `app_unassign`, `window_always_float`. Same as `tabtop app assign`, `tabtop app assign-window`, `tabtop app area`, `tabtop app title-rule`, `tabtop app always-float`, `tabtop app switch`, `tabtop app unassign`, `tabtop window always-float`.
 - `show_desktop`: Show or hide the desktop. Operations: `show`, `hide`, `toggle`. Same as `tabtop desktop show`, `tabtop desktop hide`, `tabtop desktop toggle`.
 - `change_settings`: Change a setting. Same as `tabtop settings set`.
 - `change_shortcuts`: Change keyboard shortcuts. Operations: `set`, `clear`, `reset`. Same as `tabtop shortcuts set`, `tabtop shortcuts clear`, `tabtop shortcuts reset`.

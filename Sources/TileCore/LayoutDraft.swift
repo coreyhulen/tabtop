@@ -55,6 +55,16 @@ public struct LayoutDraft: Equatable {
         if case .floatRule = rule { floats = [:] }
     }
 
+    public mutating func reserve(_ area: Int?, for rule: AppRule, window: WindowID?, from preview: LayoutPreview) {
+        rules.append(.setRuleArea(rule, area))
+        guard let area, let window else { return }
+        floats[window] = nil
+        guard places != nil else { return }
+        var new = Self.without(window, preview.places)
+        if new.count < preview.kind.capacity { new.insert([window], at: min(area - 1, new.count)) } else { new[min(area, new.count) - 1].append(window) }
+        places = new
+    }
+
     public mutating func float(_ window: WindowID, from preview: LayoutPreview) {
         places = Self.without(window, preview.places)
         floats[window] = true

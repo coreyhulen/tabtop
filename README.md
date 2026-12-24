@@ -59,7 +59,8 @@ You need Xcode. Only Xcode 26.2 has been tried. In Terminal:
     cd tabtop
     make run
 
-This builds `dist/Tabtop.app` and opens it. To keep Tabtop, use `make install` instead, which copies it to your Applications
+This builds `dist/Tabtop.app`, quits any Tabtop that is running and opens the new one. If the build fails, the running one
+stays open. To keep Tabtop, use `make install` instead, which copies it to your Applications
 folder, and open it from there.
 
 `make` lists every command. These options go after a command, as in `make app CONFIG=debug SIGN=adhoc`:
@@ -71,8 +72,9 @@ folder, and open it from there.
 | `ARCH` | `native` for this Mac, `arm64` for Apple silicon, `x86_64` for Intel, or `universal` for both |
 | `DEST` | The folder for `make install` and `make uninstall` |
 
-The Intel version builds, but nobody has run it. No command replaces or deletes a Tabtop that is running. Quit it from its
-menu bar icon first.
+The Intel version builds, but nobody has run it. `make run` quits a running Tabtop, wherever it was opened from,
+which puts your windows back. If it has not quit after 40 seconds, `make run` forces it to and says so. No other command
+replaces or deletes a Tabtop that is running. Quit it from its menu bar icon first.
 
 ### The Accessibility permission
 

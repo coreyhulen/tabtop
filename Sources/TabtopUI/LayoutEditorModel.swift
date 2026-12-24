@@ -33,6 +33,7 @@ final class LayoutEditorModel: ObservableObject {
         let label: String
         let switches: Bool
         let floats: Bool
+        let area: Int?
         var id: AppRule { rule }
     }
 
@@ -353,16 +354,39 @@ final class LayoutEditorModel: ObservableObject {
             let label: String
             switch row.rule {
             case .all: label = app
-            case .window(_, let number): label = "\(app), window \(number)"
+            case .window(_, let number): label = "\(app), window \(number)" + (row.area.map { " · \(preview.kind.areaTitle($0))" } ?? "")
             case .title(_, let text): label = "\(app): “\(text.shortened(to: 24))”"
             }
-            return Rule(rule: row.rule, label: label, switches: row.switches, floats: row.floats)
+            return Rule(rule: row.rule, label: label, switches: row.switches, floats: row.floats, area: row.area)
         }
     }
 
     func act(_ action: Action) { change { $0.change(action) } }
     var addableApps: [MenuApp] { apps.filter { desk.workspaces.appRules[$0.bundleID] != tab } }
     func assign(_ app: MenuApp) { act(.assignApp(app.bundleID, to: tab)) }
+    func assignNextWindow(_ app: MenuApp) { act(.addWindowRule(app.bundleID, to: tab)) }
+
+    func setArea(_ area: Int?, for rule: AppRule) {
+        guard case .window(let app, let number) = rule else { return }
+        let shown = preview
+        let window = desk.workspaces.slots(for: app).first { $0.number == number }?.window
+        change { $0.reserve(area, for: rule, window: window.flatMap { windows.contains($0) && canMove($0) ? $0 : nil }, from: shown) }
+        say(area.map { "\(look(app).name), window \(number), opens in area \($0)." } ?? "\(look(app).name), window \(number), opens wherever there is room.")
+    }
+
+    func area(of window: WindowID) -> Int? { preview.tile(of: window).map { $0.slot + 1 } }
+    func alwaysOpensInThisArea(_ window: WindowID) -> Bool {
+        guard alwaysOpensHere(window), let area = area(of: window) else { return false }
+        return desk.workspaces.slot(of: window)?.slot.area.map { min($0, preview.tiles.count) } == area
+    }
+
+    func toggleAlwaysOpensInThisArea(_ window: WindowID) {
+        let area = alwaysOpensInThisArea(window) ? nil : area(of: window)
+        if !alwaysOpensHere(window) { act(.assignWindow(window, to: tab)) }
+        guard let (app, slot) = desk.workspaces.slot(of: window) else { return }
+        setArea(area, for: .window(app, number: slot.number))
+    }
+
     func addTitleRule(_ app: String, _ text: String) { act(.addTitleRule(app, contains: text, to: tab)) }
     func alwaysFloats(_ window: WindowID) -> Bool { desk.alwaysFloats(window) }
     func alwaysFloatsAll(_ window: WindowID) -> Bool { desk.records[window].map { desk.workspaces.floats(.all($0.info.bundleID)) } ?? false }

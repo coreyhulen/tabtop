@@ -2,14 +2,6 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 
-if [ $# -eq 0 ]; then
-    if pgrep -x -U "$(id -u)" Tabtop >/dev/null; then
-        echo "Tabtop is running. Quit it from its menu bar icon first, so that your windows go back." >&2
-        exit 1
-    fi
-    exit 0
-fi
-
 executable="$1/Contents/MacOS/Tabtop"
 [ -e "$executable" ] || exit 0
 full="$(cd "$(dirname "$executable")" && pwd -P)/Tabtop"
