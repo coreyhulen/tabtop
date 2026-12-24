@@ -18,7 +18,7 @@ WORK := --scratch-path .build/work
 help:
 	@echo "make build         Build without making the app"
 	@echo "make app           Build dist/Tabtop.app and sign it"
-	@echo "make run           Build dist/Tabtop.app and open it"
+	@echo "make run           Build dist/Tabtop.app, quit the Tabtop that is running and open the new one"
 	@echo "make install       Build it and copy it to DEST"
 	@echo "make uninstall     Remove the copy in DEST and keep saved tabs and settings"
 	@echo "make test          Run every test, or those that match FILTER"
@@ -44,8 +44,7 @@ app:
 	$(QUIET)scripts/build-app.sh
 
 run:
-	$(QUIET)scripts/stop-if-running.sh
-	$(QUIET)scripts/build-app.sh
+	$(QUIET)scripts/build-app.sh --quit-running
 	$(QUIET)open dist/Tabtop.app
 
 install:
