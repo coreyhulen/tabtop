@@ -33,7 +33,7 @@ public enum Help {
                 + "\n\nMore: tabtop \(path[0]) <command> --help"
         }
         let rows = topics().map { topic in (topic, topicSummaries[topic] ?? Commands.all.first { $0.path == [topic] }?.summary ?? "") }
-        return "Control Tabtop from the command line.\n\nUsage: tabtop <command> [--json]\n\n\(table(rows))\n\nMore: tabtop <command> --help\nExit codes: \(exitCodes)."
+        return "Control Tabtop, a tile manager for Mac, from the command line.\n\nUsage: tabtop <command> [--json]\n\n\(table(rows))\n\nMore: tabtop <command> --help\nExit codes: \(exitCodes)."
     }
 
     public static var markdown: String {

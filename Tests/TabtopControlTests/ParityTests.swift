@@ -98,6 +98,12 @@ final class ParityTests: XCTestCase {
         for path in ["LICENSE.txt", "README.md", "scripts/build-app.sh"] { XCTAssertTrue(try text(path).contains(About.author), path) }
     }
 
+    func testTheAppAndItsPagesDescribeTabtopTheSameWay() throws {
+        XCTAssertTrue(About.summary.contains("tile manager"))
+        XCTAssertTrue(try text("Sources/TabtopUI/SettingsViews.swift").contains("About.summary"))
+        for path in ["README.md", "AGENTS.md", "_config.yml"] { XCTAssertTrue(try text(path).contains(About.summary), path) }
+    }
+
     func testLinksAndPicturesInTheDocsExist() throws {
         let docs = try FileManager.default.contentsOfDirectory(atPath: Self.root.appendingPathComponent("docs").path).filter { $0.hasSuffix(".md") }.map { "docs/" + $0 }
         for path in docs + ["README.md", "AGENTS.md"] {

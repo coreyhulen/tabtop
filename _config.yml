@@ -1,5 +1,6 @@
 title: Tabtop
-description: A Mac workspace manager whose workspaces look and act like Chrome tabs.
+tagline: Tile manager for Mac
+description: A tile manager for Mac whose workspaces look and act like Chrome tabs. A free, open source tiling window manager for macOS.
 author: Corey Hulen
 theme: jekyll-theme-primer
 exclude:

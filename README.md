@@ -2,7 +2,7 @@
 
 # Tabtop
 
-A Mac workspace manager whose workspaces look and act like Chrome tabs.
+A tile manager for Mac whose workspaces look and act like Chrome tabs.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/desktop-dark.png">
@@ -11,8 +11,12 @@ A Mac workspace manager whose workspaces look and act like Chrome tabs.
 
 *Tabtop drawn with made-up windows.*
 
-Tabtop puts a strip along the top of each display, with your tab groups and single tabs in one row and the tabs of a group below. Each tab holds a set of windows, arranged side by side. Click a
+Tabtop is a tiling window manager for macOS. It puts a strip along the top of each display, with your tab groups and single tabs in one row and the tabs of a group below. Each tab holds a set of windows, arranged side by side. Click a
 tab and its windows appear, and the others move out of the way.
+
+<img src="docs/images/demo.gif" alt="Tabs being clicked to switch windows, a border dragged to resize, two windows swapped, and a window dropped on a tab" width="960">
+
+*An animation of Tabtop, drawn with made-up content.*
 
 **This is early software. Use it at your own risk.** It has been used on very few Macs, so save your work before you try it.
 It comes with no warranty, and its author is not responsible for anything it does or any damage or loss it causes. The
@@ -43,7 +47,7 @@ The [guide](docs/guide.md) explains each of these.
 ## What you need
 
 - macOS 14 or later. It has only been run on macOS 15 on Apple silicon.
-- No other window manager running. Tabtop waits until AeroSpace has quit.
+- No other tile manager or window manager running. Tabtop waits until AeroSpace has quit.
 
 ## Install
 
