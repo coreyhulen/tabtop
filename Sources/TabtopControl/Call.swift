@@ -272,7 +272,7 @@ public struct Call {
         let members = workspaces.members(of: id)
         let display = members.first.flatMap { workspaces.strip(holding: $0)?.display }
         return .object([
-            "id": .string(id.uuidString), "name": .string(group.name), "color": .string(group.color.name), "icon": JSONValue(group.icon),
+            "id": .string(id.uuidString), "name": .string(group.name), "color": JSONValue(group.color?.name), "icon": JSONValue(group.icon),
             "isShown": .bool(display.map { workspaces.shownGroup(on: $0) == id } ?? false), "tabs": .array(members.map { .string($0.uuidString) }), "count": JSONValue(members.count),
             "display": JSONValue(display),
         ])

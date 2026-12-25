@@ -35,7 +35,7 @@ public enum Action: Equatable {
     case renameTab(TabID, String), colorTab(TabID, TabColor?), iconTab(TabID, String?)
     case placeTab(TabID, TabSpot), nudgeTab(TabID, by: Int), sendTab(TabID, to: DisplayID)
     case newGroup(TabID), joinGroup(TabID, GroupID), leaveGroup(TabID)
-    case renameGroup(GroupID, String), colorGroup(GroupID, TabColor), iconGroup(GroupID, String?)
+    case renameGroup(GroupID, String), colorGroup(GroupID, TabColor?), iconGroup(GroupID, String?)
     case moveGroup(GroupID, to: Int), sendGroup(GroupID, to: DisplayID), ungroup(GroupID), closeGroup(GroupID)
     case focusWindow(WindowID), dropWindow(WindowID, DropTarget), floatWindow(WindowID, Bool), maximizeWindow(WindowID, Bool)
     case fillScreen(WindowID, Bool)

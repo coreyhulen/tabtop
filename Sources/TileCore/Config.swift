@@ -135,7 +135,7 @@ extension Desk {
             })
         }
         config.groups = workspaces.strips.flatMap { workspaces.groups(on: $0.display) }.map {
-            Config.Group(id: $0.id.uuidString, name: $0.name.isEmpty ? nil : $0.name, color: $0.color.name, icon: $0.icon)
+            Config.Group(id: $0.id.uuidString, name: $0.name.isEmpty ? nil : $0.name, color: $0.color?.name ?? TabColor.none, icon: $0.icon)
         }
         config.rules = workspaces.rules.map { row in
             var rule = Config.Rule(app: row.rule.bundleID, tab: row.tab?.uuidString, floats: row.floats)
@@ -158,8 +158,8 @@ extension Desk {
             guard Config.gaps.contains(value) else { throw fail("Gaps go from 0 to \(Int(Config.gaps.upperBound)) points.") }
             return value
         }
-        func color(_ text: String) throws -> TabColor {
-            guard let color = TabColor(text: text) else { throw fail("“\(text)” is not a color. Use a built-in name or #RRGGBB.") }
+        func color(_ text: String) throws -> TabColor? {
+            guard let color = TabColor.orNone(text: text) else { throw fail("“\(text)” is not a color. Use a built-in name, #RRGGBB or none.") }
             return color
         }
         func name(_ text: String?) throws -> String {
@@ -197,7 +197,7 @@ extension Desk {
                 guard groupIDs[group.id] == nil else { throw fail("Two groups have the id “\(group.id)”.") }
                 let id = UUID(uuidString: group.id) ?? UUID()
                 groupIDs[group.id] = id
-                var new = TabGroup(id: id, color: try group.color.map(color) ?? .steel)
+                var new = TabGroup(id: id, color: try group.color.map(color) ?? TabColor.steel)
                 new.name = try name(group.name)
                 new.icon = group.icon
                 newGroups.append(new)
@@ -215,7 +215,7 @@ extension Desk {
                     guard !workspaces.isOther(id) else { throw fail("Other cannot be a normal tab.") }
                     tabIDs[wanted.id] = id
                     let named = try name(wanted.name)
-                    var tab = Tab(id: id, name: named.isEmpty ? Tab.defaultName : named, color: try wanted.color.map(color), icon: wanted.icon)
+                    var tab = Tab(id: id, name: named.isEmpty ? Tab.defaultName : named, color: try wanted.color.flatMap(color), icon: wanted.icon)
                     if let group = wanted.group {
                         guard let known = groupIDs[group] else { throw fail("The tab “\(named.isEmpty ? wanted.id : named)” is in a group that is not listed.") }
                         tab.group = known

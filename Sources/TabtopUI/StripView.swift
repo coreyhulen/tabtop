@@ -55,11 +55,8 @@ enum StripAction {
 
 extension TabColor {
     var nsColor: NSColor { rgb.nsColor }
-    var chipTextColor: NSColor { rgb.textColor.nsColor }
 
     func visible(on background: NSColor) -> NSColor { RGB(background).map { rgb.visible(on: $0).nsColor } ?? nsColor }
-
-    func needsOutline(on background: NSColor) -> Bool { RGB(background).map { rgb.contrast(with: $0) < 1.6 } ?? false }
 }
 
 final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
@@ -365,14 +362,21 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if isHovered && !isSelected { drawHover(in: frame) }
         if isDropTarget(group, tabs) { drawDropTarget(frame.insetBy(dx: 1, dy: 1)) }
         let area = frame.insetBy(dx: 5, dy: 0)
-        let shade = group.color.visible(on: isSelected ? barColor : topRowColor)
-        let showsEmoji = group.icon.map(IconCatalog.isEmoji) ?? false
-        if group.name.isEmpty, !showsEmoji {
+        let ink = isSelected ? textColor : quietTextColor
+        let tint = group.color?.visible(on: isSelected ? barColor : topRowColor) ?? ink
+        if group.name.isEmpty {
             let place = CGRect(x: area.midX - 8, y: area.midY - 8, width: 16, height: 16)
-            if !drawArt(group.icon, in: place, size: 12.5, color: shade) { drawDot(in: place, size: 10, color: shade) }
+            if !drawArt(group.icon, in: place, size: 12.5, color: tint) { drawDot(in: place, size: 10, color: tint) }
         } else {
-            drawPill(group, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16), on: isSelected ? barColor : topRowColor)
+            drawNameAndIcon(group, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16), ink, tint)
         }
+        if !isSelected, let color = group.color { drawColorLine(color, in: frame, on: topRowColor) }
+    }
+
+    private func drawColorLine(_ color: TabColor, in frame: CGRect, on background: NSColor) {
+        color.visible(on: background).setFill()
+        let line = CGRect(x: frame.minX + 10, y: frame.maxY - 2, width: max(frame.width - 20, 6), height: 2)
+        NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
     }
 
     private func drawLabel(_ name: String, in place: CGRect, color: NSColor) {
@@ -385,24 +389,17 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         ]).draw(with: place, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
-    private func drawPill(_ group: TabGroup, in pill: CGRect, on background: NSColor) {
-        group.color.nsColor.setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
-        if group.color.needsOutline(on: background) {
-            group.color.visible(on: background).setStroke()
-            NSBezierPath(roundedRect: pill.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5).stroke()
-        }
-        let textColor = group.color.chipTextColor
-        var place = CGRect(x: pill.minX + 4, y: pill.minY + 1, width: pill.width - 8, height: 14)
+    private func drawNameAndIcon(_ group: TabGroup, in area: CGRect, _ ink: NSColor, _ tint: NSColor) {
+        var place = CGRect(x: area.minX + 4, y: area.minY + 1, width: area.width - 8, height: 14)
         if let icon = group.icon {
-            let hasRoomForText = pill.width >= TabGroup.iconSpace + 22
-            let spot = CGRect(x: hasRoomForText ? pill.minX + 4 : pill.midX - 7, y: pill.minY + 1, width: 14, height: 14)
-            if !drawArt(icon, in: spot, size: 10.5, color: textColor) { drawDot(in: spot, size: 7, color: textColor) }
+            let hasRoomForText = area.width >= TabGroup.iconSpace + 22
+            let spot = CGRect(x: hasRoomForText ? area.minX + 4 : area.midX - 7, y: area.minY + 1, width: 14, height: 14)
+            if !drawArt(icon, in: spot, size: 10.5, color: tint) { drawDot(in: spot, size: 7, color: tint) }
             guard hasRoomForText else { return }
             place.origin.x += TabGroup.iconSpace + 1
             place.size.width -= TabGroup.iconSpace + 1
         }
-        drawLabel(group.name, in: place, color: textColor)
+        drawLabel(group.name, in: place, color: ink)
     }
 
     private func drawDot(in frame: CGRect, size: CGFloat, color: NSColor) {
@@ -440,11 +437,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if showsClose {
             drawClose(look.closeButton(in: frame), isHovered: hit == .close(index), isActive: isActive)
         }
-        if let color = item.tab.color {
-            color.visible(on: isActive || isLifted ? activeColor : background).setFill()
-            let line = CGRect(x: frame.minX + 10, y: frame.maxY - 2, width: max(frame.width - 20, 6), height: 2)
-            NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
-        }
+        if let color = item.tab.color { drawColorLine(color, in: frame, on: isActive || isLifted ? activeColor : background) }
     }
 
     private func tabOutline(_ frame: CGRect, inset: CGFloat) -> NSBezierPath {

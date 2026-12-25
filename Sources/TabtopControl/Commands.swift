@@ -11,7 +11,7 @@ public enum Commands {
     private static let app = Parameter.argument("app", .app, "An app: its name or bundle id.")
     private static let display = Parameter.argument("display", .display, "A display: its number, name or id, or current.")
     private static let select = Parameter.flag("select", "Also switch to the tab.")
-    private static let color = Parameter.argument("color", .color, "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB.")
+    private static let color = Parameter.argument("color", .color, "\(TabColor.allCases.map(\.name).joined(separator: ", ")), #RRGGBB or none.")
     private static let icon = Parameter.argument("icon", .icon, "One emoji, a symbol name such as star.fill, or none.")
     private static let layouts = LayoutKind.allCases.map(\.word)
     private static let tabColumns = ["number", "name", "windows", "layout", "groupName", "color", "icon", "isCurrent"]
@@ -65,7 +65,7 @@ public enum Commands {
 
     private static func style(_ group: GroupID, _ color: TabColor?, _ icon: String?, _ call: Call) throws {
         if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
-        if let color { try call.act(.colorGroup(group, color)) }
+        if call.has("color") { try call.act(.colorGroup(group, color)) }
         try remember(color, call)
         if call.has("icon") { try call.act(.iconGroup(group, icon)) }
     }
@@ -158,18 +158,18 @@ public enum Commands {
             Answer(result: .array(call.groups.map { call.json(group: $0.id) }), message: "")
         },
         command("group new", "Put a tab in a new group. It gets a random emoji unless you add --icon.", [
-            tab, .option("name", .text, "The group's name."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."),
+            tab, .option("name", .text, "The group's name."), .option("color", .color, "Its color, or none."), .option("icon", .icon, "Its icon."),
         ], actions: [.newGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor]) { call in
-            let (tab, color, icon) = (try call.normalTab(), try call.color(), try call.icon())
+            let (tab, color, icon) = (try call.normalTab(), try call.color(allowsNone: true), try call.icon())
             guard let group = try call.act(.newGroup(tab)).group else { throw ControlError.refused("The group could not be made.") }
             try style(group, color, icon, call)
             return Answer(result: call.json(group: group), message: "Made a group with tab \(call.label(tab)).")
         },
         command("group new-with-tab", "Make a tab in a new group. The group gets a random emoji unless you add --icon.", [
-            .option("name", .text, "The group's name."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."),
+            .option("name", .text, "The group's name."), .option("color", .color, "Its color, or none."), .option("icon", .icon, "Its icon."),
             .option("display", .display, "Where to put it."), select,
         ], actions: [.newTabInNewGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor, .selectTab]) { call in
-            let (display, color, icon) = (call.has("display") ? try call.display() : nil, try call.color(), try call.icon())
+            let (display, color, icon) = (call.has("display") ? try call.display() : nil, try call.color(allowsNone: true), try call.icon())
             let made = try call.act(.newTabInNewGroup(on: display, selects: false))
             guard let tab = made.tab, let group = made.group else { throw ControlError.refused("The group could not be made.") }
             try style(group, color, icon, call)
@@ -190,8 +190,8 @@ public enum Commands {
             try onGroup(call, "Renamed the group.") { .renameGroup($0, call.text("name")!) }
         },
         command("group color", "Set a group's color.", [group, color], actions: [.colorGroup, .rememberColor]) { call in
-            let color = try call.color()!
-            let answer = try onGroup(call, "Colored the group.") { .colorGroup($0, color) }
+            let color = try call.color(allowsNone: true)
+            let answer = try onGroup(call, color == nil ? "Removed the group's color." : "Colored the group.") { .colorGroup($0, color) }
             try remember(color, call)
             return answer
         },

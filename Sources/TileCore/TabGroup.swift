@@ -9,14 +9,21 @@ public typealias GroupID = UUID
 public struct TabGroup: Codable, Equatable, Identifiable {
     public let id: GroupID
     public internal(set) var name = ""
-    public internal(set) var color: TabColor
+    private var savedColor: ColorOrNone
     public internal(set) var icon: String?
     private var isCollapsed = false
     var lastUsed: TabID?
 
-    init(id: GroupID = GroupID(), color: TabColor) {
+    private enum CodingKeys: String, CodingKey { case id, name, icon, isCollapsed, lastUsed, savedColor = "color" }
+
+    init(id: GroupID = GroupID(), color: TabColor?) {
         self.id = id
-        self.color = color
+        savedColor = ColorOrNone(color)
+    }
+
+    public internal(set) var color: TabColor? {
+        get { savedColor.color }
+        set { savedColor.color = newValue }
     }
 
     public static let iconSpace: CGFloat = 15
@@ -96,7 +103,7 @@ extension Workspaces {
     @discardableResult
     mutating func addToNewGroup(_ tab: TabID) -> GroupID? {
         guard strip(holding: tab)?.index(of: tab) != nil else { return nil }
-        let used = allGroups.map(\.color)
+        let used = allGroups.compactMap(\.color)
         let choices = TabColor.allCases.filter { $0 != .gunmetal }
         let color = choices.min { a, b in used.filter { $0 == a }.count < used.filter { $0 == b }.count }!
         var group = TabGroup(color: color)
@@ -125,7 +132,7 @@ extension Workspaces {
         editGroup(id) { $0.name = name.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    mutating func setGroupColor(_ color: TabColor, for id: GroupID) { editGroup(id) { $0.color = color } }
+    mutating func setGroupColor(_ color: TabColor?, for id: GroupID) { editGroup(id) { $0.color = color } }
     mutating func setGroupIcon(_ icon: String?, for id: GroupID) { editGroup(id) { $0.icon = icon } }
 
     mutating func ungroup(_ id: GroupID) {

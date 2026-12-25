@@ -174,7 +174,7 @@ Tabtop waits about a second after such an app launches, so its windows are match
 
 The strip has two rows of the same height. The top row holds your tab groups and the tabs that are in no group, in any order you
 like, with Other at the right end. The second row holds the tabs of one group, each with its own layout. A line in the group's
-color joins the two.
+color, or gray without one, joins the two.
 
 Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the strip for New Tab Group.
 A group has a name and a color. A new group gets a random emoji as its icon. Pick another, or No Icon, in its right-click menu.
@@ -188,6 +188,8 @@ Without a name or an icon it shows a dot.
 - Hold a tab over a group for a third of a second and the second row shows that group's tabs, so you can place the tab where you want.
 - Drag a group along the top row to move it, also past tabs. When its last tab leaves, the group is gone.
 - The top row shows whole names while it has room. Then the longest are shortened first.
+- A group's color shows as a line: around the group you see below, and under the others. Choose None in its Color menu for a plain
+  gray line around it and none under it, or run `tabtop group color Work none`.
 - Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
   and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
   stay in the menu. Where a color would be hard to see on the strip, its lines and icons are drawn darker or lighter.

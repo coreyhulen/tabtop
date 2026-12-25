@@ -106,6 +106,18 @@ final class TabGroupTests: XCTestCase {
         XCTAssertEqual(w.stripEntries(on: "A").map { $0.group?.id }, [nil, group, second, nil])
     }
 
+    func testAGroupWithoutAColorIsSavedSoThatOlderVersionsCanReadIt() throws {
+        var (w, group) = grouped(["2", "3"], of: 3)
+        w.setGroupColor(nil, for: group)
+        let data = try JSONEncoder().encode(w)
+        XCTAssertNil(try XCTUnwrap(JSONDecoder().decode(Workspaces.self, from: data).group(group)).color)
+        let saved = try JSONEncoder().encode(XCTUnwrap(w.group(group)))
+        struct OlderGroup: Decodable { let color: TabColor }
+        XCTAssertEqual(try JSONDecoder().decode(OlderGroup.self, from: saved).color, .gunmetal)
+        let next = try XCTUnwrap(w.addToNewGroup(id(w, "1")))
+        XCTAssertNotNil(w.group(next)?.color)
+    }
+
     func testTheSecondRowShowsTheGroupYouWereInLast() throws {
         var (w, first) = grouped(["2", "3"], of: 5)
         XCTAssertEqual(w.shownGroup(on: "A"), first)
@@ -349,7 +361,7 @@ final class LookTests: XCTestCase {
         let loaded = try reloaded(w)
         XCTAssertEqual(loaded, w)
         XCTAssertEqual(loaded.group(group)?.icon, "🚀")
-        XCTAssertEqual(loaded.group(group)?.color.custom?.hex, "#FF8000")
+        XCTAssertEqual(loaded.group(group)?.color?.custom?.hex, "#FF8000")
         XCTAssertEqual(loaded.settings.recentColors, [orange])
         let copy = w.addTab(after: tab, copying: tab)!
         XCTAssertEqual(w.tab(copy)?.color, orange)

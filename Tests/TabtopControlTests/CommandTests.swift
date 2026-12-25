@@ -90,7 +90,7 @@ final class CoverageTests: ControlTestCase {
         ["tab", "duplicate", "2", "--select"], ["tab", "send", "2", "2"],
         ["group", "new", "3", "--name", "N", "--color", "#111111", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
         ["group", "new-with-tab", "--name", "N", "--color", "#111111", "--icon", "star.fill", "--display", "2", "--select"],
-        ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "icon", "G", "🎉"],
+        ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "color", "G", "none"], ["group", "icon", "G", "🎉"],
         ["group", "select", "G"], ["group", "select", "G", "--number", "1"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
@@ -342,6 +342,17 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(tabNames, ["Z", "Y", "X"] + others)
         ok("group", "move", "Letters", "2")
         XCTAssertEqual(tabNames, [others[0], "Z", "Y", "X"] + others.dropFirst())
+    }
+
+    func testAGroupCanHaveNoColor() throws {
+        XCTAssertEqual(ok("group", "new", "1", "--name", "Plain", "--color", "none")["color"], .null)
+        XCTAssertEqual(ok("group", "color", "Plain", "red")["color"], "rust")
+        XCTAssertEqual(ok("group", "color", "Plain", "none")["color"], .null)
+        let config = host.desk.config
+        XCTAssertEqual(config.groups?.first?.color, "none")
+        ok("group", "color", "Plain", "red")
+        try host.desk.perform(.applyConfig(config))
+        XCTAssertNil(try XCTUnwrap(host.desk.workspaces.group(of: id(1))).color)
     }
 
     func testScriptsThatStillSetTheStripHeightAreToldItIsAlwaysCompact() {

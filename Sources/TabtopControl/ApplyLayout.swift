@@ -48,7 +48,7 @@ enum ApplyLayout {
     private static let place: JSONValue = ["type": ["integer", "array"], "items": ["type": "integer"], "minItems": 0, "maxItems": 50]
 
     private static let group = Schema.object([
-        "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB."),
+        "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")), #RRGGBB or none."),
         "icon": Schema.value(["string"], "One emoji, a symbol name or none."),
     ], required: ["group"])
 
@@ -175,9 +175,10 @@ enum ApplyLayout {
     private static func restyle(_ call: Call) throws {
         let group = try call.group()
         if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
-        if let color = try call.color() {
+        if call.has("color") {
+            let color = try call.color(allowsNone: true)
             try call.act(.colorGroup(group, color))
-            if color.custom != nil { try call.act(.rememberColor(color)) }
+            if let color, color.custom != nil { try call.act(.rememberColor(color)) }
         }
         if call.has("icon") { try call.act(.iconGroup(group, try call.icon())) }
     }

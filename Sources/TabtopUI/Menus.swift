@@ -110,7 +110,7 @@ enum ItemLook {
         }
     }
 
-    static func colorItems(current: TabColor?, recent: [TabColor], allowsNone: Bool = false, pick: @escaping () -> Void,
+    static func colorItems(current: TabColor?, recent: [TabColor], pick: @escaping () -> Void,
                            set: @escaping (TabColor?) -> Void) -> [NSMenuItem] {
         func item(_ color: TabColor) -> NSMenuItem {
             let item = ActionItem(color.title, checked: current == color) { set(color) }
@@ -118,7 +118,7 @@ enum ItemLook {
             return item
         }
         let customs = current.map { $0.custom == nil || recent.contains($0) ? recent : [$0] + recent } ?? recent
-        return (allowsNone ? [ActionItem("None", checked: current == nil) { set(nil) }] : [])
+        return [ActionItem("None", checked: current == nil) { set(nil) }]
             + TabColor.allCases.map(item)
             + [.separator()] + customs.map(item) + [ActionItem("Custom Color…", pick)]
     }
@@ -156,7 +156,7 @@ struct GroupMenuBuilder {
         var items: [NSMenuItem] = [
             ActionItem("Rename Group…", rename),
             submenu("Color", ItemLook.colorItems(current: group.color, recent: workspaces.settings.recentColors, pick: pickColor) { color in
-                if let color { act(.colorGroup(id, color)) }
+                act(.colorGroup(id, color))
             }),
             submenu("Icon", ItemLook.iconItems(none: "No Icon", current: group.icon, more: pickIcon) { icon in
                 act(.iconGroup(id, icon))
@@ -222,7 +222,7 @@ struct TabMenuBuilder {
         let others = displayNames.flatMap { workspaces.groups(on: $0.id) }.filter { $0.id != tab.group }
         if !others.isEmpty { items.append(submenu("Add Tab to Group", others.map { group in
             let item = ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act(.joinGroup(id, group.id)) }
-            item.image = group.color.dot
+            item.image = group.color?.dot
             return item
         })) }
         if tab.group != nil { items.append(ActionItem("Remove from Group") { act(.leaveGroup(id)) }) }

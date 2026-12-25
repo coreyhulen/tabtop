@@ -105,7 +105,7 @@ final class LookPickerTests: XCTestCase {
         let orange = TabColor(custom: RGB(red: 1, green: 0.5, blue: 0))
         let other = TabColor(custom: RGB(red: 0, green: 0.5, blue: 0))
         var picked: [TabColor?] = []
-        let colors = ItemLook.colorItems(current: orange, recent: [other], allowsNone: true, pick: {}) { picked.append($0) }
+        let colors = ItemLook.colorItems(current: orange, recent: [other], pick: {}) { picked.append($0) }
         XCTAssertEqual(colors.suffix(3).map(\.title), ["#FF8000", "#008000", "Custom Color…"])
         XCTAssertEqual(colors.filter { $0.state == .on }.map(\.title), ["#FF8000"])
         _ = colors[colors.count - 2].target?.perform(colors[colors.count - 2].action)

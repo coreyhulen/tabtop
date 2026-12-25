@@ -83,6 +83,10 @@ public struct TabColor: Hashable, Codable, CaseIterable {
         self = color
     }
 
+    public static let none = "none"
+
+    public static func orNone(text: String) -> TabColor?? { text.lowercased() == none ? .some(nil) : TabColor(text: text).map { .some($0) } }
+
     public var custom: RGB? { name.hasPrefix("#") ? rgb : nil }
 
     public init(from decoder: Decoder) throws {
@@ -92,5 +96,20 @@ public struct TabColor: Hashable, Codable, CaseIterable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(name)
+    }
+}
+
+struct ColorOrNone: Codable, Equatable {
+    var color: TabColor?
+
+    init(_ color: TabColor?) { self.color = color }
+
+    init(from decoder: Decoder) throws {
+        color = TabColor.orNone(text: try decoder.singleValueContainer().decode(String.self)) ?? .gunmetal
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(color?.name ?? TabColor.none)
     }
 }

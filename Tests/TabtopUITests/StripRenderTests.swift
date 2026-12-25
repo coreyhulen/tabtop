@@ -206,12 +206,17 @@ final class StripRenderTests: XCTestCase {
                 func isNear(_ a: RGB, _ b: RGB) -> Bool { max(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.08 }
                 let row = try XCTUnwrap(bitmap.colorAt(x: 1700, y: Int(StripLayout.rowHeight + 12) * 2))
                 let shownIndex = try XCTUnwrap(view.model.entries.firstIndex { $0.group?.id == view.model.shown })
-                let line = try XCTUnwrap(RGB(try XCTUnwrap(view.model.entries[shownIndex].group).color.visible(on: row)))
+                let line = try XCTUnwrap(RGB(try XCTUnwrap(view.model.entries[shownIndex].group?.color).visible(on: row)))
                 let y = StripLayout.rowHeight - 1
                 for index in 0..<2 {
                     let chip = layout.entry(index)
                     let place = "chip \(index), selected \(shownIndex), dark \(dark)"
-                    XCTAssertEqual(isNear(try color(chip.midX, y), line), index != shownIndex, "below \(place)")
+                    if index != shownIndex {
+                        let own = try XCTUnwrap(view.model.entries[index].group?.color)
+                        let bar = try XCTUnwrap(bitmap.colorAt(x: 1700, y: 20))
+                        XCTAssertTrue(isNear(try color(chip.midX, y), try XCTUnwrap(RGB(own.visible(on: bar)))), "below \(place)")
+                        XCTAssertTrue(isNear(try color(chip.minX + 4, y), line), "beside the line below \(place)")
+                    }
                     XCTAssertEqual(isNear(try color(chip.midX, chip.minY + 1), line), index == shownIndex, "top of \(place)")
                 }
                 XCTAssertTrue(isNear(try color(4, y), line))
@@ -238,12 +243,37 @@ final class StripRenderTests: XCTestCase {
         } }
     }
 
-    func testAnUnnamedGroupWithAnEmojiShowsItsColor() throws {
-        let view = strip(grouped(8, named: false))
-        let bitmap = try render(view, dark: true, to: "group-emoji-dark")
-        let chip = layout(of: view.model).entry(1)
-        let found = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(chip.midX - 8) * 2, y: Int(chip.midY * 2)))))
-        XCTAssertEqual(found.hex, view.model.entries[1].group?.color.rgb.hex)
+    func testAGroupsColorIsOnlyALineAndNoneShowsNoColor() throws {
+        for dark in [false, true] {
+            for named in [true, false] {
+                let view = strip(grouped(8, named: named))
+                let color = try XCTUnwrap(view.model.entries[1].group?.color)
+                let chip = layout(of: view.model).entry(1)
+                func colors(_ name: String) throws -> (behind: NSColor, line: NSColor) {
+                    let bitmap = try render(view, dark: dark, to: "group-\(name)-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
+                    func at(_ x: CGFloat, _ y: CGFloat) throws -> NSColor { try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))) }
+                    return (try at(chip.minX + 6, chip.midY), try at(chip.midX, chip.maxY - 1))
+                }
+                let colored = try colors("color")
+                let bar = colored.behind
+                XCTAssertEqual(RGB(colored.line)?.hex, RGB(color.visible(on: bar))?.hex)
+                let entries = view.model.entries
+                var plain = Workspaces(displays: ["A"])
+                while plain.strips[0].tabs.count < 8 { plain.addTab() }
+                view.model.entries = entries.map { entry in
+                    guard entry.group != nil else { return entry }
+                    let group = plain.addToNewGroup(plain.strips[0].tabs[entry.tabs.lowerBound].id)!
+                    plain.setGroupColor(nil, for: group)
+                    plain.renameGroup(group, to: entry.group!.name)
+                    return StripEntry(group: plain.group(group), tabs: entry.tabs)
+                }
+                view.model.shown = view.model.entries[0].group?.id
+                let none = try colors("none")
+                XCTAssertEqual(RGB(none.behind)?.hex, RGB(bar)?.hex)
+                let line = try XCTUnwrap(RGB(none.line))
+                XCTAssertLessThan(max(line.red, line.green, line.blue) - min(line.red, line.green, line.blue), 0.1)
+            }
+        }
     }
 
     func testCustomGroupColorsOutlineTheSelectedGroup() throws {
