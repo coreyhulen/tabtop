@@ -1041,20 +1041,19 @@ final class RandomUseTests: PlacementTestCase {
                 case 13: desk.setFloating(window, Bool.random())
                 case 14: if let rule = desk.rule(of: window) { desk.setFloats(rule, Bool.random()) }
                 case 15: desk.alwaysFloat(window, Bool.random())
-                case 16: desk.changeSettings { $0.autoCollapsesGroups.toggle() }
+                case 16: desk.changeSettings { $0.flashesShortcuts.toggle() }
                 case 17: if let rule = desk.workspaces.rules.randomElement()?.rule { desk.removeRule(rule) }
                 case 18, 19:
                     var drag = WindowDrag(window: window)
                     let area = desk.displays.randomElement()!
-                    let point = CGPoint(x: .random(in: area.bounds.minX..<area.bounds.maxX), y: area.usable.minY + .random(in: -20..<20))
+                    let point = CGPoint(x: .random(in: area.bounds.minX..<area.bounds.maxX), y: area.usable.minY + .random(in: -StripLayout.compactHeight..<20))
                     drag.update(pointer: point, desk: desk, now: now)
                     drag.update(pointer: point, desk: desk, now: now + 1)
                     if let target = drag.target { desk.drop(window, on: target) }
                 case 21: desk.workspaces.addToNewGroup(tab)
                 case 22:
                     if let group = desk.workspaces.allGroups.randomElement()?.id { desk.workspaces.add(tab, to: group) }
-                case 23:
-                    if let group = desk.workspaces.allGroups.randomElement()?.id { desk.workspaces.setCollapsed(Bool.random(), group) }
+                case 23: desk.workspaces.removeFromGroup(tab)
                 case 24:
                     if let group = desk.workspaces.allGroups.randomElement()?.id {
                         desk.workspaces.moveGroup(group, toDisplay: desk.displays.randomElement()!.id)

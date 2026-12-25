@@ -248,42 +248,46 @@ final class WorkspacesTests: XCTestCase {
 }
 
 final class StripLayoutTests: XCTestCase {
+    private func strip(_ count: Int, width: CGFloat = 2560) -> StripLayout {
+        StripLayout(width: width, sections: [StripSection(group: nil, tabs: 0..<count)], shown: .ungrouped)
+    }
+
     func testTabsShrinkAndNeverOverflow() {
         for width: CGFloat in [1280, 1512, 2560] {
             for count in [1, 5, 20, 40] {
-                let layout = StripLayout(width: width, count: count)
+                let layout = strip(count, width: width)
                 XCTAssertLessThanOrEqual(layout.plus.maxX, width)
                 XCTAssertGreaterThan(layout.tabWidth, 28, "\(count) tabs in \(width)")
             }
         }
-        XCTAssertEqual(StripLayout(width: 2560, count: 1).tabWidth, 220)
+        XCTAssertEqual(strip(1).tabWidth, 220)
     }
 
     func testPlusSitsRightAfterTheLastTab() {
-        let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.plus.minX, layout.tab(2).maxX + 6)
+        let layout = strip(3)
+        XCTAssertEqual(layout.plus.minX, layout.slot(2).maxX + 6)
     }
 
     func testHits() {
-        let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(1).midX, y: 20), activeIndex: 0), .tab(1))
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.closeButton(2).midX, y: 20), activeIndex: 0), .close(2))
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.plus.midX, y: 20), activeIndex: 0), .plus)
-        XCTAssertEqual(layout.hit(CGPoint(x: 2000, y: 20), activeIndex: 0), .empty)
+        let layout = strip(3)
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.slot(1).midX, y: 40), activeIndex: 0), .tab(1))
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.closeButton(in: layout.slot(2)).midX, y: 40), activeIndex: 0), .close(2))
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.plus.midX, y: 40), activeIndex: 0), .plus)
+        XCTAssertEqual(layout.hit(CGPoint(x: 2000, y: 40), activeIndex: 0), .empty)
         XCTAssertEqual(layout.hit(CGPoint(x: 2, y: 20), activeIndex: 0), .desktop)
         XCTAssertEqual(layout.hit(CGPoint(x: 2555, y: 0), activeIndex: 0), .settings)
     }
 
     func testTinyTabsHaveNoCloseButtonToHitByAccident() {
-        let layout = StripLayout(width: 1280, count: 40)
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(5).maxX - 8, y: 20), activeIndex: 5), .tab(5))
+        let layout = strip(40, width: 1280)
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.slot(5).maxX - 8, y: 40), activeIndex: 5), .tab(5))
     }
 
-    func testDropIndexStaysInRange() {
-        let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.spot(moving: 1, midX: -50), TabSpot(index: 0))
-        XCTAssertEqual(layout.spot(moving: 1, midX: 5000), TabSpot(index: 2))
-        XCTAssertEqual(layout.spot(moving: 0, midX: layout.tab(1).midX), TabSpot(index: 1))
+    func testDropPlaceStaysInRange() {
+        let layout = strip(3)
+        XCTAssertEqual(layout.place(moving: 1, midX: -50), 0)
+        XCTAssertEqual(layout.place(moving: 1, midX: 5000), 2)
+        XCTAssertEqual(layout.place(moving: 0, midX: layout.slot(1).midX), 1)
     }
 }
 

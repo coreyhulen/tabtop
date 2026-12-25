@@ -21,7 +21,17 @@ final class StripRenderTests: XCTestCase {
             return StripModel.Item(tab: tab, apps: open[index % 5], image: index % 5 == 2 ? nil : image)
         }
         let other = StripModel.Item(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: ["Blender", "Cursor"], image: nil)
-        return StripModel(items: items, activeIndex: count == 1 ? 0 : 1, other: count == 1 ? nil : other, showsDesktop: count == 5)
+        return StripModel(items: items, sections: [StripSection(group: nil, tabs: 0..<count)], activeIndex: count == 1 ? 0 : 1, other: count == 1 ? nil : other, showsDesktop: count == 5)
+    }
+
+    private func layout(of model: StripModel, width: CGFloat = 1512) -> StripLayout {
+        StripLayout(width: width, sections: model.sections, shown: model.shown, hasOther: model.other != nil)
+    }
+
+    private func strip(_ model: StripModel, width: CGFloat = 1512) -> StripView {
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: width, height: StripLayout.compactHeight))
+        view.model = model
+        return view
     }
 
     private func render(_ view: NSView, dark: Bool, to name: String) throws -> NSBitmapImageRep {
@@ -44,12 +54,12 @@ final class StripRenderTests: XCTestCase {
                     let view = StripView(frame: CGRect(x: 0, y: 0, width: width, height: Int(StripLayout.compactHeight)))
                     view.model = model(count)
                     if count == 5 {
-                        let layout = StripLayout(width: CGFloat(width), count: count, hasOther: true)
-                        view.hoverPoint = CGPoint(x: layout.closeButton(3).midX, y: layout.closeButton(3).midY)
+                        let close = layout(of: view.model, width: CGFloat(width)).closeButton(in: layout(of: view.model, width: CGFloat(width)).slot(3))
+                        view.hoverPoint = CGPoint(x: close.midX, y: close.midY)
                     }
                     let bitmap = try render(view, dark: dark, to: "\(width)-\(count)-\(dark ? "dark" : "light")")
-                    let layout = StripLayout(width: CGFloat(width), count: count, hasOther: count > 1)
-                    let active = layout.tab(view.model.activeIndex!)
+                    let layout = layout(of: view.model, width: CGFloat(width))
+                    let active = layout.slot(view.model.activeIndex!)
                     let inside = try XCTUnwrap(bitmap.colorAt(x: Int(active.minX + 6) * 2, y: Int(active.midY) * 2))
                     let outside = try XCTUnwrap(bitmap.colorAt(x: Int(layout.settingsArea.minX) * 2, y: 4))
                     XCTAssertGreaterThan(abs(inside.brightnessComponent - outside.brightnessComponent), 0.05)
@@ -58,224 +68,153 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
-    private func grouped(_ count: Int, named: Bool, collapsed: Bool, secondName: String = "Client projects") -> StripModel {
+    private func grouped(_ count: Int, named: Bool = true, active: Int = 0, firstName: String = "Work") -> StripModel {
         var workspaces = Workspaces(displays: ["A"])
-        workspaces.settings.autoCollapsesGroups = false
         while workspaces.strips[0].tabs.count < count { workspaces.addTab() }
         let tabs = workspaces.strips[0].tabs.map(\.id)
-        for (range, name, icon) in [(1..<3, "Work", "🧭"), (4..<min(count, 8), secondName, "🔥")] where range.count > 0 {
+        for (range, name, icon) in [(0..<2, firstName, "🧭"), (2..<count - 2, "Client projects", "🔥")] {
             let group = workspaces.addToNewGroup(tabs[range.lowerBound])!
             for tab in range.dropFirst() { workspaces.add(tabs[tab], to: group) }
             workspaces.setGroupIcon(icon, for: group)
             if named { workspaces.renameGroup(group, to: name) }
         }
-        workspaces.select(tabs[1])
-        if collapsed { workspaces.setCollapsed(true, workspaces.group(of: tabs[4])!.id) }
-        var model = model(count)
-        model.groups = workspaces.stripGroups(on: "A")
-        model.items = zip(model.items, workspaces.strips[0].tabs).map { item, tab in
+        workspaces.select(tabs[active])
+        let looks = Dictionary(uniqueKeysWithValues: zip(tabs, model(count).items))
+        var model = StripModel(workspaces.strips[0], in: workspaces) { tab in
             var tab = tab
-            tab.color = item.tab.color
-            tab.icon = item.tab.icon
-            return StripModel.Item(tab: tab, apps: item.apps, image: item.image)
+            guard let look = looks[tab.id] else { return StripModel.Item(tab: tab, apps: [], image: nil) }
+            tab.color = look.tab.color
+            tab.icon = look.tab.icon
+            return StripModel.Item(tab: tab, apps: look.apps, image: look.image)
         }
-        model.showsDesktop = false
+        model.other = self.model(count).other
         return model
     }
 
-    private func mouse(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 12), modifierFlags: [], timestamp: 0,
+    private func top(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: StripLayout.groupRowHeight / 2) }
+    private func bottom(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: StripLayout.groupRowHeight + StripLayout.tabRowHeight / 2) }
+
+    private func mouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: NSView, clicks: Int = 1) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
                                          windowNumber: 0, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
     }
 
-    private func collapseFirstGroup(_ view: StripView) {
-        view.model.groups = view.model.groups.enumerated().map { index, group in
-            var look = group.group
-            if index == 0 { look.isCollapsed = true }
-            return StripGroup(group: look, first: group.first, count: group.count)
-        }
+    private func drag(_ view: StripView, from start: CGPoint, to end: CGPoint) throws {
+        view.mouseDown(with: try mouse(.leftMouseDown, start, in: view))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, end, in: view))
     }
 
-    func testTabsStayUnderThePointerWhileAClickCollapsesAGroup() throws {
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
-        view.model = grouped(6, named: true, collapsed: false)
-        let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-        var selected: [TabID] = []
-        var others = 0
-        view.onAction = { [unowned self] action in
-            guard case .select(let id) = action else { others += 1; return }
-            selected.append(id)
-            self.collapseFirstGroup(view)
-        }
-        let clicked = view.model.items[3].tab.id
-        let x = layout.tab(3).minX + 30
-        for _ in 0..<2 {
-            view.mouseDown(with: try mouse(.leftMouseDown, x))
-            view.mouseUp(with: try mouse(.leftMouseUp, x))
-        }
-        XCTAssertEqual(selected, [clicked, clicked])
+    private func release(_ view: StripView, at point: CGPoint) throws { view.mouseUp(with: try mouse(.leftMouseUp, point, in: view)) }
 
-        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
-        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX))
-        XCTAssertEqual(others, 1)
-
-        let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-        XCTAssertTrue(view.model.groups[0].group.isCollapsed)
-        view.mouseDown(with: try mouse(.leftMouseDown, folded.tab(4).minX + 30))
-        XCTAssertEqual(selected.last, view.model.items[4].tab.id)
-    }
-
-    func testAGroupHeldOpenCollapsesAfterTheClick() throws {
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
-        view.model = grouped(6, named: true, collapsed: false)
-        let open = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-        var selected: [TabID] = []
-        view.onAction = { [unowned self] action in
-            guard case .select(let id) = action else { return }
-            selected.append(id)
-            self.collapseFirstGroup(view)
-        }
-        view.mouseDown(with: try mouse(.leftMouseDown, open.tab(3).minX + 30))
-        view.releaseGroups()
-        view.mouseUp(with: try mouse(.leftMouseUp, open.tab(3).minX + 30))
-        let waited = expectation(description: "double-click time")
-        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval + 0.1) { waited.fulfill() }
-        wait(for: [waited], timeout: NSEvent.doubleClickInterval + 2)
-        let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-        view.mouseDown(with: try mouse(.leftMouseDown, folded.tab(4).minX + 30))
-        XCTAssertEqual(selected.last, view.model.items[4].tab.id)
+    private func hold(_ time: TimeInterval) {
+        let held = expectation(description: "hold")
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { held.fulfill() }
+        wait(for: [held], timeout: time + 2)
     }
 
     func testGroupsRender() throws {
         for dark in [false, true] {
-            for (count, named, collapsed) in [(6, true, false), (6, false, false), (6, true, true), (6, false, true), (20, true, false), (20, true, true)] {
-                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-                view.model = grouped(count, named: named, collapsed: collapsed)
-                let name = "group-\(count)-\(named ? "named" : "unnamed")-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")"
+            let look = dark ? "dark" : "light"
+            for (count, named, active) in [(8, true, 0), (8, true, 3), (8, true, 7), (8, false, 0), (8, false, 3), (24, true, 5)] {
+                let view = strip(grouped(count, named: named, active: active))
+                let name = "group-\(count)-\(named ? "named" : "unnamed")-\(active)-\(look)"
                 _ = try render(view, dark: dark, to: name)
-                guard count == 6, named else { continue }
-                if collapsed {
-                    view.model.dropTarget = .tab(view.model.items[4].tab.id)
-                    _ = try render(view, dark: dark, to: "group-drop-\(dark ? "dark" : "light")")
-                } else {
-                    let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-                    view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
-                    view.mouseDragged(with: try mouse(.leftMouseDragged, layout.chip(0).midX + 330))
-                    _ = try render(view, dark: dark, to: "group-dragged-\(dark ? "dark" : "light")")
-                }
+                guard count == 8, named, active == 0 else { continue }
+                view.model.dropTarget = .tab(view.model.items[3].tab.id)
+                _ = try render(view, dark: dark, to: "group-drop-\(look)")
+                view.model.dropTarget = nil
+                let layout = layout(of: view.model)
+                try drag(view, from: top(layout.chip(0).midX), to: top(layout.chip(0).midX + 90))
+                _ = try render(view, dark: dark, to: "group-dragged-\(look)")
             }
         }
     }
 
-    func testHoldingATabOverAFoldedGroupOpensItAndPlacesTheTabInside() throws {
+    func testDraggingATabToAnotherGroup() throws {
         for dark in [false, true] {
-            let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
-            view.model = grouped(6, named: true, collapsed: true)
-            view.model.activeIndex = 3
-            let group = view.model.groups[1].group.id
-            var placed: [TabSpot] = []
-            view.onAction = { if case .place(_, let spot) = $0 { placed.append(spot) } }
-            let folded = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-            let start = folded.tab(3).midX
-            let over = folded.chip(1).midX
-            func hold(_ time: TimeInterval) {
-                let held = expectation(description: "hold")
-                DispatchQueue.main.asyncAfter(deadline: .now() + time) { held.fulfill() }
-                wait(for: [held], timeout: time + 2)
-            }
+            let look = dark ? "dark" : "light"
+            let view = strip(grouped(8))
+            let layout = layout(of: view.model)
+            var drops: [TabDrag.Target] = []
+            view.onAction = { if case .drop(_, let target) = $0 { drops.append(target) } }
+            let start = bottom(layout.slot(0).midX)
+            let over = top(layout.chip(1).midX)
+            let other = view.model.sections[1].id
 
-            view.mouseDown(with: try mouse(.leftMouseDown, start))
-            view.mouseDragged(with: try mouse(.leftMouseDragged, over))
-            _ = try render(view, dark: dark, to: "tab-over-folded-group-\(dark ? "dark" : "light")")
-            view.mouseUp(with: try mouse(.leftMouseUp, over))
-            XCTAssertEqual(placed.last, TabSpot(index: 3))
+            try drag(view, from: start, to: over)
+            _ = try render(view, dark: dark, to: "tab-over-group-\(look)")
+            try release(view, at: over)
+            XCTAssertEqual(drops.last, .join(other))
 
-            view.mouseDown(with: try mouse(.leftMouseDown, start))
-            view.mouseDragged(with: try mouse(.leftMouseDragged, over))
+            try drag(view, from: start, to: over)
             hold(WindowDrag.hoverPeriod + 0.15)
-            _ = try render(view, dark: dark, to: "tab-opened-group-\(dark ? "dark" : "light")")
-            let open = StripLayout(width: 1512, count: 6, groups: view.model.groups.map(\.expanded), hasOther: true)
-            view.mouseDragged(with: try mouse(.leftMouseDragged, open.tab(4).midX))
-            _ = try render(view, dark: dark, to: "tab-inside-opened-group-\(dark ? "dark" : "light")")
-            view.mouseUp(with: try mouse(.leftMouseUp, open.tab(4).midX))
-            XCTAssertEqual(placed.last, TabSpot(index: 4, group: group))
+            _ = try render(view, dark: dark, to: "tab-peeking-\(look)")
+            let peeking = StripLayout(width: 1512, sections: view.model.sections, shown: other, hasOther: true)
+            let place = bottom(peeking.slot(1).midX)
+            view.mouseDragged(with: try mouse(.leftMouseDragged, place, in: view))
+            _ = try render(view, dark: dark, to: "tab-inside-group-\(look)")
+            try release(view, at: place)
+            guard case .spot(let spot) = drops.last else { return XCTFail("The tab got no place") }
+            XCTAssertEqual(spot.group, other.group)
+            XCTAssertEqual(view.middle(of: view.model.items[0].tab.id), layout.slot(0).midX)
 
-            hold(NSEvent.doubleClickInterval + 0.1)
-            view.mouseDown(with: try mouse(.leftMouseDown, folded.chip(1).midX))
-            XCTAssertEqual(view.middle(of: view.model.items[4].tab.id), view.bounds.midX)
+            try drag(view, from: start, to: top(layout.newGroup.midX))
+            _ = try render(view, dark: dark, to: "tab-new-group-\(look)")
+            try release(view, at: top(layout.newGroup.midX))
+            XCTAssertEqual(drops.last, .newGroup)
+
+            try drag(view, from: start, to: top(900))
+            try release(view, at: top(900))
+            XCTAssertEqual(drops.count, 3)
+        }
+    }
+
+    func testAWindowHeldOverAGroupShowsItsTabs() throws {
+        for dark in [false, true] {
+            var model = grouped(8)
+            model.shown = model.sections[1].id
+            model.dropTarget = .newTab("A", at: TabSpot(index: 3, group: model.shown.group))
+            let bitmap = try render(strip(model), dark: dark, to: "window-peeking-\(dark ? "dark" : "light")")
+            XCTAssertGreaterThan(bitmap.pixelsHigh, 0)
         }
     }
 
     func testLongGroupNamesRender() throws {
         for dark in [false, true] {
-            for (count, name) in [(6, "Tabtop Development"), (20, "Tabtop Development"), (20, String(repeating: "Tabtop Development ", count: 9))] {
-                for collapsed in [false, true] {
-                    let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-                    view.model = grouped(count, named: true, collapsed: collapsed, secondName: name)
-                    let length = name.count > 20 ? "very-long" : "long"
-                    _ = try render(view, dark: dark, to: "group-name-\(length)-\(count)-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")")
-                }
+            for name in ["Tabtop Development", String(repeating: "Tabtop Development ", count: 15)] {
+                _ = try render(strip(grouped(8, firstName: name)), dark: dark, to: "group-name-\(name.count > 20 ? "very-long" : "long")-\(dark ? "dark" : "light")")
             }
         }
     }
 
-    func testAClosedGroupLooksTheSameWithAnyNumberOfTabs() throws {
+    func testALineInTheGroupsColorJoinsItToItsTabs() throws {
         for dark in [false, true] {
-            for named in [false, true] {
-                var chips: [[NSColor?]] = []
-                for count in [2, 3] {
-                    let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-                    view.model = grouped(6, named: named, collapsed: false)
-                    var look = view.model.groups[0].group
-                    look.isCollapsed = true
-                    view.model.groups = [StripGroup(group: look, first: 1, count: count)]
-                    let bitmap = try render(view, dark: dark, to: "group-closed-\(count)-tabs-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
-                    let chip = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true).chip(0)
-                    let origin = Int(chip.minX * 2)
-                    chips.append((0..<Int(chip.width * 2)).flatMap { x in
-                        (Int(chip.minY * 2)..<Int(chip.maxY * 2)).map { bitmap.colorAt(x: origin + x, y: $0) }
-                    })
+            for selected in [0, 3] {
+                let view = strip(grouped(8, active: selected))
+                let bitmap = try render(view, dark: dark, to: "group-line-\(selected)-\(dark ? "dark" : "light")")
+                let layout = layout(of: view.model)
+                func color(_ x: CGFloat, _ y: CGFloat) throws -> RGB { try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))))) }
+                func isNear(_ a: RGB, _ b: RGB) -> Bool { max(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.08 }
+                let row = try XCTUnwrap(bitmap.colorAt(x: 1700, y: Int(StripLayout.groupRowHeight + 12) * 2))
+                let shownIndex = try XCTUnwrap(view.model.sections.firstIndex { $0.id == view.model.shown })
+                let line = try XCTUnwrap(RGB(try XCTUnwrap(view.model.sections[shownIndex].group).color.visible(on: row)))
+                let y = StripLayout.groupRowHeight - 1
+                for index in view.model.sections.indices {
+                    let chip = layout.chip(index)
+                    let place = "chip \(index), selected \(shownIndex), dark \(dark)"
+                    XCTAssertEqual(isNear(try color(chip.midX, y), line), index != shownIndex, "below \(place)")
+                    XCTAssertEqual(isNear(try color(chip.midX, chip.minY + 1), line), index == shownIndex, "top of \(place)")
                 }
-                XCTAssertEqual(chips[0], chips[1], "named \(named), dark \(dark)")
-            }
-        }
-    }
-
-    func testGroupLineRunsUnderItsTabsAndAroundTheSelectedOne() throws {
-        for dark in [false, true] {
-            for selected in 0..<4 {
-                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-                view.model = grouped(6, named: true, collapsed: false)
-                view.model.activeIndex = selected
-                let bitmap = try render(view, dark: dark, to: "group-selected-\(selected)-\(dark ? "dark" : "light")")
-                let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
-                let bar = try XCTUnwrap(bitmap.colorAt(x: 72, y: 2))
-                let line = try XCTUnwrap(RGB(view.model.groups[0].group.color.visible(on: bar)))
-                func isGroupColor(_ x: CGFloat, _ y: CGFloat) throws -> Bool {
-                    let found = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2)))))
-                    return max(abs(found.red - line.red), abs(found.green - line.green), abs(found.blue - line.blue)) < 0.08
-                }
-                for index in 0..<4 {
-                    let tab = layout.tab(index)
-                    let isGrouped = view.model.groups[0].tabs.contains(index)
-                    let isOutlined = isGrouped && index == selected
-                    let place = "tab \(index), selected \(selected), dark \(dark)"
-                    XCTAssertEqual(try isGroupColor(tab.midX, tab.minY + 1), isOutlined, "top of \(place)")
-                    XCTAssertEqual(try isGroupColor(tab.minX + 1, tab.midY), isOutlined, "left of \(place)")
-                    XCTAssertEqual(try isGroupColor(tab.maxX - 1, tab.midY), isOutlined, "right of \(place)")
-                    if index != 1, index != 3 {
-                        XCTAssertEqual(try isGroupColor(tab.midX, tab.maxY - 1), isGrouped && !isOutlined, "bottom of \(place)")
-                    }
-                }
+                XCTAssertTrue(isNear(try color(4, y), line))
+                XCTAssertTrue(isNear(try color(1500, y), line))
             }
         }
     }
 
     func testBuiltInColorsRender() throws {
         let icons = ["🌲", "🐺", "🌊", "🔥", "🧭", "🌵", "🌙", "🚀", "🐻", "🔧"]
-        for named in [true, false] { for collapsed in [false, true] { for dark in [false, true] {
+        for named in [true, false] { for dark in [false, true] {
             var workspaces = Workspaces(displays: ["A"])
-            workspaces.settings.autoCollapsesGroups = false
             while workspaces.strips[0].tabs.count <= TabColor.allCases.count { workspaces.addTab() }
             let tabs = workspaces.strips[0].tabs.map(\.id)
             for (index, color) in TabColor.allCases.enumerated() {
@@ -283,94 +222,94 @@ final class StripRenderTests: XCTestCase {
                 workspaces.setGroupColor(color, for: group)
                 workspaces.setGroupIcon(icons[index], for: group)
                 if named { workspaces.renameGroup(group, to: color.name.capitalized) }
-                if collapsed, index > 0 { workspaces.setCollapsed(true, group) }
             }
             workspaces.select(tabs[0])
-            let view = StripView(frame: CGRect(x: 0, y: 0, width: 2300, height: Int(StripLayout.compactHeight)))
-            view.model = StripModel(items: workspaces.strips[0].tabs.map { .init(tab: $0, apps: ["Notes"], image: nil) },
-                                    groups: workspaces.stripGroups(on: "A"), activeIndex: 0)
-            _ = try render(view, dark: dark, to: "colors-\(named ? "named" : "unnamed")-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")")
-        } } }
+            let view = strip(StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: ["Notes"], image: nil) })
+            _ = try render(view, dark: dark, to: "colors-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
+        } }
     }
 
-    func testAnUnnamedClosedGroupWithAnEmojiShowsItsColor() throws {
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-        view.model = grouped(6, named: false, collapsed: true)
-        let bitmap = try render(view, dark: true, to: "group-emoji-closed-dark")
-        let chip = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true).chip(1)
+    func testAnUnnamedGroupWithAnEmojiShowsItsColor() throws {
+        let view = strip(grouped(8, named: false))
+        let bitmap = try render(view, dark: true, to: "group-emoji-dark")
+        let chip = layout(of: view.model).chip(1)
         let found = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(chip.midX - 8) * 2, y: Int(chip.midY * 2)))))
-        XCTAssertEqual(found.hex, view.model.groups[1].group.color.rgb.hex)
+        XCTAssertEqual(found.hex, view.model.sections[1].group?.color.rgb.hex)
     }
 
-    func testCustomGroupColorsOutlineTheSelectedTab() throws {
+    func testCustomGroupColorsOutlineTheSelectedGroup() throws {
         for dark in [false, true] {
             for hex in ["#FFFFFF", "#101010", "#FF7A00"] {
-                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-                var model = grouped(6, named: true, collapsed: false)
                 var workspaces = Workspaces(displays: ["A"])
                 workspaces.addTab()
                 workspaces.addTab()
                 let group = try XCTUnwrap(workspaces.addToNewGroup(workspaces.strips[0].tabs[1].id))
-                workspaces.add(workspaces.strips[0].tabs[2].id, to: group)
                 workspaces.setGroupColor(TabColor(custom: try XCTUnwrap(RGB(hex: hex))), for: group)
                 workspaces.setGroupIcon("star.fill", for: group)
-                model.groups = workspaces.stripGroups(on: "A")
-                view.model = model
+                workspaces.renameGroup(group, to: "Work")
+                workspaces.select(workspaces.members(of: group)[0])
+                let view = strip(StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: ["Notes"], image: nil) })
                 let bitmap = try render(view, dark: dark, to: "group-custom-\(hex.dropFirst())-\(dark ? "dark" : "light")")
-                let tab = StripLayout(width: 1512, count: 6, groups: model.groups, hasOther: true).tab(1)
-                let line = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(tab.midX * 2), y: Int(tab.minY + 1) * 2))))
-                let bar = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: 72, y: 2))))
-                XCTAssertGreaterThan(line.contrast(with: bar), 1.8, "\(hex), dark \(dark)")
+                let chip = layout(of: view.model).chip(0)
+                func color(_ x: CGFloat, _ y: CGFloat) throws -> RGB { try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))))) }
+                let line = try color(chip.midX, chip.minY + 1)
+                XCTAssertGreaterThan(line.contrast(with: try color(900, 38)), 1.8, "\(hex) on the second row, dark \(dark)")
+                XCTAssertGreaterThan(line.contrast(with: try color(900, 4)), 1.4, "\(hex) on the top row, dark \(dark)")
             }
         }
     }
 
     func testGapsBetweenTabsRender() throws {
         for dark in [false, true] {
-            for count in [6, 20] {
-                let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-                view.model = grouped(count, named: true, collapsed: false)
-                for (name, spot) in [("plain", TabSpot(index: 4)), ("before-group", TabSpot(index: 1)), ("inside", TabSpot(index: 2, group: view.model.groups[0].group.id))] {
-                    view.model.dropTarget = .newTab("A", at: spot)
-                    _ = try render(view, dark: dark, to: "gap-\(count)-\(name)-\(dark ? "dark" : "light")")
-                }
+            for (name, active, spot) in [("ungrouped", 7, 7), ("group", 3, 3), ("end", 3, 6)] {
+                let view = strip(grouped(8, active: active))
+                view.model.dropTarget = .newTab("A", at: TabSpot(index: spot, group: view.model.shown.group))
+                _ = try render(view, dark: dark, to: "gap-\(name)-\(dark ? "dark" : "light")")
             }
         }
     }
 
-    func testClickingAChipOnceOrTwiceActsOnceAndDraggingMovesIt() throws {
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
-        view.model = grouped(6, named: true, collapsed: false)
-        let layout = StripLayout(width: 1512, count: 6, groups: view.model.groups, hasOther: true)
+    func testClickingAGroupOnceOrTwiceActsOnceAndDraggingMovesIt() throws {
+        let view = strip(grouped(8))
+        let layout = layout(of: view.model)
         var actions: [String] = []
         view.onAction = { action in
             switch action {
-            case .clickGroup(let id): actions.append("click \(id == view.model.groups[0].group.id)")
+            case .clickSection(let section): actions.append("click \(view.model.sections.firstIndex { $0.id == section }!)")
             case .moveGroup(_, let index): actions.append("move \(index)")
-            case .place(_, let spot): actions.append("place \(spot.index) \(spot.group == nil)")
-            case .groupMenu: actions.append("menu")
+            case .drop(_, .spot(let spot)): actions.append("place \(spot.index) \(spot.group == view.model.shown.group)")
+            case .groupMenu: actions.append("group menu")
+            case .emptyMenu: actions.append("empty menu")
+            case .newTab: actions.append("new tab")
+            case .newGroup: actions.append("new group")
             case .select: break
             default: actions.append("other")
             }
         }
-        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
-        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX + 2))
-        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX, clicks: 2))
-        view.mouseUp(with: try mouse(.leftMouseUp, layout.chip(0).midX, clicks: 2))
-        view.rightMouseDown(with: try mouse(.rightMouseDown, layout.chip(0).midX))
-        view.mouseDown(with: try mouse(.leftMouseDown, layout.chip(0).midX))
-        view.mouseDragged(with: try mouse(.leftMouseDragged, 45))
-        view.mouseUp(with: try mouse(.leftMouseUp, 45))
-        view.mouseDown(with: try mouse(.leftMouseDown, layout.tab(1).midX))
-        view.mouseDragged(with: try mouse(.leftMouseDragged, 60))
-        view.mouseUp(with: try mouse(.leftMouseUp, 60))
-        XCTAssertEqual(actions, ["click true", "menu", "move 0", "place 0 true"])
+        func click(_ point: CGPoint, clicks: Int = 1) throws {
+            view.mouseDown(with: try mouse(.leftMouseDown, point, in: view, clicks: clicks))
+            view.mouseUp(with: try mouse(.leftMouseUp, point, in: view, clicks: clicks))
+        }
+        try click(top(layout.chip(0).midX))
+        try click(top(layout.chip(0).midX), clicks: 2)
+        try click(top(layout.chip(2).midX))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.chip(0).midX), in: view))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.chip(2).midX), in: view))
+        try drag(view, from: top(layout.chip(0).midX), to: top(layout.chip(1).maxX))
+        try release(view, at: top(layout.chip(1).maxX))
+        try drag(view, from: top(layout.chip(2).midX), to: top(60))
+        try release(view, at: top(60))
+        try drag(view, from: bottom(layout.slot(0).midX), to: bottom(layout.slot(1).midX))
+        try release(view, at: bottom(layout.slot(1).midX))
+        try click(bottom(layout.plus.midX))
+        try click(top(layout.newGroup.midX))
+        XCTAssertEqual(actions, ["click 0", "click 2", "group menu", "empty menu", "move 1", "place 1 true", "new tab", "new group"])
     }
 
     func testOtherActiveRenders() throws {
         for dark in [false, true] {
             let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
-            view.model = model(20)
+            view.model = grouped(8, active: 3)
             view.model.activeIndex = nil
             view.model.isOtherActive = true
             _ = try render(view, dark: dark, to: "other-active-\(dark ? "dark" : "light")")
@@ -384,7 +323,7 @@ final class StripRenderTests: XCTestCase {
                 let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
                 view.model = model(count)
                 view.model.showsDesktop = false
-                view.model.dropTarget = name == "plus" ? .newTab("A") : .tab(name == "other" ? view.model.other!.tab.id : view.model.items[3].tab.id)
+                view.model.dropTarget = name == "plus" ? .newTab("A", at: TabSpot(index: count)) : .tab(name == "other" ? view.model.other!.tab.id : view.model.items[3].tab.id)
                 _ = try render(view, dark: dark, to: "drop-\(name)-\(count)-\(look)")
             }
             _ = try render(DockPreviewView(frame: CGRect(x: 0, y: 0, width: 400, height: 260)), dark: dark, to: "dock-\(look)")
@@ -392,18 +331,13 @@ final class StripRenderTests: XCTestCase {
     }
 
     func testRightClickingOtherDoesNothing() throws {
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: 26))
-        view.model = model(5)
+        let view = strip(model(5))
         var actions = 0
         view.onAction = { _ in actions += 1 }
-        let layout = StripLayout(width: 1512, count: 5, hasOther: true)
-        func click(_ x: CGFloat) throws {
-            view.rightMouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: CGPoint(x: x, y: 12), modifierFlags: [],
-                                                                       timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-        }
-        try click(layout.other!.midX)
+        let layout = layout(of: view.model)
+        view.rightMouseDown(with: try mouse(.rightMouseDown, bottom(layout.other!.midX), in: view))
         XCTAssertEqual(actions, 0)
-        try click(layout.tab(0).midX)
+        view.rightMouseDown(with: try mouse(.rightMouseDown, bottom(layout.slot(0).midX), in: view))
         XCTAssertEqual(actions, 1)
     }
 
@@ -416,7 +350,7 @@ final class StripRenderTests: XCTestCase {
     func testRedrawIsFast() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["SKIP_SPEED_TESTS"] != nil, "This run slows everything down.")
         let view = StripView(frame: CGRect(x: 0, y: 0, width: 2560, height: Int(StripLayout.compactHeight)))
-        view.model = grouped(20, named: true, collapsed: false)
+        view.model = grouped(24, active: 5)
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let start = Date()
@@ -481,24 +415,10 @@ final class TabMenuTests: XCTestCase {
 
     private func press(_ item: NSMenuItem?) { _ = item?.target?.perform(item!.action) }
 
-    func testTheGroupMenuCollapsesAndExpandsWithoutSwitchingTabs() throws {
-        var desk = desk()
-        let grouped = desk.workspaces.strips[0].tabs[0].id
-        let home = try XCTUnwrap(desk.perform(.newTab()).tab)
-        let group = try XCTUnwrap(desk.perform(.newGroup(grouped)).group)
-        for (title, isCollapsed) in [("Collapse Group", true), ("Expand Group", false)] {
-            let menu = GroupMenuBuilder(workspaces: desk.workspaces, group: try XCTUnwrap(desk.workspaces.group(group)), displayNames: [],
-                                        act: { _ = try? desk.perform($0) }, rename: {}, pickColor: {}, pickIcon: {}).build()
-            press(menu.item(withTitle: title))
-            XCTAssertEqual(desk.workspaces.group(group)?.isCollapsed, isCollapsed)
-            XCTAssertEqual(desk.workspaces.strips[0].activeID, home)
-        }
-    }
-
     func testTheBarMenuHoldsNewTabNewTabGroupAndSettings() {
         var actions: [Action] = []
         var pressed: [String] = []
-        let menu = BarMenuBuilder(display: "A", act: { actions.append($0) }, newGroup: { pressed.append("group") }, openSettings: { pressed.append("settings") }).build()
+        let menu = BarMenuBuilder(newTab: .newTab(on: "A"), act: { actions.append($0) }, newGroup: { pressed.append("group") }, openSettings: { pressed.append("settings") }).build()
         XCTAssertEqual(menu.items.map(\.title), ["New Tab", "New Tab Group", "Settings…"])
         XCTAssertTrue(menu.items.allSatisfy(\.isEnabled))
         menu.items.forEach(press)
@@ -534,11 +454,15 @@ final class TabMenuTests: XCTestCase {
         XCTAssertEqual(alone.items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group"])
         press(alone.items[0])
         XCTAssertEqual(edited, 1)
-        let other = desk.workspaces.addTab()!
+        let first = desk.workspaces.strips[0].tabs[0].id
+        try desk.perform(.newGroup(first))
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Remove from Group"])
+        let other = desk.workspaces.addTab(on: "A")!
         try desk.perform(.newGroup(other))
-        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Add Tab to Group"])
-        try desk.perform(.newGroup(desk.workspaces.strips[0].tabs[0].id))
         XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Add Tab to Group", "Remove from Group"])
+        try desk.perform(.leaveGroup(first))
+        try desk.perform(.closeGroup(try XCTUnwrap(desk.workspaces.group(of: other)?.id)))
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group"])
     }
 
     func testTitlesAreReadOnlyWhenTheirMenuOpens() {

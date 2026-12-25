@@ -36,7 +36,7 @@ final class WindowManager {
     var onEmptyTab: (TabID?) -> Void = { _ in }
     var onSaveFailure: (Error) -> Void = { _ in }
     var onDisplaysChanged: () -> Void = {}
-    var onDrag: (DropTarget?, CGRect?) -> Void = { _, _ in }
+    var onDrag: (WindowDrag?) -> Void = { _ in }
     var isTypingInTabtop: () -> Bool = { false }
 
     private(set) var fullScreenDisplays: Set<DisplayID> = []
@@ -289,7 +289,7 @@ final class WindowManager {
         guard NSEvent.pressedMouseButtons & 1 != 0 else { return finishDragging() }
         current.drag.update(pointer: Self.pointer, desk: desk, now: now)
         windowDrag = current
-        onDrag(current.drag.target, current.drag.preview)
+        onDrag(current.drag)
         hoverCheck?.cancel()
         guard let next = current.drag.nextCheck else { return }
         let check = DispatchWorkItem { [weak self] in self?.updateDragging() }
@@ -316,7 +316,7 @@ final class WindowManager {
         hoverCheck?.cancel()
         dragMonitor.map(NSEvent.removeMonitor)
         dragMonitor = nil
-        onDrag(nil, nil)
+        onDrag(nil)
     }
 
     private func returnFocus(to front: WindowID, ifTakenBy raised: [WindowID]) {

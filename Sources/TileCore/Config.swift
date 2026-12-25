@@ -6,7 +6,6 @@ import Foundation
 public struct Config: Codable, Equatable {
     public struct Settings: Codable, Equatable {
         public var switchToOpenedApps: Bool
-        public var autoCollapseGroups: Bool?
         public var flashShortcuts: Bool?
         public var newTabLayout: String
         public var newTabGap: Double
@@ -17,7 +16,6 @@ public struct Config: Codable, Equatable {
         public var name: String?
         public var color: String?
         public var icon: String?
-        public var collapsed: Bool?
     }
 
     public struct Tab: Codable, Equatable {
@@ -126,7 +124,7 @@ extension Desk {
         let settings = workspaces.settings
         var config = Config()
         config.settings = .init(switchToOpenedApps: settings.switchesToOpenedApps,
-                                autoCollapseGroups: settings.autoCollapsesGroups, flashShortcuts: settings.flashesShortcuts, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
+                                flashShortcuts: settings.flashesShortcuts, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
         config.shortcuts = Dictionary(uniqueKeysWithValues: ShortcutAction.allCases.map { ($0.id, settings.shortcuts[$0]?.text ?? "none") })
         config.displays = workspaces.strips.map { strip in
             Config.Display(id: strip.display, tabs: strip.tabs.map { tab in
@@ -137,7 +135,7 @@ extension Desk {
             })
         }
         config.groups = workspaces.strips.flatMap { workspaces.groups(on: $0.display) }.map {
-            Config.Group(id: $0.id.uuidString, name: $0.name.isEmpty ? nil : $0.name, color: $0.color.name, icon: $0.icon, collapsed: $0.isCollapsed)
+            Config.Group(id: $0.id.uuidString, name: $0.name.isEmpty ? nil : $0.name, color: $0.color.name, icon: $0.icon)
         }
         config.rules = workspaces.rules.map { row in
             var rule = Config.Rule(app: row.rule.bundleID, tab: row.tab?.uuidString, floats: row.floats)
@@ -172,7 +170,6 @@ extension Desk {
         var preferences = workspaces.settings
         if let settings = config.settings {
             preferences.switchesToOpenedApps = settings.switchToOpenedApps
-            preferences.autoCollapsesGroups = settings.autoCollapseGroups ?? preferences.autoCollapsesGroups
             preferences.flashesShortcuts = settings.flashShortcuts ?? preferences.flashesShortcuts
             preferences.defaultLayout = try layout(settings.newTabLayout)
             preferences.defaultGap = try gap(settings.newTabGap)
@@ -203,7 +200,6 @@ extension Desk {
                 var new = TabGroup(id: id, color: try group.color.map(color) ?? .steel)
                 new.name = try name(group.name)
                 new.icon = group.icon
-                new.isCollapsed = group.collapsed ?? false
                 newGroups.append(new)
             }
             guard !displays.isEmpty else { throw fail("“displays” is empty.") }

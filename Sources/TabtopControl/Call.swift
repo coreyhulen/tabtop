@@ -243,11 +243,12 @@ public struct Call {
             }
             return TabSpot(index: min(max(index, first), last + 1), group: group)
         }
-        let before = index > 0 ? tabs[index - 1].group : nil
-        let after = index < tabs.count ? tabs[index].group : nil
-        let own = tab.flatMap { workspaces.group(of: $0)?.id }
-        let isInside = before != nil && before == after || own != nil && (own == before || own == after)
-        return TabSpot(index: index, group: isInside ? (before == after ? before : own) : nil)
+        guard let tab else { return TabSpot(index: index, group: index < tabs.count ? tabs[index].group : nil) }
+        let own = workspaces.group(of: tab)?.id
+        guard let first = tabs.firstIndex(where: { $0.group == own }), let last = tabs.lastIndex(where: { $0.group == own }) else {
+            return TabSpot(index: workspaces.strip(on: display)!.index(of: tab)!, group: own)
+        }
+        return TabSpot(index: min(max(index, first), last + 1), group: own)
     }
 
     func json(_ tab: TabID) -> JSONValue {
@@ -266,10 +267,11 @@ public struct Call {
     func json(group id: GroupID) -> JSONValue {
         guard let group = workspaces.group(id) else { return .null }
         let members = workspaces.members(of: id)
+        let display = members.first.flatMap { workspaces.strip(holding: $0)?.display }
         return .object([
             "id": .string(id.uuidString), "name": .string(group.name), "color": .string(group.color.name), "icon": JSONValue(group.icon),
-            "isCollapsed": .bool(group.isCollapsed), "tabs": .array(members.map { .string($0.uuidString) }), "count": JSONValue(members.count),
-            "display": JSONValue(members.first.flatMap { workspaces.strip(holding: $0)?.display }),
+            "isShown": .bool(display.map { workspaces.shownSection(on: $0) == .group(id) } ?? false), "tabs": .array(members.map { .string($0.uuidString) }), "count": JSONValue(members.count),
+            "display": JSONValue(display),
         ])
     }
 
@@ -322,13 +324,13 @@ public struct Call {
 
     static let retiredSettings: [String: (value: String, note: String)] = [
         "strip-height": ("compact", "strip-height is no longer a setting, because the strip is always compact. Nothing was changed."),
+        "auto-collapse-groups": ("off", "auto-collapse-groups is no longer a setting, because only the tabs of one group show at a time. Nothing was changed."),
     ]
 
     func setting(_ name: String) -> (value: String, choices: String) {
         let settings = workspaces.settings
         switch name {
         case "switch-to-opened-apps": return (settings.switchesToOpenedApps ? "on" : "off", "on, off")
-        case "auto-collapse-groups": return (settings.autoCollapsesGroups ? "on" : "off", "on, off")
         case "flash-shortcuts": return (settings.flashesShortcuts ? "on" : "off", "on, off")
         case "check-for-updates": return (settings.checksForUpdates ? "on" : "off", "on, off")
         case "include-pre-releases": return (settings.includesPrereleases ? "on" : "off", "on, off")
@@ -356,7 +358,6 @@ public struct Call {
         }
         switch name {
         case "switch-to-opened-apps": return .change(.switchesToOpenedApps(try onOff()))
-        case "auto-collapse-groups": return .change(.autoCollapsesGroups(try onOff()))
         case "flash-shortcuts": return .change(.flashesShortcuts(try onOff()))
         case "check-for-updates": return .change(.checksForUpdates(try onOff()))
         case "include-pre-releases": return .change(.includesPrereleases(try onOff()))
@@ -416,7 +417,6 @@ extension SettingChange.Kind {
     var word: String {
         switch self {
         case .switchesToOpenedApps: return "switch-to-opened-apps"
-        case .autoCollapsesGroups: return "auto-collapse-groups"
         case .flashesShortcuts: return "flash-shortcuts"
         case .checksForUpdates: return "check-for-updates"
         case .includesPrereleases: return "include-pre-releases"
@@ -432,7 +432,6 @@ extension SettingChange.Kind {
     var title: String {
         switch self {
         case .switchesToOpenedApps: return "Switch to an app's tab when it opens"
-        case .autoCollapsesGroups: return "Collapse a tab group when you leave it"
         case .flashesShortcuts: return "Flash keyboard shortcuts"
         case .checksForUpdates: return "Check for updates every day"
         case .includesPrereleases: return "Include pre-releases in updates"

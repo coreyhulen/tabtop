@@ -9,19 +9,31 @@ public enum DropTarget: Equatable {
     case dock(TabID, slot: Int)
 }
 
+public struct StripPeek: Equatable {
+    public let display: DisplayID
+    public let section: TabSection
+
+    public init(display: DisplayID, section: TabSection) {
+        self.display = display
+        self.section = section
+    }
+}
+
 public struct WindowDrag {
     public let window: WindowID
     public private(set) var target: DropTarget?
     public private(set) var preview: CGRect?
+    public private(set) var peek: StripPeek?
     private var hover: (tab: TabID, since: TimeInterval)?
+    private var hold: (peek: StripPeek, since: TimeInterval)?
 
     public static let hoverPeriod: TimeInterval = 1.0 / 3
 
     public init(window: WindowID) { self.window = window }
 
     public var nextCheck: TimeInterval? {
-        guard let hover, target == nil else { return nil }
-        return hover.since + Self.hoverPeriod
+        let start = hold?.since ?? (target == nil ? hover?.since : nil)
+        return start.map { $0 + Self.hoverPeriod }
     }
 
     public mutating func update(pointer: CGPoint, desk: Desk, now: TimeInterval) {
@@ -29,7 +41,8 @@ public struct WindowDrag {
         if case .newTab(_, let spot) = target { gap = spot }
         target = nil
         preview = nil
-        switch desk.dropZone(at: pointer, for: window, keeping: gap) {
+        updatePeek(pointer, desk, now)
+        switch desk.dropZone(at: pointer, for: window, keeping: gap, peeking: peek) {
         case .tab(let tab): target = .tab(tab)
         case .newTab(let display, let spot): target = .newTab(display, at: spot)
         case .dock(let tab):
@@ -43,6 +56,25 @@ public struct WindowDrag {
         }
         hover = nil
     }
+
+    private mutating func updatePeek(_ pointer: CGPoint, _ desk: Desk, _ now: TimeInterval) {
+        guard desk.records[window] != nil, let (display, point) = desk.pointInStrip(pointer) else {
+            peek = nil
+            hold = nil
+            return
+        }
+        if peek?.display != display.id { peek = nil }
+        let layout = desk.stripLayout(on: display, peeking: peek)
+        guard case .section(let index) = layout.hit(point, activeIndex: nil), layout.sections[index].id != layout.shown else {
+            hold = nil
+            return
+        }
+        let wanted = StripPeek(display: display.id, section: layout.sections[index].id)
+        if hold?.peek != wanted { hold = (wanted, now) }
+        guard now - hold!.since >= Self.hoverPeriod else { return }
+        peek = wanted
+        hold = nil
+    }
 }
 
 extension Desk {
@@ -50,28 +82,38 @@ extension Desk {
 
     static let dockBand: CGFloat = 24
 
-    func dropZone(at pointer: CGPoint, for window: WindowID, keeping gap: TabSpot?) -> DropZone? {
-        guard records[window] != nil, let display = displays.first(where: { $0.bounds.contains(pointer) }),
-              let strip = workspaces.strip(on: display.id) else { return nil }
-        let height = StripLayout.compactHeight
-        let top = display.usable.minY - height
-        guard pointer.y >= top, pointer.y < display.usable.minY + Self.dockBand else { return nil }
-        guard pointer.y < display.usable.minY else { return docking(window, on: strip) }
+    func pointInStrip(_ pointer: CGPoint) -> (display: DisplayArea, point: CGPoint)? {
+        guard let display = displays.first(where: { $0.bounds.contains(pointer) }) else { return nil }
+        let top = display.usable.minY - StripLayout.compactHeight
+        guard pointer.y >= top, pointer.y < display.usable.minY else { return nil }
+        return (display, CGPoint(x: pointer.x - display.bounds.minX, y: pointer.y - top))
+    }
 
-        let other = workspaces.showsOther(on: display.id) ? workspaces.other(on: display.id) : nil
-        let layout = StripLayout(width: display.bounds.width, count: strip.tabs.count,
-                                 groups: workspaces.stripGroups(on: display.id), hasOther: other != nil, height: height)
-        let x = pointer.x - display.bounds.minX
-        if let spot = layout.gap(at: x, keeping: gap) { return .newTab(display.id, at: spot) }
-        switch layout.hit(CGPoint(x: x, y: pointer.y - top), activeIndex: strip.activeIndex) {
+    func stripLayout(on display: DisplayArea, peeking peek: StripPeek? = nil) -> StripLayout {
+        StripLayout(width: display.bounds.width, sections: workspaces.stripSections(on: display.id),
+                    shown: peek?.display == display.id ? peek!.section : workspaces.shownSection(on: display.id),
+                    hasOther: workspaces.showsOther(on: display.id))
+    }
+
+    func dropZone(at pointer: CGPoint, for window: WindowID, keeping gap: TabSpot?, peeking peek: StripPeek? = nil) -> DropZone? {
+        guard records[window] != nil else { return nil }
+        guard let (display, point) = pointInStrip(pointer) else {
+            guard let display = displays.first(where: { $0.bounds.contains(pointer) }), let strip = workspaces.strip(on: display.id),
+                  pointer.y >= display.usable.minY, pointer.y < display.usable.minY + Self.dockBand else { return nil }
+            return docking(window, on: strip)
+        }
+        guard let strip = workspaces.strip(on: display.id) else { return nil }
+        let layout = stripLayout(on: display, peeking: peek)
+        if !StripLayout.isInGroupRow(point), let spot = layout.gap(at: point.x, keeping: gap) { return .newTab(display.id, at: spot) }
+        switch layout.hit(point, activeIndex: strip.activeIndex) {
         case .tab(let index), .close(let index): return landing(window, on: strip.tabs[index].id, strip)
-        case .group(let index):
-            let group = layout.groups[index].group
-            return group.isCollapsed ? workspaces.lastUsedTab(in: group.id).flatMap { landing(window, on: $0, strip) } : nil
-        case .other: return other.flatMap { landing(window, on: $0.id, strip) }
-        case .plus: return .newTab(display.id, at: nil)
-        case .empty: return x > layout.plus.maxX ? .newTab(display.id, at: nil) : docking(window, on: strip)
-        case .desktop, .settings: return nil
+        case .section(let index):
+            guard let tab = workspaces.lastUsedTab(in: layout.sections[index].id, on: display.id), tab != strip.activeID else { return nil }
+            return landing(window, on: tab, strip)
+        case .other: return workspaces.other(on: display.id).flatMap { landing(window, on: $0.id, strip) }
+        case .plus: return .newTab(display.id, at: layout.endOfRow)
+        case .empty: return point.x > layout.plus.maxX ? .newTab(display.id, at: layout.endOfRow) : docking(window, on: strip)
+        case .desktop, .settings, .newGroup, .emptyTop: return nil
         }
     }
 

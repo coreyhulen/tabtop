@@ -18,12 +18,13 @@ final class CaptureCoverTests: XCTestCase {
         let ids = workspaces.strips[0].tabs.map(\.id)
         for (id, name) in zip(ids, tabNames) { workspaces.rename(id, to: name) }
         let group = workspaces.addToNewGroup(ids[1])!
+        for id in ids.dropFirst(2) { workspaces.add(id, to: group) }
         workspaces.setGroupIcon("star.fill", for: group)
         workspaces.renameGroup(group, to: groupName)
         workspaces.select(ids[1])
         let other = StripModel.Item(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: [], image: nil)
-        panel.strip.model = StripModel(items: workspaces.strips[0].tabs.map { .init(tab: $0, apps: [], image: nil) },
-                                       groups: workspaces.stripGroups(on: "A"), activeIndex: 1, other: other)
+        panel.strip.model = StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: [], image: nil) }
+        panel.strip.model.other = other
         return panel
     }
 
@@ -84,7 +85,7 @@ final class CaptureCoverTests: XCTestCase {
 
     func testANameBeingTypedIsCovered() {
         let panel = strip(tabNames: ["One", "Two", "Three"], groupName: "Work")
-        panel.strip.beginRenaming(panel.strip.model.items[0].tab.id)
+        panel.strip.beginRenaming(panel.strip.model.items[1].tab.id)
         let field = panel.strip.subviews.compactMap { $0 as? NSTextField }.first
         XCTAssertNotNil(field)
         XCTAssertTrue(namesDrawn(by: panel.strip).contains { $0.contains(field!.frame) })
@@ -154,7 +155,7 @@ final class CaptureCoverTests: XCTestCase {
     }
 
     func testWindowsWithoutNamesOfTheirOwnAreNotLeftOutAsAWhole() {
-        XCTAssertFalse(WindowHider.showsNames(StripPanel(frame: CGRect(x: 0, y: 0, width: 100, height: 26))))
+        XCTAssertFalse(WindowHider.showsNames(StripPanel(frame: CGRect(x: 0, y: 0, width: 100, height: StripLayout.compactHeight))))
         XCTAssertFalse(WindowHider.showsNames(DockPreview()))
         XCTAssertFalse(WindowHider.showsNames(ShortcutFlash()))
         XCTAssertTrue(WindowHider.showsNames(NSPanel()))

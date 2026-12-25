@@ -9,7 +9,7 @@ enum ApplyLayout {
     static let tool = AITool(name: "apply_layout", title: "Arrange tabs and windows", summary: """
         Arrange tabs and windows in one step. Either all of it happens or none of it. Use dry_run to see the result first. \
         Only what you name changes: tabs you leave out stay, and windows you leave out stay in their tab, after the ones you name. \
-        The tabs you list end up in the order you list them, among the places they have now or, for new tabs, at the end. \
+        The tabs you list end up in the order you list them, among the places they have now or, for new tabs, at the end. Tabs in no group always come after the groups. \
         Windows cannot be opened or closed, and windows in “other” stay there unless you name them.
         """, removesThings: true, isRepeatable: false,
         input: Schema.object([
@@ -18,7 +18,7 @@ enum ApplyLayout {
             "close_other_tabs": Schema.value(["boolean"], "Close every tab you did not list. Their windows move to the nearest listed tab, and their app rules are removed."),
             "dry_run": AITools.dryRun,
         ], required: ["tabs"]),
-        actions: [.newTab, .renameTab, .colorTab, .iconTab, .sendTab, .placeTab, .newGroup, .joinGroup, .leaveGroup, .renameGroup, .colorGroup, .iconGroup, .collapseGroup,
+        actions: [.newTab, .renameTab, .colorTab, .iconTab, .sendTab, .placeTab, .newGroup, .joinGroup, .leaveGroup, .moveGroup, .renameGroup, .colorGroup, .iconGroup,
                   .closeTab, .setLayout, .setGap, .tileNewWindows, .setColumns, .setRows, .assignApp, .orderWindows, .dropWindow, .floatWindow, .placeWindow, .selectTab, .rememberColor],
         commands: ["layout apply"], shows: [.rules], run: run)
 
@@ -49,7 +49,7 @@ enum ApplyLayout {
 
     private static let group = Schema.object([
         "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB."),
-        "icon": Schema.value(["string"], "One emoji, a symbol name or none."), "collapsed": Schema.value(["boolean"], "Close its tabs up behind its label."),
+        "icon": Schema.value(["string"], "One emoji, a symbol name or none."),
     ], required: ["group"])
 
     private static func at<Result>(_ place: String, _ body: () throws -> Result) throws -> Result {
@@ -81,7 +81,7 @@ enum ApplyLayout {
         for (index, fields) in wanted.enumerated() { try at("tabs[\(index)]") { try arrange(tabs[index], fields, run) } }
         for (index, fields) in wanted.enumerated() { try at("tabs[\(index)]") { try float(fields["floating"]?.array ?? [], in: tabs[index], run) } }
         for (index, fields) in (run.input["groups"]?.array ?? []).enumerated() {
-            try at("groups[\(index)]") { try restyle(call(fields, ["group", "name", "color", "icon"]), collapsed: fields["collapsed"]?.bool) }
+            try at("groups[\(index)]") { try restyle(call(fields, ["group", "name", "color", "icon"])) }
         }
         for (index, fields) in wanted.enumerated() where fields["show"]?.bool == true { try run.call().act(.selectTab(tabs[index]), asksForFocus: true) }
         return "Arranged \(tabs.count) \(tabs.count == 1 ? "tab" : "tabs") and \(windows.count) \(windows.count == 1 ? "window" : "windows")."
@@ -126,13 +126,12 @@ enum ApplyLayout {
         for strip in call.workspaces.strips {
             var listed = wanted.filter { strip.index(of: $0) != nil }[...]
             let mixed = strip.tabs.map { listed.isEmpty || !wanted.contains($0.id) ? $0.id : listed.removeFirst() }
-            var target: [TabID] = []
-            for tab in mixed where !target.contains(tab) {
-                let group = call.workspaces.group(of: tab)?.id
-                target += group == nil ? [tab] : mixed.filter { call.workspaces.group(of: $0)?.id == group }
-            }
+            func group(_ tab: TabID) -> GroupID? { call.workspaces.group(of: tab)?.id }
+            let groups = mixed.compactMap(group).reduce(into: [GroupID]()) { if !$0.contains($1) { $0.append($1) } }
+            for (place, id) in groups.enumerated() where groups != call.workspaces.groups(on: strip.display).map(\.id) { try call.act(.moveGroup(id, to: place)) }
+            let target = groups.flatMap { id in mixed.filter { group($0) == id } } + mixed.filter { group($0) == nil }
             for (index, tab) in target.enumerated() where call.workspaces.strip(on: strip.display)?.index(of: tab) != index {
-                try call.act(.placeTab(tab, TabSpot(index: index, group: call.workspaces.group(of: tab)?.id)))
+                try call.act(.placeTab(tab, TabSpot(index: index, group: group(tab))))
             }
         }
     }
@@ -172,7 +171,7 @@ enum ApplyLayout {
         }
     }
 
-    private static func restyle(_ call: Call, collapsed: Bool?) throws {
+    private static func restyle(_ call: Call) throws {
         let group = try call.group()
         if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
         if let color = try call.color() {
@@ -180,6 +179,5 @@ enum ApplyLayout {
             if color.custom != nil { try call.act(.rememberColor(color)) }
         }
         if call.has("icon") { try call.act(.iconGroup(group, try call.icon())) }
-        if let collapsed { try call.act(.collapseGroup(group, collapsed)) }
     }
 }

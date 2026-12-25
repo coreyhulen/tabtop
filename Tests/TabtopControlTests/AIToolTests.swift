@@ -43,8 +43,8 @@ final class AIToolTests: AITestCase {
         ("edit_groups", ["operation": "new_with_tab", "name": "N", "color": "#111111", "icon": "star.fill", "display": 2, "select": true]),
         ("edit_groups", ["operation": "remove", "tab": 2]), ("edit_groups", ["operation": "new_tab", "group": "G", "select": true]),
         ("edit_groups", ["operation": "rename", "group": "G", "name": "H"]), ("edit_groups", ["operation": "color", "group": "G", "color": "red"]),
-        ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "select", "group": "G", "number": 1]), ("edit_groups", ["operation": "collapse", "group": "G"]),
-        ("edit_groups", ["operation": "expand", "group": "G"]), ("edit_groups", ["operation": "move", "group": "G", "position": 1]),
+        ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "select", "group": "G", "number": 1]),
+ ("edit_groups", ["operation": "move", "group": "G", "position": 1]),
         ("edit_groups", ["operation": "send", "group": "G", "display": 2]), ("edit_groups", ["operation": "ungroup", "group": "G"]),
         ("edit_windows", ["operation": "focus", "window": 1]), ("edit_windows", ["operation": "focus", "window": "left"]), ("edit_windows", ["operation": "swap", "side": "left"]),
         ("edit_windows", ["operation": "send", "window": 1, "tab": 2]), ("edit_windows", ["operation": "new_tab", "window": 1, "position": 1]),
@@ -68,16 +68,17 @@ final class AIToolTests: AITestCase {
         ("open_things", ["operation": "app_open", "app": "Mail"]), ("open_things", ["operation": "settings_open", "section": "ai"]), ("open_things", ["operation": "settings_close"]),
         ("open_things", ["operation": "layout_edit", "tab": 2]), ("open_things", ["operation": "layout_close_editor"]), ("undo_layout_edit", .object([:])),
         ("open_things", ["operation": "open_link", "link": "login-items"]), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
-        ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "auto-collapse-groups", "value": false]), ("change_settings", ["name": "flash-shortcuts", "value": false]), ("change_settings", ["name": "open-at-login", "value": true]),
+        ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "flash-shortcuts", "value": false]), ("change_settings", ["name": "open-at-login", "value": true]),
         ("change_shortcuts", ["operation": "set", "action": "newTab", "keys": "ctrl+cmd+y"]), ("change_shortcuts", ["operation": "clear", "action": "newTab"]),
         ("change_shortcuts", ["operation": "reset"]),
+        ("apply_layout", ["tabs": [["tab": 2], ["tab": 1]]]),
         ("apply_layout", [
             "tabs": [
                 ["tab": 1, "name": "Main", "color": "#123456", "icon": "star.fill", "group": "New", "layout": "grid", "gap": 4, "new_windows": "float", "windows": [1, 2],
                  "widths": [60, 40], "heights": [[50, 50]], "floating": [["window": 4, "at": "top-right"]], "apps": ["Mail"], "show": true],
                 ["tab": 2, "group": "none", "floating": [["window": 3]]], ["name": "Third", "display": 2], ["name": "Fifth", "group": "New"], ["tab": 4, "display": 2, "group": "New2"],
             ],
-            "groups": [["group": "New", "name": "Newer", "color": "blue", "icon": "none", "collapsed": false]], "close_other_tabs": true,
+            "groups": [["group": "New", "name": "Newer", "color": "blue", "icon": "none"]], "close_other_tabs": true,
         ]),
     ]
 
@@ -86,6 +87,7 @@ final class AIToolTests: AITestCase {
         for name in ["Two", "Three", "Four"] { ok("tab", "new", name) }
         ok("tab", "close", "4")
         ok("tab", "new", "Four")
+        ok("group", "new", "1", "--name", "First")
         ok("group", "new", "2", "--name", "G")
         ok("app", "assign", "Chrome", "1")
         ok("app", "assign-window", "Chrome", "1", "--window", "1")
@@ -368,10 +370,10 @@ final class AIUndoTests: AITestCase {
     }
 
     func testUndoSettingsKeepsThePersonsChoicesAboutAI() {
-        done("change_settings", ["name": "auto-collapse-groups", "value": false])
+        done("change_settings", ["name": "flash-shortcuts", "value": false])
         ok("settings", "set", "ai-sees-titles", "on")
         done("undo")
-        XCTAssertTrue(host.desk.workspaces.settings.autoCollapsesGroups)
+        XCTAssertTrue(host.desk.workspaces.settings.flashesShortcuts)
         XCTAssertTrue(host.desk.workspaces.settings.sharesTitlesWithAI)
     }
 

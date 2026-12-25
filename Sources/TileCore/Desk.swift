@@ -385,7 +385,7 @@ public struct Desk {
         let wasTiledInOther = tiledInOther.remove(info.id) != nil && workspaces.isOther(tab)
         if workspaces.isOther(tab) { home = Fit.clearOfStrip(wasTiledInOther ? original : start, displays) }
         if !wasTiledInOther, let kept = memory?.saved.homes[setup], displayID(of: kept) == workspaces.strip(holding: tab)?.display {
-            home = kept
+            home = Fit.clearOfStrip(kept, displays)
         }
         if known == tab { record.settledTab = tab }
         if let rule = workspaces.titleRule(for: info.bundleID, title: info.title), rule.tab == tab { record.areaTitle = rule.contains }
@@ -796,7 +796,7 @@ public struct Desk {
 
     private func rememberedFloatPlace(of id: WindowID) -> CGRect? {
         guard let tab = workspaces.windows[id], alwaysFloats(id), let rule = rule(of: id),
-              var place = workspaces.floatPlace(rule, in: tab, setup: setup) else { return nil }
+              var place = workspaces.floatPlace(rule, in: tab, setup: setup).map({ Fit.clearOfStrip($0, displays) }) else { return nil }
         let others = workspaces.windows(in: tab).filter { $0 != id && records[$0]?.tile == nil }.compactMap { records[$0]?.home }
         for _ in 0..<10 where others.contains(where: { Fit.close($0, place) }) { place = place.offsetBy(dx: 24, dy: 24) }
         return place

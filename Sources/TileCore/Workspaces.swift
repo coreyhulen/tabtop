@@ -190,19 +190,17 @@ public struct Workspaces: Codable, Equatable {
                     strips[s].tabs[t].group = copy.id
                 }
             }
-            var ordered: [Tab] = []
-            var done: Set<GroupID> = []
-            for tab in strips[s].tabs {
-                guard let id = tab.group else { ordered.append(tab); continue }
-                if done.insert(id).inserted { ordered += strips[s].tabs.filter { $0.group == id } }
-            }
-            strips[s].tabs = ordered
+            orderTabs(on: s, by: groups(on: display).map(\.id))
             if let id = strips[s].tabs.first(where: { $0.id == strips[s].activeID })?.group {
-                groups?[id]?.isCollapsed = false
                 groups?[id]?.lastUsed = strips[s].activeID
             }
         }
         groups = groups?.filter { home[$0.key] != nil }
+    }
+
+    private mutating func orderTabs(on s: Int, by order: [GroupID]) {
+        let tabs = strips[s].tabs
+        strips[s].tabs = order.flatMap { id in tabs.filter { $0.group == id } } + tabs.filter { $0.group == nil }
     }
 
     mutating func place(_ id: TabID, at spot: TabSpot) {
@@ -213,14 +211,11 @@ public struct Workspaces: Codable, Equatable {
         tidyGroups()
     }
 
-    mutating func moveGroup(_ id: GroupID, to index: Int) {
+    mutating func moveGroup(_ id: GroupID, to place: Int) {
         guard let s = strips.firstIndex(where: { $0.tabs.contains { $0.group == id } }) else { return }
-        let members = strips[s].tabs.filter { $0.group == id }
-        var others = strips[s].tabs.filter { $0.group != id }
-        var index = min(max(index, 0), others.count)
-        while index > 0, index < others.count, let group = others[index].group, others[index - 1].group == group { index += 1 }
-        others.insert(contentsOf: members, at: index)
-        strips[s].tabs = others
+        var order = groups(on: strips[s].display).map(\.id).filter { $0 != id }
+        order.insert(id, at: min(max(place, 0), order.count))
+        orderTabs(on: s, by: order)
     }
 
     mutating func moveGroup(_ id: GroupID, toDisplay display: DisplayID) {
@@ -283,19 +278,9 @@ public struct Workspaces: Codable, Equatable {
         if isOther(id), !isOther(holder.activeID) {
             beforeOther = (beforeOther ?? [:]).merging([holder.display: holder.activeID]) { $1 }
         }
-        let left = group(of: holder.activeID)?.id
-        let entered = group(of: id)?.id
         strips[s].activeID = id
         dropVisitors()
-        if let entered {
-            editGroup(entered) {
-                $0.isCollapsed = false
-                $0.lastUsed = id
-            }
-        }
-        if let left, left != entered, settings.autoCollapsesGroups, hasVisibleTab(outside: left, in: strips[s]) {
-            editGroup(left) { $0.isCollapsed = true }
-        }
+        if let entered = group(of: id)?.id { editGroup(entered) { $0.lastUsed = id } }
     }
 
     mutating func setDesktop(_ isShown: Bool, on display: DisplayID) {
@@ -469,14 +454,13 @@ public struct Workspaces: Codable, Equatable {
     }
 
     public func tabAt(position: Int) -> TabID? {
-        guard let tabs = focusedStrip?.tabs.filter({ isVisibleInStrip($0.id) }), tabs.indices.contains(position - 1) else { return nil }
-        return tabs[position - 1].id
+        focusedStrip.flatMap { tab(position, in: shownSection(on: $0.display), on: $0.display) }
     }
 
     public var lastTab: TabID? { focusedStrip.flatMap { reachableTabs(on: $0).last } }
 
     private func reachableTabs(on strip: Strip) -> [TabID] {
-        strip.tabs.map(\.id).filter(isVisibleInStrip) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
+        members(of: shownSection(on: strip.display), on: strip.display) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
     }
 
     public func tab(offsetFromActive offset: Int) -> TabID? {
@@ -502,17 +486,9 @@ public struct Workspaces: Codable, Equatable {
 
     mutating func nudge(_ id: TabID, by offset: Int) {
         guard let strip = strip(holding: id), let index = strip.index(of: id) else { return }
-        let step = offset < 0 ? -1 : 1
-        let own = strip.tabs[index].group
-        let next = strip.tabs.indices.contains(index + step) ? strip.tabs[index + step] : nil
-        if own != nil && next?.group != own { return place(id, at: TabSpot(index: index)) }
-        guard let next else { return }
-        guard let group = next.group, own == nil else { return place(id, at: TabSpot(index: index + step, group: own)) }
-        if self.group(group)?.isCollapsed == true {
-            place(id, at: TabSpot(index: index + step * members(of: group).count))
-        } else {
-            place(id, at: TabSpot(index: index, group: group))
-        }
+        let next = index + (offset < 0 ? -1 : 1)
+        guard strip.tabs.indices.contains(next), strip.tabs[next].group == strip.tabs[index].group else { return }
+        place(id, at: TabSpot(index: next, group: strip.tabs[index].group))
     }
 
     mutating func moveTab(_ id: TabID, toDisplay display: DisplayID) {
@@ -542,9 +518,7 @@ public struct Workspaces: Codable, Equatable {
     mutating func close(_ id: TabID, into destination: TabID? = nil) -> Bool {
         guard canClose(id), let s = strips.firstIndex(where: { $0.index(of: id) != nil }),
               let index = strips[s].index(of: id) else { return false }
-        let neighbor = destination ?? nearestVisible(to: index, in: strips[s], where: { _ in true })
-            ?? strips[s].tabs[index + 1 < strips[s].tabs.count ? index + 1 : index - 1].id
-        guard neighbor != id else { return false }
+        guard let neighbor = destination ?? neighbor(of: index, in: strips[s]), neighbor != id else { return false }
         let moving = windows(in: id).sorted { (joinOrder($0), $0) < (joinOrder($1), $1) }
         closed.append(ClosedTab(tab: strips[s].tabs[index], display: strips[s].display, index: index, windows: moving,
                                 appRules: appRules.filter { $0.value == id }.keys.sorted(),
@@ -579,16 +553,13 @@ public struct Workspaces: Codable, Equatable {
 
     mutating func closeToRight(of id: TabID) {
         guard let strip = strip(holding: id), let index = strip.index(of: id) else { return }
-        for tab in strip.tabs[(index + 1)...] { close(tab.id, into: id) }
+        for tab in strip.tabs[(index + 1)...] where tab.group == strip.tabs[index].group { close(tab.id, into: id) }
     }
 
     @discardableResult
     mutating func reopen() -> TabID? {
         guard !strips.isEmpty, let last = closed.popLast() else { return nil }
-        if var group = last.group, self.group(group.id) == nil {
-            group.isCollapsed = false
-            saveGroup(group)
-        }
+        if let group = last.group, self.group(group.id) == nil { saveGroup(group) }
         let mates = last.tab.group.map { group in strips.firstIndex { $0.tabs.contains { $0.group == group } } } ?? nil
         let s = mates ?? strips.firstIndex { $0.display == last.display }
             ?? strips.firstIndex { $0.display == focusedDisplay } ?? 0

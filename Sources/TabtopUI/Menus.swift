@@ -162,7 +162,6 @@ struct GroupMenuBuilder {
                 act(.iconGroup(id, icon))
             }),
             ActionItem("New Tab in Group") { act(.newTabInGroup(id)) },
-            ActionItem(group.isCollapsed ? "Expand Group" : "Collapse Group") { act(.collapseGroup(id, !group.isCollapsed)) },
         ]
         if displayNames.count > 1 {
             items.append(submenu("Move Group to Display", displayNames.map { display in
@@ -181,14 +180,14 @@ struct GroupMenuBuilder {
 }
 
 struct BarMenuBuilder {
-    let display: DisplayID
+    let newTab: Action
     let act: (Action) -> Void
     let newGroup: () -> Void
     let openSettings: () -> Void
 
     func build() -> NSMenu {
         .make("", [
-            ActionItem("New Tab") { act(.newTab(on: display)) },
+            ActionItem("New Tab") { act(newTab) },
             ActionItem("New Tab Group", newGroup),
             ActionItem("Settings…", openSettings),
         ])

@@ -20,7 +20,7 @@ final class ShortcutPressesTests: XCTestCase {
             let group = desk.workspaces.addToNewGroup(tabs[0])!
             for tab in tabs.dropFirst() { desk.workspaces.add(tab, to: group) }
         }
-        XCTAssertEqual(desk.workspaces.strips[0].tabs.map(\.id), [loose[0]] + left + [loose[1]] + right)
+        XCTAssertEqual(desk.workspaces.strips[0].tabs.map(\.id), left + right + loose)
         try desk.perform(.selectTab(loose[0]))
     }
 
@@ -63,14 +63,15 @@ final class ShortcutPressesTests: XCTestCase {
         XCTAssertEqual(active, left[2])
     }
 
-    func testTabsOutsideGroupsComeAfterTheLastGroup() throws {
-        try press(3, hold: 1)
+    func testUngroupedIsTheEntryAfterTheLastGroup() throws {
+        try press(1, hold: 1)
+        try press(3, hold: 3)
         XCTAssertEqual(active, loose[0])
-        try press(4, hold: 1)
+        try press(2, hold: 3)
         XCTAssertEqual(active, loose[1])
-        try press(5, hold: 1)
+        try press(4, hold: 5)
         XCTAssertEqual(active, loose[1])
-        try press(1, 2, hold: 1)
+        try press(1, 2, hold: 7)
         XCTAssertEqual(active, left[1])
     }
 
@@ -82,23 +83,11 @@ final class ShortcutPressesTests: XCTestCase {
         }
     }
 
-    func testClosedGroupsKeepTheirNumbersAndOpen() throws {
-        for collapses in [true, false] {
-            try desk.perform(.change(.autoCollapsesGroups(collapses)))
-            for tab in [left[0], right[0]] { try desk.perform(.collapseGroup(XCTUnwrap(desk.workspaces.group(of: tab)?.id), true)) }
-            try press(2, 2, hold: collapses ? 1 : 3)
-            XCTAssertEqual(active, right[1])
-            XCTAssertEqual(desk.workspaces.group(of: right[0])?.isCollapsed, false)
-            XCTAssertEqual(desk.workspaces.group(of: left[0])?.isCollapsed, true)
-        }
-    }
-
-    func testPressingTheGroupYouAreInGoesToItsFirstTabAndNeverClosesIt() throws {
+    func testPressingTheGroupYouAreInGoesToItsFirstTab() throws {
         try press(1, 3, hold: 1)
         for hold in [3, 5] {
             try press(1, hold: hold)
             XCTAssertEqual(active, left[0])
-            XCTAssertEqual(desk.workspaces.group(of: left[0])?.isCollapsed, false)
         }
     }
 

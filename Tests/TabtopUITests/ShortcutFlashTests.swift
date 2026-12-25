@@ -6,7 +6,7 @@ import XCTest
 @testable import TabtopUI
 
 final class ShortcutFlashTests: XCTestCase {
-    private let strip = CGRect(x: -30_000, y: -30_000, width: 1000, height: 26)
+    private let strip = CGRect(x: -30_000, y: -30_000, width: 1000, height: StripLayout.compactHeight)
 
     private func shortcuts(_ texts: String...) -> [Shortcut] { texts.map { Shortcut(text: $0)! } }
 
@@ -89,9 +89,13 @@ final class ShortcutFlashTests: XCTestCase {
                 let scene = NSView(frame: area)
                 scene.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                 scene.wantsLayer = true
-                let stripView = StripView(frame: CGRect(x: 0, y: area.height - 26, width: area.width, height: 26))
-                stripView.model = StripModel(items: before.workspaces.strips[0].tabs.map { .init(tab: $0, apps: [], image: nil) }, groups: before.workspaces.stripGroups(on: "A"),
-                                             activeIndex: name == "other" ? nil : before.workspaces.strips[0].activeIndex, other: other, isOtherActive: name == "other")
+                let stripView = StripView(frame: CGRect(x: 0, y: area.height - StripLayout.compactHeight, width: area.width, height: StripLayout.compactHeight))
+                stripView.model = StripModel(before.workspaces.strips[0], in: before.workspaces) { .init(tab: $0, apps: [], image: nil) }
+                stripView.model.other = other
+                if name == "other" {
+                    stripView.model.activeIndex = nil
+                    stripView.model.isOtherActive = true
+                }
                 let keys = ShortcutKeysView()
                 keys.shortcuts = shown
                 keys.frame = ShortcutFlash.frame(keys.fittingSize, under: stripView.middle(of: clicked), of: stripView.frame)
@@ -111,29 +115,28 @@ final class ShortcutFlashTests: XCTestCase {
         }
     }
 
-    func testTheStripTellsWhenAGroupHeldOpenClosesOrADragStarts() throws {
-        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 12), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                                             eventNumber: 0, clickCount: 1, pressure: 1))
-        }
+    func testTheStripTellsWhenADragStarts() throws {
         var workspaces = Workspaces(displays: ["A"])
         while workspaces.strips[0].tabs.count < 3 { workspaces.addTab() }
         let tabs = workspaces.strips[0].tabs.map(\.id)
         let group = workspaces.addToNewGroup(tabs[0])!
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1000, height: 26))
-        view.model = StripModel(items: workspaces.strips[0].tabs.map { .init(tab: $0, apps: [], image: nil) }, groups: workspaces.stripGroups(on: "A"), activeIndex: 0)
-        XCTAssertNotNil(view.middle(ofGroup: group))
+        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1000, height: StripLayout.compactHeight))
+        view.model = StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: [], image: nil) }
+        XCTAssertNotNil(view.middle(of: .group(group)))
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+            let point = view.convert(CGPoint(x: x, y: StripLayout.compactHeight - 13), to: nil)
+            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                    eventNumber: 0, clickCount: 1, pressure: 1))
+        }
         var moves = 0
         view.onTabsMoved = { moves += 1 }
         let x = view.middle(of: tabs[1])
         view.mouseDown(with: try mouse(.leftMouseDown, x))
         view.mouseUp(with: try mouse(.leftMouseUp, x))
         XCTAssertEqual(moves, 0)
-        view.releaseGroups()
-        XCTAssertEqual(moves, 1)
         view.mouseDown(with: try mouse(.leftMouseDown, x))
         view.mouseDragged(with: try mouse(.leftMouseDragged, x + 40))
         XCTAssertTrue(view.isDragging)
-        XCTAssertEqual(moves, 2)
+        XCTAssertEqual(moves, 1)
     }
 }

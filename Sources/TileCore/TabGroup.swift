@@ -6,12 +6,23 @@ import Foundation
 
 public typealias GroupID = UUID
 
+public enum TabSection: Hashable {
+    case group(GroupID), ungrouped
+
+    public static let ungroupedName = "Ungrouped"
+
+    public var group: GroupID? {
+        if case .group(let id) = self { return id }
+        return nil
+    }
+}
+
 public struct TabGroup: Codable, Equatable, Identifiable {
     public let id: GroupID
     public internal(set) var name = ""
     public internal(set) var color: TabColor
     public internal(set) var icon: String?
-    public internal(set) var isCollapsed = false
+    private var isCollapsed = false
     var lastUsed: TabID?
 
     init(id: GroupID = GroupID(), color: TabColor) {
@@ -21,13 +32,13 @@ public struct TabGroup: Codable, Equatable, Identifiable {
 
     public static let iconSpace: CGFloat = 15
 
-    public var chipWidth: CGFloat {
-        if name.isEmpty { return 22 }
-        let space = icon == nil ? 0 : Self.iconSpace
+    public var chipWidth: CGFloat { name.isEmpty ? 22 : Self.width(of: name) + (icon == nil ? 0 : Self.iconSpace) }
+
+    static func width(of name: String) -> CGFloat {
         let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, 11, nil)!
         let line = CTLineCreateWithAttributedString(NSAttributedString(
             string: name, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
-        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20 + space
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up) + 20
     }
 }
 
@@ -43,15 +54,26 @@ public struct TabSpot: Equatable {
 
 extension Workspaces {
     public func members(of group: GroupID) -> [TabID] { strips.flatMap(\.tabs).filter { $0.group == group }.map(\.id) }
+
+    public func members(of section: TabSection, on display: DisplayID) -> [TabID] {
+        (strip(on: display)?.tabs ?? []).filter { $0.group == section.group }.map(\.id)
+    }
+
     public func tab(_ number: Int, in group: GroupID) -> TabID? {
         let members = members(of: group)
         return members.indices.contains(number - 1) ? members[number - 1] : nil
     }
 
+    public func tab(_ number: Int, in section: TabSection, on display: DisplayID) -> TabID? {
+        let members = members(of: section, on: display)
+        return members.indices.contains(number - 1) ? members[number - 1] : nil
+    }
+
     public func tab(numbered number: Int) -> TabID? {
         guard let strip = focusedStrip else { return nil }
-        let targets = groups(on: strip.display).compactMap { members(of: $0.id).first } + strip.tabs.filter { $0.group == nil }.map(\.id)
-        return targets.indices.contains(number - 1) ? targets[number - 1] : nil
+        guard hasGroups(on: strip.display) else { return tab(number, in: .ungrouped, on: strip.display) }
+        let sections = sections(on: strip.display)
+        return sections.indices.contains(number - 1) ? tab(1, in: sections[number - 1], on: strip.display) : nil
     }
 
     public func group(of tab: TabID) -> TabGroup? { self.tab(tab)?.group.flatMap { group($0) } }
@@ -60,28 +82,36 @@ extension Workspaces {
         return (strip(on: display)?.tabs ?? []).compactMap { tab in tab.group.flatMap { seen.insert($0).inserted ? group($0) : nil } }
     }
 
-    public func stripGroups(on display: DisplayID) -> [StripGroup] {
-        let tabs = strip(on: display)?.tabs ?? []
-        return groups(on: display).map { group in
-            StripGroup(group: group, first: tabs.firstIndex { $0.group == group.id }!, count: tabs.filter { $0.group == group.id }.count)
+    public func hasGroups(on display: DisplayID) -> Bool { strip(on: display)?.tabs.contains { $0.group != nil } ?? false }
+
+    public func section(of tab: TabID) -> TabSection { group(of: tab).map { .group($0.id) } ?? .ungrouped }
+
+    public func sections(on display: DisplayID) -> [TabSection] {
+        let hasUngrouped = strip(on: display)?.tabs.contains { $0.group == nil } ?? false
+        return groups(on: display).map { .group($0.id) } + (hasUngrouped ? [.ungrouped] : [])
+    }
+
+    public func shownSection(on display: DisplayID) -> TabSection { currentTab(on: display).map(section) ?? .ungrouped }
+
+    public func stripSections(on display: DisplayID) -> [StripSection] {
+        var start = 0
+        return sections(on: display).map { section in
+            let end = start + members(of: section, on: display).count
+            defer { start = end }
+            return StripSection(group: section.group.flatMap { group($0) }, tabs: start..<end)
         }
     }
 
-    public func isVisibleInStrip(_ tab: TabID) -> Bool { group(of: tab)?.isCollapsed != true }
-
-    func hasVisibleTab(outside group: GroupID, in strip: Strip) -> Bool {
-        strip.tabs.contains { $0.group != group && isVisibleInStrip($0.id) }
+    public func lastUsedTab(in section: TabSection, on display: DisplayID) -> TabID? {
+        let members = members(of: section, on: display)
+        let last = section.group.map { group($0)?.lastUsed } ?? currentTab(on: display)
+        return last.flatMap { members.contains($0) ? $0 : nil } ?? members.first
     }
 
-    public func lastUsedTab(in group: GroupID) -> TabID? {
-        let members = members(of: group)
-        return self.group(group)?.lastUsed.flatMap { members.contains($0) ? $0 : nil } ?? members.first
-    }
-
-    func nearestVisible(to index: Int, in strip: Strip, where eligible: (Tab) -> Bool) -> TabID? {
-        let after = strip.tabs.indices.filter { $0 > index }
-        let before = strip.tabs.indices.filter { $0 < index }.reversed()
-        return (after + before).map { strip.tabs[$0] }.first { isVisibleInStrip($0.id) && eligible($0) }?.id
+    func neighbor(of index: Int, in strip: Strip, where eligible: (Tab) -> Bool = { _ in true }) -> TabID? {
+        let nearest = strip.tabs.indices.filter { $0 > index } + strip.tabs.indices.filter { $0 < index }.reversed()
+        let choices = nearest.map { strip.tabs[$0] }.filter(eligible)
+        return (choices.first { $0.group == strip.tabs[index].group } ?? choices.first)?.id
     }
 
     @discardableResult
@@ -107,9 +137,8 @@ extension Workspaces {
     }
 
     mutating func removeFromGroup(_ tab: TabID) {
-        guard let group = group(of: tab)?.id, let strip = strip(holding: tab),
-              let last = strip.tabs.lastIndex(where: { $0.group == group }) else { return }
-        place(tab, at: TabSpot(index: last))
+        guard group(of: tab) != nil, let strip = strip(holding: tab) else { return }
+        place(tab, at: TabSpot(index: strip.tabs.count))
     }
 
     mutating func renameGroup(_ id: GroupID, to name: String) {
@@ -118,16 +147,6 @@ extension Workspaces {
 
     mutating func setGroupColor(_ color: TabColor, for id: GroupID) { editGroup(id) { $0.color = color } }
     mutating func setGroupIcon(_ icon: String?, for id: GroupID) { editGroup(id) { $0.icon = icon } }
-
-    mutating func setCollapsed(_ isCollapsed: Bool, _ id: GroupID) {
-        guard group(id) != nil else { return }
-        if isCollapsed, let member = members(of: id).first, let strip = strip(holding: member),
-           let active = strip.activeIndex, strip.tabs[active].group == id {
-            guard let next = nearestVisible(to: active, in: strip, where: { $0.group != id }) else { return }
-            show(next)
-        }
-        editGroup(id) { $0.isCollapsed = isCollapsed }
-    }
 
     mutating func ungroup(_ id: GroupID) {
         members(of: id).forEach { editTab($0) { $0.group = nil } }
@@ -139,8 +158,7 @@ extension Workspaces {
         let members = members(of: id)
         guard let first = members.first, let strip = strip(holding: first), let end = strip.index(of: members.last!) else { return }
         let wasActive = members.contains(strip.activeID)
-        let outside = nearestVisible(to: end, in: strip) { $0.group != id }
-            ?? strip.tabs.first { $0.group != id }?.id ?? addTab(on: strip.display, selecting: false)!
+        let outside = neighbor(of: end, in: strip) { $0.group != id } ?? addTab(on: strip.display, selecting: false)!
         members.forEach { close($0, into: outside) }
         if wasActive { show(outside) }
         tidyGroups()

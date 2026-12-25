@@ -121,7 +121,7 @@ final class LookPickerTests: XCTestCase {
             ("briefcase.fill", "#FFFFFF", "White"), ("🚀", "#000000", "Black"), ("star.fill", "#1F1F1F", ""), ("🎨", "#DEE0E6", ""),
             ("no.such.symbol", "#FF8000", "Missing"), ("no.such.symbol", "#7A3CFF", ""), (nil, "#FFF36B", "Plain"),
         ]
-        for dark in [false, true] { for collapsed in [false, true] {
+        for dark in [false, true] {
             var w = Workspaces(displays: ["A"])
             while w.strips[0].tabs.count < looks.count * 2 { w.addTab() }
             let tabs = w.strips[0].tabs.map(\.id)
@@ -135,13 +135,11 @@ final class LookPickerTests: XCTestCase {
                 w.setColor(color, for: tabs[index * 2])
                 w.setIcon(look.icon ?? "bolt.fill", for: tabs[index * 2])
                 w.select(tabs[2])
-                if collapsed, index != 1 { w.setCollapsed(true, group) }
             }
             let view = StripView(frame: CGRect(x: 0, y: 0, width: 1728, height: StripLayout.compactHeight))
             view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            view.model = StripModel(items: w.strips[0].tabs.map { .init(tab: $0, apps: ["Notes"], image: nil) },
-                                    groups: w.stripGroups(on: "A"), activeIndex: w.strips[0].activeIndex)
-            try save(view, "look-\(collapsed ? "closed" : "open")-\(dark ? "dark" : "light")")
-        } }
+            view.model = StripModel(w.strips[0], in: w) { .init(tab: $0, apps: ["Notes"], image: nil) }
+            try save(view, "look-\(dark ? "dark" : "light")")
+        }
     }
 }

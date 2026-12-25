@@ -28,6 +28,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private lazy var shortcutFlash = ShortcutFlash()
     private var flashed: Flashed?
     private var dropTarget: DropTarget?
+    private var peek: StripPeek?
     private var hotKeys: HotKeys?
     private var presses = ShortcutPresses()
     private let windowHider = WindowHider()
@@ -121,7 +122,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
         manager.onEmptyTab = { [weak self] in self?.showPicker(for: $0) }
-        manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
+        manager.onDrag = { [weak self] in self?.showDrag($0) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
             return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
@@ -172,12 +173,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
     }
 
-    private func showDrag(_ target: DropTarget?, _ preview: CGRect?) {
-        if dropTarget != target {
-            dropTarget = target
+    private func showDrag(_ drag: WindowDrag?) {
+        if dropTarget != drag?.target || peek != drag?.peek {
+            dropTarget = drag?.target
+            peek = drag?.peek
             updateStrips()
         }
-        guard let preview else {
+        guard let preview = drag?.preview else {
             dockPreview?.orderOut(nil)
             return
         }
@@ -517,11 +519,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager else { return }
         for strip in manager.desk.workspaces.strips {
             let workspaces = manager.desk.workspaces
-            let other = workspaces.showsOther(on: strip.display) ? workspaces.other(on: strip.display) : nil
-            panels[strip.display]?.show(StripModel(
-                items: strip.tabs.map(item), groups: workspaces.stripGroups(on: strip.display), activeIndex: strip.activeIndex, other: other.map(item),
-                isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display),
-                dropTarget: dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }))
+            let target = dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }
+            panels[strip.display]?.show(StripModel(strip, in: workspaces, dropTarget: target, peek: peek, item: item))
         }
         showOrHideStrips()
         updateSettings()
@@ -562,11 +561,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         switch action {
         case .select(let id): click(.selectTab(id), on: display) { $0.middle(of: id) }
         case .close(let id): perform(.closeTab(id))
-        case .newTab: perform(.newTab(on: display))
+        case .newTab: perform(manager.desk.action(forNewTabOn: display))
+        case .newGroup: makeGroup(.newTabInNewGroup(on: display))
         case .rename(let id, let name): perform(.renameTab(id, name))
         case .finishedRenaming: finishRenaming()
-        case .place(let id, let spot): perform(.placeTab(id, spot))
-        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { click(action, on: display) { $0.middle(ofGroup: id) } }
+        case .drop(let id, .newGroup): makeGroup(manager.desk.action(forDropping: id, on: .newGroup))
+        case .drop(let id, let target): perform(manager.desk.action(forDropping: id, on: target))
+        case .clickSection(let section):
+            if let action = manager.desk.action(forClickOn: section, on: display) { click(action, on: display) { $0.middle(of: section) } }
         case .renameGroup(let id, let name): perform(.renameGroup(id, name))
         case .moveGroup(let id, let index): perform(.moveGroup(id, to: index))
         case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)
@@ -661,8 +663,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func showBarMenu(_ event: NSEvent, on display: DisplayID) {
-        guard let strip = panels[display]?.strip else { return }
-        let builder = BarMenuBuilder(display: display,
+        guard let manager, let strip = panels[display]?.strip else { return }
+        let builder = BarMenuBuilder(newTab: manager.desk.action(forNewTabOn: display),
                                      act: { [weak self] in self?.perform($0) },
                                      newGroup: { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) },
                                      openSettings: { [weak self] in self?.showSettings(on: self?.screen(for: display)) })

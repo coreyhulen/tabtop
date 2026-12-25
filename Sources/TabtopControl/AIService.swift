@@ -69,7 +69,7 @@ struct AIState {
                 if let other = call.workspaces.other(on: strip.display), call.workspaces.showsOther(on: strip.display) { fields["other"] = ["id": "other", "windows": windows(in: other.id)] }
                 return trimmed(fields)
             }),
-            "groups": .array(call.groups.map { trimmed(pick(["id", "name", "color", "icon", "isCollapsed", "tabs"], from: call.json(group: $0.id))) }),
+            "groups": .array(call.groups.map { trimmed(pick(["id", "name", "color", "icon", "isShown", "tabs"], from: call.json(group: $0.id))) }),
         ]
         if parts.contains(.rules) { state["rules"] = .array((call.rules.array ?? []).map { rule in
             var fields = rule.fields ?? [:]
