@@ -149,14 +149,13 @@ struct BarMenuBuilder {
     let newTab: Action
     let act: (Action) -> Void
     let newGroup: () -> Void
-    let openSettings: () -> Void
+    var openSettings: (() -> Void)?
 
     func build() -> NSMenu {
         .make("", [
             ActionItem("New Tab") { act(newTab) },
             ActionItem("New Tab Group", newGroup),
-            ActionItem("Settings…", openSettings),
-        ])
+        ] + (openSettings.map { [ActionItem("Settings…", $0)] } ?? []))
     }
 }
 

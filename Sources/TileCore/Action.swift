@@ -202,7 +202,7 @@ extension Desk {
     public func action(forClickOn group: GroupID) -> Action? { workspaces.tab(1, in: group).map { .selectTab($0) } }
 
     public func action(forNewTabOn display: DisplayID) -> Action {
-        workspaces.currentTab(on: display).flatMap { workspaces.group(of: $0) }.map { .newTabInGroup($0.id) } ?? .newTab(on: display)
+        workspaces.shownGroup(on: display).map { .newTabInGroup($0) } ?? .newTab(on: display)
     }
 
     public func action(forDropping tab: TabID, on target: TabDrag.Target) -> Action {

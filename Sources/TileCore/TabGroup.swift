@@ -60,11 +60,7 @@ extension Workspaces {
 
     public func hasGroups(on display: DisplayID) -> Bool { strip(on: display)?.tabs.contains { $0.group != nil } ?? false }
 
-    public func shownGroup(on display: DisplayID) -> GroupID? {
-        let groups = groups(on: display).map(\.id)
-        if let own = currentTab(on: display).flatMap({ group(of: $0) }) { return own.id }
-        return groups.first { $0 == lastShownGroup(on: display) } ?? groups.first
-    }
+    public func shownGroup(on display: DisplayID) -> GroupID? { strip(on: display).flatMap { group(of: $0.activeID) }?.id }
 
     public func stripEntries(on display: DisplayID) -> [StripEntry] {
         var entries: [StripEntry] = []

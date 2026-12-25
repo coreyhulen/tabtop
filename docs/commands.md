@@ -11,8 +11,8 @@ Make, change, move and close tabs.
 - `tabtop tab list`: List the tabs on every display.
 - `tabtop tab new [name] [--display <display>] [--after <after>] [--group <group>] [--icon <icon>] [--select]`: Make a tab. It stays in the background unless you add --select.
 - `tabtop tab select <tab>`: Switch to a tab.
-- `tabtop tab next`: Switch to the next tab you can see in the strip.
-- `tabtop tab previous`: Switch to the previous tab you can see in the strip.
+- `tabtop tab next`: Switch to the next tab, through the tabs of every group.
+- `tabtop tab previous`: Switch to the previous tab, through the tabs of every group.
 - `tabtop tab close [tab]`: Close a tab. Its windows move to the nearest tab, and no app quits.
 - `tabtop tab close-others [tab]`: Close every other tab on the display.
 - `tabtop tab close-right [tab]`: Close the tabs to the right in the same group, or the ones in no group.

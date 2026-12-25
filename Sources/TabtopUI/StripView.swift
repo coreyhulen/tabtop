@@ -40,6 +40,7 @@ enum StripAction {
     case select(TabID)
     case close(TabID)
     case newTab(in: GroupID?)
+    case newMenu(under: CGRect)
     case rename(TabID, String)
     case finishedRenaming
     case drop(TabID, TabDrag.Target)
@@ -154,7 +155,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .other: return model.other?.tip ?? ""
         case .desktop: return model.showsDesktop ? "Bring Windows Back" : "Show Desktop"
         case .settings: return "Settings"
-        case .topPlus, .plus, .emptyTop, .empty: return ""
+        case .topPlus: return "New Tab or Tab Group"
+        case .plus, .emptyTop, .empty: return ""
         }
     }
 
@@ -541,7 +543,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let point = point(event)
         switch layout.hit(point, activeIndex: model.activeIndex) {
         case .plus: onAction(.newTab(in: layout.shown))
-        case .topPlus: onAction(.newTab(in: nil))
+        case .topPlus: onAction(.newMenu(under: layout.topPlus))
         case .other: if let other = model.other { onAction(.select(other.tab.id)) }
         case .desktop: onAction(.toggleDesktop)
         case .settings: onAction(.openSettings)

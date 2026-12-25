@@ -98,14 +98,13 @@ public struct Workspaces: Codable, Equatable {
     private var floatingApps: Set<String>?
     private var floatPlaces: [FloatPlace]?
     private var groups: [GroupID: TabGroup]?
-    private var lastShownGroups: [DisplayID: GroupID]?
     public private(set) var desktops: Set<DisplayID> = []
     private var visitors: Set<WindowID> = []
 
     private enum CodingKeys: String, CodingKey {
         case strips, focusedDisplay, windows, recent, appRules, titleRules, stayPut, closed
         case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined, hasEvenDefault
-        case savedSettings, floatingApps, floatPlaces, groups, lastShownGroups
+        case savedSettings, floatingApps, floatPlaces, groups
     }
 
     public static let finder = "com.apple.finder"
@@ -198,16 +197,9 @@ public struct Workspaces: Codable, Equatable {
             strips[s].tabs = ordered
             if let id = strips[s].tabs.first(where: { $0.id == strips[s].activeID })?.group {
                 groups?[id]?.lastUsed = strips[s].activeID
-                rememberShownGroup(id, on: display)
             }
         }
         groups = groups?.filter { home[$0.key] != nil }
-    }
-
-    func lastShownGroup(on display: DisplayID) -> GroupID? { lastShownGroups?[display] }
-
-    private mutating func rememberShownGroup(_ id: GroupID, on display: DisplayID) {
-        lastShownGroups = (lastShownGroups ?? [:]).merging([display: id]) { $1 }
     }
 
     mutating func place(_ id: TabID, at spot: TabSpot) {
@@ -291,7 +283,6 @@ public struct Workspaces: Codable, Equatable {
         dropVisitors()
         guard let entered = group(of: id)?.id else { return }
         editGroup(entered) { $0.lastUsed = id }
-        rememberShownGroup(entered, on: holder.display)
     }
 
     mutating func setDesktop(_ isShown: Bool, on display: DisplayID) {
@@ -466,7 +457,7 @@ public struct Workspaces: Codable, Equatable {
 
     public func tabAt(position: Int) -> TabID? {
         guard let strip = focusedStrip else { return nil }
-        if let group = currentTab(on: strip.display).flatMap({ group(of: $0)?.id }) { return tab(position, in: group) }
+        if let group = shownGroup(on: strip.display) { return tab(position, in: group) }
         let entries = stripEntries(on: strip.display)
         guard entries.indices.contains(position - 1) else { return nil }
         let entry = entries[position - 1]
@@ -476,8 +467,7 @@ public struct Workspaces: Codable, Equatable {
     public var lastTab: TabID? { focusedStrip.flatMap { reachableTabs(on: $0).last } }
 
     private func reachableTabs(on strip: Strip) -> [TabID] {
-        let shown = shownGroup(on: strip.display)
-        return strip.tabs.filter { $0.group == nil || $0.group == shown }.map(\.id) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
+        strip.tabs.map(\.id) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
     }
 
     public func tab(offsetFromActive offset: Int) -> TabID? {

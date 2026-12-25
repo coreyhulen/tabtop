@@ -19,8 +19,9 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
 
 It has Edit Layout, "Bring to Front" with the tab's windows, and the items for tab groups. For the rest:
 
-- New tab: the + in the top row makes a tab outside groups, and the + in the second row one in the group shown there. Ctrl-Cmd-T
-  adds to the group you are in, or outside groups if you are in none.
+- New tab: the + in the top row has a menu with New Tab, which makes a tab outside groups, and New Tab Group. The + in the second row
+  makes a tab in the group shown there. Ctrl-Cmd-T
+  adds to the group you are in, or outside groups if you are in none or in Other.
 - Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
   The second one closes only tabs in the same group, or only tabs outside groups.
 - Move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
@@ -181,8 +182,7 @@ A group has a name and an icon. A new group gets a random emoji. Pick another, o
 Without a name or an icon it shows a dot.
 
 - Click a group to go to its first tab, or run `tabtop group select`. The second row always follows the tab you are in, however
-  you got there. While you are in a tab outside groups or in Other, it keeps showing the group you were in last.
-- Without groups, the second row is empty.
+  you got there. It is empty while you are in a tab outside groups or in Other.
 - Drag a tab along its row to reorder it. Drop it on a group in the top row to add it at the end of that group, or anywhere else in
   the top row to take it out of its group. A tab from the top row can also go straight to a place in the second row.
 - Hold a tab over a group for a third of a second and the second row shows that group's tabs, so you can place the tab where you want.
@@ -193,7 +193,7 @@ Without a name or an icon it shows a dot.
 - Tabs and groups have no colors. Colors in saved tabs and setup files from older versions are ignored.
 - Right-click a group to rename, ungroup or close it. Closing moves its windows to the nearest tab
   outside it. No app quits.
-- The shortcuts for next, previous and last visit the tabs you can see in both rows. Sending a window to a number counts the tabs
+- The shortcuts for next, previous and last go through every tab, also those in other groups. Sending a window to a number counts the tabs
   of the group you are in. If you are in none, it counts the top row, where a group stands for the tab you last used in it.
 - A setup file from an older version still loads. Groups no longer collapse, so what it says about that is ignored.
 

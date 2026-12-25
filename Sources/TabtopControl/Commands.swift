@@ -92,8 +92,8 @@ public enum Commands {
         command("tab select", "Switch to a tab.", [.argument("tab", .tab, "A tab: its number, name or id, or last or other.")], actions: [.selectTab]) {
             try goTo(try $0.tab(), $0)
         },
-        command("tab next", "Switch to the next tab you can see in the strip.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: 1), $0) },
-        command("tab previous", "Switch to the previous tab you can see in the strip.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: -1), $0) },
+        command("tab next", "Switch to the next tab, through the tabs of every group.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: 1), $0) },
+        command("tab previous", "Switch to the previous tab, through the tabs of every group.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: -1), $0) },
         command("tab close", "Close a tab. Its windows move to the nearest tab, and no app quits.", [tab], actions: [.closeTab]) { call in
             let tab = try call.normalTab()
             let label = call.label(tab)

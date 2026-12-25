@@ -16,7 +16,7 @@ func assertGroupsAreTidy(_ w: Workspaces, file: StaticString = #filePath, line: 
         }
         let layout = StripLayout(width: 1512, entries: w.stripEntries(on: strip.display), shown: w.shownGroup(on: strip.display))
         XCTAssertEqual(layout.entries.flatMap { Array($0.tabs) }, Array(strip.tabs.indices), "a tab without a place", file: file, line: line)
-        XCTAssertEqual(layout.shown == nil, w.groups(on: strip.display).isEmpty, file: file, line: line)
+        XCTAssertEqual(layout.shown, strip.tabs.first { $0.id == strip.activeID }?.group, file: file, line: line)
         if let index = strip.activeIndex { XCTAssertNotNil(layout.tab(index), "active tab hidden", file: file, line: line) }
         XCTAssertNil(w.other(on: strip.display)?.group, file: file, line: line)
     }
@@ -100,47 +100,46 @@ final class TabGroupTests: XCTestCase {
         XCTAssertEqual(w.stripEntries(on: "A").map { $0.group?.id }, [nil, group, second, nil])
     }
 
-    func testTheSecondRowShowsTheGroupYouWereInLast() throws {
+    func testTheSecondRowShowsOnlyTheGroupYouAreIn() {
         var (w, first) = grouped(["2", "3"], of: 5)
-        XCTAssertEqual(w.shownGroup(on: "A"), first)
         let second = w.addToNewGroup(id(w, "4"))!
-        w.select(id(w, "4"))
-        XCTAssertEqual(w.shownGroup(on: "A"), second)
-        w.select(id(w, "1"))
-        XCTAssertEqual(w.shownGroup(on: "A"), second)
-        XCTAssertEqual(try JSONDecoder().decode(Workspaces.self, from: JSONEncoder().encode(w)).shownGroup(on: "A"), second)
-        w.ungroup(second)
-        XCTAssertEqual(w.shownGroup(on: "A"), first)
-        w.select(id(w, "3"))
-        w.select(id(w, "1"))
+        for (tab, group) in [("4", second), ("1", nil), ("3", first), ("5", nil)] as [(String, GroupID?)] {
+            w.select(id(w, tab))
+            XCTAssertEqual(w.shownGroup(on: "A"), group, tab)
+        }
         XCTAssertEqual(w.lastUsedTab(in: first), id(w, "3"))
-        w.ungroup(first)
+        w.select(id(w, "4"))
+        w.select(w.addTab(on: "A")!)
+        XCTAssertNil(w.shownGroup(on: "A"))
+        w.select(id(w, "4"))
+        w.ungroup(second)
         XCTAssertNil(w.shownGroup(on: "A"))
     }
 
-    func testOtherAndAnotherDisplayLeaveTheSecondRowAsItIs() {
+    func testOtherEmptiesTheSecondRowAndAnotherDisplayLeavesItAsItIs() {
         var (w, group) = grouped(["2", "3"], of: 4, on: ["A", "B"])
         w.select(id(w, "2"))
         w.select(w.strip(on: "B")!.activeID)
         XCTAssertEqual(w.shownGroup(on: "A"), group)
         w.select(w.other(on: "A")!.id)
-        XCTAssertEqual(w.shownGroup(on: "A"), group)
+        XCTAssertNil(w.shownGroup(on: "A"))
         w.leaveOther(on: "A")
         XCTAssertEqual(active(w), "2")
+        XCTAssertEqual(w.shownGroup(on: "A"), group)
     }
 
-    func testNextAndPreviousVisitTheTabsYouCanSee() {
+    func testNextAndPreviousVisitTheTabsOfEveryGroup() {
         var (w, _) = grouped(["2", "3"], of: 5)
         w.addToNewGroup(id(w, "4"))
         func walk(_ step: Int) -> String {
-            (0..<4).map { _ in
+            (0..<5).map { _ in
                 w.select(w.tab(offsetFromActive: step)!)
                 return active(w)
             }.joined()
         }
         w.select(id(w, "2"))
-        XCTAssertEqual(walk(1), "3512")
-        XCTAssertEqual(walk(-1), "1532")
+        XCTAssertEqual(walk(1), "34512")
+        XCTAssertEqual(walk(-1), "15432")
         XCTAssertEqual(w.lastTab, id(w, "5"))
     }
 
@@ -288,12 +287,12 @@ final class TabGroupTests: XCTestCase {
         var settings = json["savedSettings"] as? [String: Any] ?? [:]
         settings["autoCollapsesGroups"] = false
         json["savedSettings"] = settings
-        json["lastShownGroups"] = nil
         var loaded = try JSONDecoder().decode(Workspaces.self, from: JSONSerialization.data(withJSONObject: json))
         loaded.showDisplays(["A"])
         XCTAssertEqual(names(loaded), ["1", "2", "4", "3", "5"])
         XCTAssertEqual(active(loaded), "3")
-        XCTAssertEqual(loaded.shownGroup(on: "A"), group)
+        XCTAssertNil(loaded.shownGroup(on: "A"))
+        XCTAssertEqual(loaded.members(of: group), w.members(of: group))
         XCTAssertEqual(loaded.group(group)?.name, "Work")
         XCTAssertEqual(loaded.windows, w.windows)
         XCTAssertEqual(loaded.appRules, w.appRules)
@@ -768,11 +767,22 @@ final class WindowsAndGroupsTests: DeskTestCase {
         XCTAssertNil(drag.peek)
     }
 
+    func testInOtherANewTabAndNumbersBelongToTheTopRow() throws {
+        var (desk, _, _, members, group) = grouped()
+        desk.workspaces.select(members[1])
+        XCTAssertEqual(desk.action(forNewTabOn: external.id), .newTabInGroup(group))
+        XCTAssertEqual(desk.workspaces.tabAt(position: 1), members[0])
+        desk.workspaces.select(desk.other())
+        XCTAssertEqual(desk.action(forNewTabOn: external.id), .newTab(on: external.id))
+        XCTAssertEqual(desk.workspaces.tabAt(position: 1), desk.workspaces.strips[0].tabs[0].id)
+    }
+
     func testHoldingAWindowOverTheShownGroupChangesNothing() {
-        let (desk, _, _, members, _) = grouped()
+        var (desk, _, _, members, _) = grouped()
+        desk.workspaces.select(members[1])
         var drag = WindowDrag(window: 1)
         for now in [2, 2.4] { drag.update(pointer: top(desk) { $0.entry(1).midX }, desk: desk, now: now) }
-        XCTAssertEqual(drag.target, .tab(members[1]))
+        XCTAssertNil(drag.target)
         XCTAssertNil(drag.peek)
         XCTAssertNil(drag.nextCheck)
     }

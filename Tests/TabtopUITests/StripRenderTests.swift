@@ -271,6 +271,7 @@ final class StripRenderTests: XCTestCase {
             case .drop(_, .spot(let spot)): actions.append("place \(spot.index) \(spot.group == view.model.shown)")
             case .groupMenu: actions.append("group menu")
             case .emptyMenu(let group, _): actions.append("empty menu \(group == nil ? "on top" : "below")")
+            case .newMenu(let place): actions.append("new menu \(place == layout.topPlus)")
             case .newTab(let group): actions.append("new tab \(group == nil ? "on top" : "below")")
             case .select(let id): actions.append("select \(view.model.items.firstIndex { $0.tab.id == id }!)")
             default: actions.append("other")
@@ -292,7 +293,7 @@ final class StripRenderTests: XCTestCase {
         try release(view, at: bottom(layout.slot(1).midX))
         try click(bottom(layout.plus!.midX))
         try click(top(layout.topPlus.midX))
-        XCTAssertEqual(actions, ["click 0", "select 6", "group menu", "empty menu on top", "empty menu below", "move 1", "select 0", "place 1 true", "new tab below", "new tab on top"])
+        XCTAssertEqual(actions, ["click 0", "select 6", "group menu", "empty menu on top", "empty menu below", "move 1", "select 0", "place 1 true", "new tab below", "new menu true"])
     }
 
     func testOtherActiveRenders() throws {
@@ -301,6 +302,7 @@ final class StripRenderTests: XCTestCase {
             view.model = grouped(8, active: 3)
             view.model.activeIndex = nil
             view.model.isOtherActive = true
+            view.model.shown = nil
             _ = try render(view, dark: dark, to: "other-active-\(dark ? "dark" : "light")")
         }
     }
@@ -407,7 +409,10 @@ final class TabMenuTests: XCTestCase {
     func testTheBarMenuHoldsNewTabNewTabGroupAndSettings() {
         var actions: [Action] = []
         var pressed: [String] = []
-        let menu = BarMenuBuilder(newTab: .newTab(on: "A"), act: { actions.append($0) }, newGroup: { pressed.append("group") }, openSettings: { pressed.append("settings") }).build()
+        var builder = BarMenuBuilder(newTab: .newTab(on: "A"), act: { actions.append($0) }, newGroup: { pressed.append("group") })
+        XCTAssertEqual(builder.build().items.map(\.title), ["New Tab", "New Tab Group"])
+        builder.openSettings = { pressed.append("settings") }
+        let menu = builder.build()
         XCTAssertEqual(menu.items.map(\.title), ["New Tab", "New Tab Group", "Settings…"])
         XCTAssertTrue(menu.items.allSatisfy(\.isEnabled))
         menu.items.forEach(press)
