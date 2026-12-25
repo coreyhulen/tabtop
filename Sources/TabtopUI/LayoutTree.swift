@@ -110,14 +110,14 @@ struct LayoutTabRow: View {
     let tab: LayoutTree.TabRow
 
     var body: some View {
-        let apps = model.apps(in: tab.id)
+        let opens = model.opens(in: tab.id)
         HStack(spacing: 8) {
             RowIcon(image: tab.icon.flatMap(ItemLook.image) ?? tab.appIcon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tab.name).lineLimit(1).truncationMode(.middle).help(tab.name)
-                if !apps.isEmpty {
-                    Text(apps.joined(separator: ", "))
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(model.opens(in: tab.id).joined(separator: "\n"))
+                if !opens.isEmpty {
+                    Text(opens.joined(separator: ", "))
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(opens.joined(separator: "\n"))
                 }
             }
             Spacer(minLength: 8)
