@@ -242,7 +242,7 @@ final class SettingsTests: XCTestCase {
         func icon(_ app: String) -> NSImage { NSWorkspace.shared.icon(forFile: app == "Safari" ? "/Applications/Safari.app" : "/System/Applications/\(app).app") }
         let looks = Dictionary(uniqueKeysWithValues: (setup.map(\.app) + ["Calendar"]).map { ($0, AppLook(name: $0, icon: icon($0))) })
         let displays = LayoutTree.all(in: desk.workspaces, displayName: { _ in "Display" }, look: { tab in (tab.name, icon(setup[tabs.firstIndex(of: tab.id)!].app)) })
-        let model = SettingsModel(state: SettingsState(settings: desk.workspaces.settings, rules: desk.workspaces.rules, displays: displays, looks: looks),
+        let model = SettingsModel(state: SettingsState(settings: desk.workspaces.settings, rules: desk.rulesFromLeftToRight, displays: displays, looks: looks),
                                   loginStatus: { .on }, commandStatus: { .missing }, hasAccess: true, accepts: { _ in true }, taken: { [] }) { _ in ActionResult() }
         for dark in [false, true] {
             let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { nil }, save: { _ in })) {}

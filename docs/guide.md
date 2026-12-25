@@ -41,8 +41,8 @@ saved as you make it, and if the tab is showing, its windows move right away. A 
 you press Return or leave the field. Press Esc or close the window when you are finished.
 
 Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows
-the names of the apps that open there, and its Edit Layout button opens the editor. Apps that always float but have no tab of their own
-are listed below, where you can remove that rule. The layout and gaps new tabs start with are in Settings > General, under
+the names of the apps that open there, from left to right, and its Edit Layout button opens the editor.
+Apps that always float but have no tab of their own are listed below, where you can remove that rule. The layout and gaps new tabs start with are in Settings > General, under
 "Defaults for New Tabs".
 
 Cmd-Z takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.

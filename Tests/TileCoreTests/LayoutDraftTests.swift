@@ -417,6 +417,36 @@ final class LayoutDraftTests: DeskTestCase {
         XCTAssertEqual(desk.preview(of: tab)!.places, [[1]])
     }
 
+    private func order(_ desk: Desk, in tab: TabID) -> [String] { desk.rulesFromLeftToRight.filter { $0.tab == tab }.map(\.rule.bundleID) }
+
+    func testRulesFollowTheirWindowsFromLeftToRight() throws {
+        var (desk, tab) = tiled(3, .thirds)
+        for app in ["app1", "app2", "app3"] { try desk.perform(.assignApp(app, to: tab)) }
+        settle(&desk)
+        func onScreen(_ desk: Desk) -> [String] { desk.preview(of: tab)!.tiles.sorted { $0.frame.minX < $1.frame.minX }.map { desk.records[$0.front]!.info.bundleID } }
+        XCTAssertEqual(order(desk, in: tab), onScreen(desk))
+        var draft = LayoutDraft(tab: tab)
+        draft.tile(1, .swap(with: 3), from: desk.preview(of: tab)!)
+        finish(draft, &desk)
+        XCTAssertEqual(order(desk, in: tab), onScreen(desk))
+        XCTAssertEqual(order(desk, in: tab).last, "app1")
+        try desk.perform(.floatRule(.all("app2"), true))
+        settle(&desk)
+        XCTAssertEqual(order(desk, in: tab).last, "app2")
+    }
+
+    func testRulesOfClosedAppsFollowTheirAreas() throws {
+        for kind in [LayoutKind.thirds, .even] {
+            var (desk, tab) = tiled(1, kind)
+            for (app, area) in [("closed1", 3), ("closed2", 2), ("closed3", 1)] {
+                try desk.perform(.addWindowRule(app, to: tab))
+                try desk.perform(.setRuleArea(.window(app, number: 1), area))
+            }
+            try desk.perform(.assignApp("anywhere", to: tab))
+            XCTAssertEqual(order(desk, in: tab), ["closed3", "closed2", "closed1", "anywhere"], "\(kind)")
+        }
+    }
+
     func testOtherAndGoneTabsHaveNoPreview() {
         let (desk, _) = tiled(1)
         XCTAssertNil(desk.preview(of: desk.workspaces.other(on: "ext")!.id))

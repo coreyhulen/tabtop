@@ -129,6 +129,33 @@ extension Desk {
                              away: loose.filter { !records[$0]!.isPresent }, maximized: layout.maximized)
     }
 
+    public var rulesFromLeftToRight: [RuleRow] {
+        let rows = workspaces.rules
+        var places = [[CGFloat]](repeating: [], count: rows.count)
+        for tab in Set(rows.compactMap(\.tab)) {
+            let preview = preview(of: tab)
+            let own = Dictionary(grouping: workspaces.windows(in: tab).filter { records[$0] != nil }) { rule(of: $0) }
+            for (index, row) in rows.enumerated() where row.tab == tab {
+                places[index] = place(of: row, windows: own[row.rule] ?? [], in: preview)
+            }
+        }
+        return rows.indices.sorted { left, right in
+            places[left] == places[right] ? left < right : places[left].lexicographicallyPrecedes(places[right])
+        }.map { rows[$0] }
+    }
+
+    private func place(of row: RuleRow, windows: [WindowID], in preview: LayoutPreview?) -> [CGFloat] {
+        func key(_ rank: CGFloat, _ frame: CGRect, _ area: Int) -> [CGFloat] { [rank, frame.minX, frame.minY, CGFloat(area)] }
+        let tiles = windows.compactMap { preview?.tile(of: $0) }.map { key(0, $0.frame, row.area ?? $0.area) }
+        if let first = tiles.min(by: { $0.lexicographicallyPrecedes($1) }) { return first }
+        if let area = row.area, !row.floats, preview?.isTiled != false {
+            let areas = (preview?.tiles.map { ($0.area, $0.frame) } ?? []) + (preview?.emptyAreas.map { ($0.area, $0.frame) } ?? [])
+            return key(0, areas.first { $0.0 == min(area, areas.count) }?.1 ?? .zero, area)
+        }
+        let loose = windows.compactMap { records[$0] }.map { key(1, $0.home, 0) }
+        return loose.min { $0.lexicographicallyPrecedes($1) } ?? key(2, .zero, 0)
+    }
+
     public func rulesWaitingForAWindow(in tab: TabID) -> [RuleRow] {
         let present = Set(workspaces.windows(in: tab).compactMap(rule(of:)))
         return workspaces.rules.filter { row in

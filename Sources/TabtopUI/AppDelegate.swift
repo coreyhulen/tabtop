@@ -183,12 +183,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func settingsState() -> SettingsState {
-        guard let workspaces = manager?.desk.workspaces else { return SettingsState() }
+        guard let desk = manager?.desk else { return SettingsState() }
+        let workspaces = desk.workspaces
         let displays = LayoutTree.all(in: workspaces, displayName: { screen(for: $0)?.localizedName ?? "Display" }, look: { tab in
             let item = item(for: tab)
             return (tab.hasOwnName ? tab.name : TabName.full(item.apps), item.image)
         })
-        let rules = workspaces.rules
+        let rules = desk.rulesFromLeftToRight
         let looks = rules.reduce(into: [String: AppLook]()) { looks, row in
             let found = look(of: row.rule.bundleID)
             looks[row.rule.bundleID] = AppLook(name: found.name, icon: found.icon)
