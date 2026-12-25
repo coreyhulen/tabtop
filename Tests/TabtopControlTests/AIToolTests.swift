@@ -43,8 +43,7 @@ final class AIToolTests: AITestCase {
         ("edit_groups", ["operation": "new_with_tab", "name": "N", "color": "#111111", "icon": "star.fill", "display": 2, "select": true]),
         ("edit_groups", ["operation": "remove", "tab": 2]), ("edit_groups", ["operation": "new_tab", "group": "G", "select": true]),
         ("edit_groups", ["operation": "rename", "group": "G", "name": "H"]), ("edit_groups", ["operation": "color", "group": "G", "color": "red"]),
-        ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "select", "group": "G", "number": 1]),
- ("edit_groups", ["operation": "move", "group": "G", "position": 1]),
+        ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "select", "group": "G", "number": 1]), ("edit_groups", ["operation": "move", "group": "G", "position": 1]),
         ("edit_groups", ["operation": "send", "group": "G", "display": 2]), ("edit_groups", ["operation": "ungroup", "group": "G"]),
         ("edit_windows", ["operation": "focus", "window": 1]), ("edit_windows", ["operation": "focus", "window": "left"]), ("edit_windows", ["operation": "swap", "side": "left"]),
         ("edit_windows", ["operation": "send", "window": 1, "tab": 2]), ("edit_windows", ["operation": "new_tab", "window": 1, "position": 1]),
@@ -71,7 +70,6 @@ final class AIToolTests: AITestCase {
         ("change_settings", ["name": "new-tab-gap", "value": 8]), ("change_settings", ["name": "flash-shortcuts", "value": false]), ("change_settings", ["name": "open-at-login", "value": true]),
         ("change_shortcuts", ["operation": "set", "action": "newTab", "keys": "ctrl+cmd+y"]), ("change_shortcuts", ["operation": "clear", "action": "newTab"]),
         ("change_shortcuts", ["operation": "reset"]),
-        ("apply_layout", ["tabs": [["tab": 2], ["tab": 1]]]),
         ("apply_layout", [
             "tabs": [
                 ["tab": 1, "name": "Main", "color": "#123456", "icon": "star.fill", "group": "New", "layout": "grid", "gap": 4, "new_windows": "float", "windows": [1, 2],
@@ -87,7 +85,6 @@ final class AIToolTests: AITestCase {
         for name in ["Two", "Three", "Four"] { ok("tab", "new", name) }
         ok("tab", "close", "4")
         ok("tab", "new", "Four")
-        ok("group", "new", "1", "--name", "First")
         ok("group", "new", "2", "--name", "G")
         ok("app", "assign", "Chrome", "1")
         ok("app", "assign-window", "Chrome", "1", "--window", "1")

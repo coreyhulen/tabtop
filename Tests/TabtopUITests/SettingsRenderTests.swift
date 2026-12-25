@@ -134,8 +134,8 @@ final class SettingsTests: XCTestCase {
         try desk.perform(.setLayout(tabs[2], .grid))
         let trees = Self.trees(desk.workspaces)
         XCTAssertEqual(trees.map(\.name), ["Display A", "Display B"])
-        XCTAssertEqual(trees[0].entries.map(\.id), [group.id, tabs[0], tabs[3]])
-        guard case .group(let shown) = trees[0].entries[0] else { return XCTFail("The first entry is not a group") }
+        XCTAssertEqual(trees[0].entries.map(\.id), [tabs[0], group.id, tabs[3]])
+        guard case .group(let shown) = trees[0].entries[1] else { return XCTFail("The second entry is not a group") }
         XCTAssertEqual(shown.name, "Work")
         XCTAssertEqual(shown.tabs.map(\.id), [tabs[1], tabs[2]])
         XCTAssertEqual(shown.tabs.map(\.layout), [.even, .grid])

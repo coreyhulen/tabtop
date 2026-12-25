@@ -13,10 +13,9 @@ extension Desk {
         }
 
         if let direct = shortcut(where: { workspaces.tab(numbered: $0) == tab }) { return [direct] }
-        let section = workspaces.section(of: tab)
-        if workspaces.hasGroups(on: strip.display), let first = workspaces.tab(1, in: section, on: strip.display),
+        if let group = workspaces.group(of: tab)?.id, let first = workspaces.members(of: group).first,
            let enter = shortcut(where: { workspaces.tab(numbered: $0) == first }),
-           let inside = shortcut(where: { workspaces.tab($0, in: section, on: strip.display) == tab }),
+           let inside = shortcut(where: { workspaces.tab($0, in: group) == tab }),
            !enter.modifiers.isEmpty, enter.modifiers == inside.modifiers { return [enter, inside] }
         return workspaces.lastTab == tab ? [working(.last)].compactMap { $0 } : []
     }

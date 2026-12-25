@@ -21,11 +21,11 @@ final class StripRenderTests: XCTestCase {
             return StripModel.Item(tab: tab, apps: open[index % 5], image: index % 5 == 2 ? nil : image)
         }
         let other = StripModel.Item(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: ["Blender", "Cursor"], image: nil)
-        return StripModel(items: items, sections: [StripSection(group: nil, tabs: 0..<count)], activeIndex: count == 1 ? 0 : 1, other: count == 1 ? nil : other, showsDesktop: count == 5)
+        return StripModel(items: items, entries: (0..<count).map { StripEntry(tabs: $0..<($0 + 1)) }, activeIndex: count == 1 ? 0 : 1, other: count == 1 ? nil : other, showsDesktop: count == 5)
     }
 
     private func layout(of model: StripModel, width: CGFloat = 1512) -> StripLayout {
-        StripLayout(width: width, sections: model.sections, shown: model.shown, hasOther: model.other != nil)
+        StripLayout(width: width, entries: model.entries, shown: model.shown, hasOther: model.other != nil)
     }
 
     private func strip(_ model: StripModel, width: CGFloat = 1512) -> StripView {
@@ -54,12 +54,13 @@ final class StripRenderTests: XCTestCase {
                     let view = StripView(frame: CGRect(x: 0, y: 0, width: width, height: Int(StripLayout.compactHeight)))
                     view.model = model(count)
                     if count == 5 {
-                        let close = layout(of: view.model, width: CGFloat(width)).closeButton(in: layout(of: view.model, width: CGFloat(width)).slot(3))
+                        let frame = layout(of: view.model, width: CGFloat(width)).entry(3)
+                        let close = TabLook(width: frame.width).closeButton(in: frame)
                         view.hoverPoint = CGPoint(x: close.midX, y: close.midY)
                     }
                     let bitmap = try render(view, dark: dark, to: "\(width)-\(count)-\(dark ? "dark" : "light")")
                     let layout = layout(of: view.model, width: CGFloat(width))
-                    let active = layout.slot(view.model.activeIndex!)
+                    let active = layout.entry(view.model.activeIndex!)
                     let inside = try XCTUnwrap(bitmap.colorAt(x: Int(active.minX + 6) * 2, y: Int(active.midY) * 2))
                     let outside = try XCTUnwrap(bitmap.colorAt(x: Int(layout.settingsArea.minX) * 2, y: 4))
                     XCTAssertGreaterThan(abs(inside.brightnessComponent - outside.brightnessComponent), 0.05)
@@ -91,8 +92,8 @@ final class StripRenderTests: XCTestCase {
         return model
     }
 
-    private func top(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: StripLayout.groupRowHeight / 2) }
-    private func bottom(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: StripLayout.groupRowHeight + StripLayout.tabRowHeight / 2) }
+    private func top(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: StripLayout.rowHeight / 2) }
+    private func bottom(_ x: CGFloat) -> CGPoint { CGPoint(x: x, y: StripLayout.rowHeight * 1.5) }
 
     private func mouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: NSView, clicks: Int = 1) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
@@ -124,7 +125,7 @@ final class StripRenderTests: XCTestCase {
                 _ = try render(view, dark: dark, to: "group-drop-\(look)")
                 view.model.dropTarget = nil
                 let layout = layout(of: view.model)
-                try drag(view, from: top(layout.chip(0).midX), to: top(layout.chip(0).midX + 90))
+                try drag(view, from: top(layout.entry(0).midX), to: top(layout.entry(0).midX + 90))
                 _ = try render(view, dark: dark, to: "group-dragged-\(look)")
             }
         }
@@ -138,8 +139,8 @@ final class StripRenderTests: XCTestCase {
             var drops: [TabDrag.Target] = []
             view.onAction = { if case .drop(_, let target) = $0 { drops.append(target) } }
             let start = bottom(layout.slot(0).midX)
-            let over = top(layout.chip(1).midX)
-            let other = view.model.sections[1].id
+            let over = top(layout.entry(1).midX)
+            let other = view.model.entries[1].group!.id
 
             try drag(view, from: start, to: over)
             _ = try render(view, dark: dark, to: "tab-over-group-\(look)")
@@ -149,31 +150,39 @@ final class StripRenderTests: XCTestCase {
             try drag(view, from: start, to: over)
             hold(WindowDrag.hoverPeriod + 0.15)
             _ = try render(view, dark: dark, to: "tab-peeking-\(look)")
-            let peeking = StripLayout(width: 1512, sections: view.model.sections, shown: other, hasOther: true)
+            let peeking = StripLayout(width: 1512, entries: view.model.entries, shown: other, hasOther: true)
             let place = bottom(peeking.slot(1).midX)
             view.mouseDragged(with: try mouse(.leftMouseDragged, place, in: view))
             _ = try render(view, dark: dark, to: "tab-inside-group-\(look)")
             try release(view, at: place)
             guard case .spot(let spot) = drops.last else { return XCTFail("The tab got no place") }
-            XCTAssertEqual(spot.group, other.group)
+            XCTAssertEqual(spot.group, other)
             XCTAssertEqual(view.middle(of: view.model.items[0].tab.id), layout.slot(0).midX)
 
-            try drag(view, from: start, to: top(layout.newGroup.midX))
-            _ = try render(view, dark: dark, to: "tab-new-group-\(look)")
-            try release(view, at: top(layout.newGroup.midX))
-            XCTAssertEqual(drops.last, .newGroup)
+            try drag(view, from: start, to: top(layout.topPlus.midX))
+            _ = try render(view, dark: dark, to: "tab-leaving-group-\(look)")
+            try release(view, at: top(layout.topPlus.midX))
+            XCTAssertEqual(drops.last, .spot(TabSpot(index: 7)))
 
-            try drag(view, from: start, to: top(900))
-            try release(view, at: top(900))
-            XCTAssertEqual(drops.count, 3)
+            let loose = top(layout.entry(2).midX)
+            try drag(view, from: loose, to: top(layout.entry(1).minX + 2))
+            _ = try render(view, dark: dark, to: "tab-along-top-\(look)")
+            try release(view, at: top(layout.entry(1).minX + 2))
+            XCTAssertEqual(drops.last, .spot(TabSpot(index: 2)))
+
+            try drag(view, from: loose, to: bottom(layout.slot(1).maxX + 60))
+            _ = try render(view, dark: dark, to: "tab-into-second-row-\(look)")
+            try release(view, at: bottom(layout.slot(1).maxX + 60))
+            XCTAssertEqual(drops.last, .spot(TabSpot(index: 2, group: view.model.shown)))
+            XCTAssertEqual(drops.count, 5)
         }
     }
 
     func testAWindowHeldOverAGroupShowsItsTabs() throws {
         for dark in [false, true] {
             var model = grouped(8)
-            model.shown = model.sections[1].id
-            model.dropTarget = .newTab("A", at: TabSpot(index: 3, group: model.shown.group))
+            model.shown = model.entries[1].group!.id
+            model.dropTarget = .newTab("A", at: TabSpot(index: 3, group: model.shown))
             let bitmap = try render(strip(model), dark: dark, to: "window-peeking-\(dark ? "dark" : "light")")
             XCTAssertGreaterThan(bitmap.pixelsHigh, 0)
         }
@@ -195,12 +204,12 @@ final class StripRenderTests: XCTestCase {
                 let layout = layout(of: view.model)
                 func color(_ x: CGFloat, _ y: CGFloat) throws -> RGB { try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))))) }
                 func isNear(_ a: RGB, _ b: RGB) -> Bool { max(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.08 }
-                let row = try XCTUnwrap(bitmap.colorAt(x: 1700, y: Int(StripLayout.groupRowHeight + 12) * 2))
-                let shownIndex = try XCTUnwrap(view.model.sections.firstIndex { $0.id == view.model.shown })
-                let line = try XCTUnwrap(RGB(try XCTUnwrap(view.model.sections[shownIndex].group).color.visible(on: row)))
-                let y = StripLayout.groupRowHeight - 1
-                for index in view.model.sections.indices {
-                    let chip = layout.chip(index)
+                let row = try XCTUnwrap(bitmap.colorAt(x: 1700, y: Int(StripLayout.rowHeight + 12) * 2))
+                let shownIndex = try XCTUnwrap(view.model.entries.firstIndex { $0.group?.id == view.model.shown })
+                let line = try XCTUnwrap(RGB(try XCTUnwrap(view.model.entries[shownIndex].group).color.visible(on: row)))
+                let y = StripLayout.rowHeight - 1
+                for index in 0..<2 {
+                    let chip = layout.entry(index)
                     let place = "chip \(index), selected \(shownIndex), dark \(dark)"
                     XCTAssertEqual(isNear(try color(chip.midX, y), line), index != shownIndex, "below \(place)")
                     XCTAssertEqual(isNear(try color(chip.midX, chip.minY + 1), line), index == shownIndex, "top of \(place)")
@@ -232,9 +241,9 @@ final class StripRenderTests: XCTestCase {
     func testAnUnnamedGroupWithAnEmojiShowsItsColor() throws {
         let view = strip(grouped(8, named: false))
         let bitmap = try render(view, dark: true, to: "group-emoji-dark")
-        let chip = layout(of: view.model).chip(1)
+        let chip = layout(of: view.model).entry(1)
         let found = try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(chip.midX - 8) * 2, y: Int(chip.midY * 2)))))
-        XCTAssertEqual(found.hex, view.model.sections[1].group?.color.rgb.hex)
+        XCTAssertEqual(found.hex, view.model.entries[1].group?.color.rgb.hex)
     }
 
     func testCustomGroupColorsOutlineTheSelectedGroup() throws {
@@ -250,7 +259,7 @@ final class StripRenderTests: XCTestCase {
                 workspaces.select(workspaces.members(of: group)[0])
                 let view = strip(StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: ["Notes"], image: nil) })
                 let bitmap = try render(view, dark: dark, to: "group-custom-\(hex.dropFirst())-\(dark ? "dark" : "light")")
-                let chip = layout(of: view.model).chip(0)
+                let chip = layout(of: view.model).entry(1)
                 func color(_ x: CGFloat, _ y: CGFloat) throws -> RGB { try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))))) }
                 let line = try color(chip.midX, chip.minY + 1)
                 XCTAssertGreaterThan(line.contrast(with: try color(900, 38)), 1.8, "\(hex) on the second row, dark \(dark)")
@@ -261,9 +270,9 @@ final class StripRenderTests: XCTestCase {
 
     func testGapsBetweenTabsRender() throws {
         for dark in [false, true] {
-            for (name, active, spot) in [("ungrouped", 7, 7), ("group", 3, 3), ("end", 3, 6)] {
+            for (name, active, spot) in [("top", 7, 7), ("group", 3, 3), ("end", 3, 6)] {
                 let view = strip(grouped(8, active: active))
-                view.model.dropTarget = .newTab("A", at: TabSpot(index: spot, group: view.model.shown.group))
+                view.model.dropTarget = .newTab("A", at: TabSpot(index: spot, group: name == "top" ? nil : view.model.shown))
                 _ = try render(view, dark: dark, to: "gap-\(name)-\(dark ? "dark" : "light")")
             }
         }
@@ -275,14 +284,13 @@ final class StripRenderTests: XCTestCase {
         var actions: [String] = []
         view.onAction = { action in
             switch action {
-            case .clickSection(let section): actions.append("click \(view.model.sections.firstIndex { $0.id == section }!)")
+            case .clickGroup(let group): actions.append("click \(layout.index(of: group)!)")
             case .moveGroup(_, let index): actions.append("move \(index)")
-            case .drop(_, .spot(let spot)): actions.append("place \(spot.index) \(spot.group == view.model.shown.group)")
+            case .drop(_, .spot(let spot)): actions.append("place \(spot.index) \(spot.group == view.model.shown)")
             case .groupMenu: actions.append("group menu")
-            case .emptyMenu: actions.append("empty menu")
-            case .newTab: actions.append("new tab")
-            case .newGroup: actions.append("new group")
-            case .select: break
+            case .emptyMenu(let group, _): actions.append("empty menu \(group == nil ? "on top" : "below")")
+            case .newTab(let group): actions.append("new tab \(group == nil ? "on top" : "below")")
+            case .select(let id): actions.append("select \(view.model.items.firstIndex { $0.tab.id == id }!)")
             default: actions.append("other")
             }
         }
@@ -290,20 +298,19 @@ final class StripRenderTests: XCTestCase {
             view.mouseDown(with: try mouse(.leftMouseDown, point, in: view, clicks: clicks))
             view.mouseUp(with: try mouse(.leftMouseUp, point, in: view, clicks: clicks))
         }
-        try click(top(layout.chip(0).midX))
-        try click(top(layout.chip(0).midX), clicks: 2)
-        try click(top(layout.chip(2).midX))
-        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.chip(0).midX), in: view))
-        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.chip(2).midX), in: view))
-        try drag(view, from: top(layout.chip(0).midX), to: top(layout.chip(1).maxX))
-        try release(view, at: top(layout.chip(1).maxX))
-        try drag(view, from: top(layout.chip(2).midX), to: top(60))
-        try release(view, at: top(60))
+        try click(top(layout.entry(0).midX))
+        try click(top(layout.entry(0).midX), clicks: 2)
+        try click(top(layout.entry(2).minX + 40))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.entry(0).midX), in: view))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, top(1000), in: view))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, bottom(1000), in: view))
+        try drag(view, from: top(layout.entry(0).midX), to: top(layout.entry(1).maxX))
+        try release(view, at: top(layout.entry(1).maxX))
         try drag(view, from: bottom(layout.slot(0).midX), to: bottom(layout.slot(1).midX))
         try release(view, at: bottom(layout.slot(1).midX))
-        try click(bottom(layout.plus.midX))
-        try click(top(layout.newGroup.midX))
-        XCTAssertEqual(actions, ["click 0", "click 2", "group menu", "empty menu", "move 1", "place 1 true", "new tab", "new group"])
+        try click(bottom(layout.plus!.midX))
+        try click(top(layout.topPlus.midX))
+        XCTAssertEqual(actions, ["click 0", "select 6", "group menu", "empty menu on top", "empty menu below", "move 1", "select 0", "place 1 true", "new tab below", "new tab on top"])
     }
 
     func testOtherActiveRenders() throws {
@@ -335,9 +342,9 @@ final class StripRenderTests: XCTestCase {
         var actions = 0
         view.onAction = { _ in actions += 1 }
         let layout = layout(of: view.model)
-        view.rightMouseDown(with: try mouse(.rightMouseDown, bottom(layout.other!.midX), in: view))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.other!.midX), in: view))
         XCTAssertEqual(actions, 0)
-        view.rightMouseDown(with: try mouse(.rightMouseDown, bottom(layout.slot(0).midX), in: view))
+        view.rightMouseDown(with: try mouse(.rightMouseDown, top(layout.entry(0).midX), in: view))
         XCTAssertEqual(actions, 1)
     }
 

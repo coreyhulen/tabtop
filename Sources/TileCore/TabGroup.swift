@@ -6,17 +6,6 @@ import Foundation
 
 public typealias GroupID = UUID
 
-public enum TabSection: Hashable {
-    case group(GroupID), ungrouped
-
-    public static let ungroupedName = "Ungrouped"
-
-    public var group: GroupID? {
-        if case .group(let id) = self { return id }
-        return nil
-    }
-}
-
 public struct TabGroup: Codable, Equatable, Identifiable {
     public let id: GroupID
     public internal(set) var name = ""
@@ -55,25 +44,15 @@ public struct TabSpot: Equatable {
 extension Workspaces {
     public func members(of group: GroupID) -> [TabID] { strips.flatMap(\.tabs).filter { $0.group == group }.map(\.id) }
 
-    public func members(of section: TabSection, on display: DisplayID) -> [TabID] {
-        (strip(on: display)?.tabs ?? []).filter { $0.group == section.group }.map(\.id)
-    }
-
     public func tab(_ number: Int, in group: GroupID) -> TabID? {
         let members = members(of: group)
         return members.indices.contains(number - 1) ? members[number - 1] : nil
     }
 
-    public func tab(_ number: Int, in section: TabSection, on display: DisplayID) -> TabID? {
-        let members = members(of: section, on: display)
-        return members.indices.contains(number - 1) ? members[number - 1] : nil
-    }
-
     public func tab(numbered number: Int) -> TabID? {
         guard let strip = focusedStrip else { return nil }
-        guard hasGroups(on: strip.display) else { return tab(number, in: .ungrouped, on: strip.display) }
-        let sections = sections(on: strip.display)
-        return sections.indices.contains(number - 1) ? tab(1, in: sections[number - 1], on: strip.display) : nil
+        let targets = groups(on: strip.display).compactMap { members(of: $0.id).first } + strip.tabs.filter { $0.group == nil }.map(\.id)
+        return targets.indices.contains(number - 1) ? targets[number - 1] : nil
     }
 
     public func group(of tab: TabID) -> TabGroup? { self.tab(tab)?.group.flatMap { group($0) } }
@@ -84,28 +63,28 @@ extension Workspaces {
 
     public func hasGroups(on display: DisplayID) -> Bool { strip(on: display)?.tabs.contains { $0.group != nil } ?? false }
 
-    public func section(of tab: TabID) -> TabSection { group(of: tab).map { .group($0.id) } ?? .ungrouped }
-
-    public func sections(on display: DisplayID) -> [TabSection] {
-        let hasUngrouped = strip(on: display)?.tabs.contains { $0.group == nil } ?? false
-        return groups(on: display).map { .group($0.id) } + (hasUngrouped ? [.ungrouped] : [])
+    public func shownGroup(on display: DisplayID) -> GroupID? {
+        let groups = groups(on: display).map(\.id)
+        if let own = currentTab(on: display).flatMap({ group(of: $0) }) { return own.id }
+        return groups.first { $0 == lastShownGroup(on: display) } ?? groups.first
     }
 
-    public func shownSection(on display: DisplayID) -> TabSection { currentTab(on: display).map(section) ?? .ungrouped }
-
-    public func stripSections(on display: DisplayID) -> [StripSection] {
-        var start = 0
-        return sections(on: display).map { section in
-            let end = start + members(of: section, on: display).count
-            defer { start = end }
-            return StripSection(group: section.group.flatMap { group($0) }, tabs: start..<end)
+    public func stripEntries(on display: DisplayID) -> [StripEntry] {
+        var entries: [StripEntry] = []
+        for (index, tab) in (strip(on: display)?.tabs ?? []).enumerated() {
+            let group = tab.group.flatMap { self.group($0) }
+            if let last = entries.last, group != nil, last.group?.id == group?.id {
+                entries[entries.count - 1] = StripEntry(group: group, tabs: last.tabs.lowerBound..<(index + 1))
+            } else {
+                entries.append(StripEntry(group: group, tabs: index..<(index + 1)))
+            }
         }
+        return entries
     }
 
-    public func lastUsedTab(in section: TabSection, on display: DisplayID) -> TabID? {
-        let members = members(of: section, on: display)
-        let last = section.group.map { group($0)?.lastUsed } ?? currentTab(on: display)
-        return last.flatMap { members.contains($0) ? $0 : nil } ?? members.first
+    public func lastUsedTab(in group: GroupID) -> TabID? {
+        let members = members(of: group)
+        return self.group(group)?.lastUsed.flatMap { members.contains($0) ? $0 : nil } ?? members.first
     }
 
     func neighbor(of index: Int, in strip: Strip, where eligible: (Tab) -> Bool = { _ in true }) -> TabID? {
@@ -137,8 +116,9 @@ extension Workspaces {
     }
 
     mutating func removeFromGroup(_ tab: TabID) {
-        guard group(of: tab) != nil, let strip = strip(holding: tab) else { return }
-        place(tab, at: TabSpot(index: strip.tabs.count))
+        guard let group = group(of: tab)?.id, let strip = strip(holding: tab),
+              let last = strip.tabs.lastIndex(where: { $0.group == group }) else { return }
+        place(tab, at: TabSpot(index: last))
     }
 
     mutating func renameGroup(_ id: GroupID, to name: String) {

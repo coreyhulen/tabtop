@@ -561,21 +561,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         switch action {
         case .select(let id): click(.selectTab(id), on: display) { $0.middle(of: id) }
         case .close(let id): perform(.closeTab(id))
-        case .newTab: perform(manager.desk.action(forNewTabOn: display))
-        case .newGroup: makeGroup(.newTabInNewGroup(on: display))
+        case .newTab(let group): perform(newTab(in: group, on: display))
         case .rename(let id, let name): perform(.renameTab(id, name))
         case .finishedRenaming: finishRenaming()
-        case .drop(let id, .newGroup): makeGroup(manager.desk.action(forDropping: id, on: .newGroup))
         case .drop(let id, let target): perform(manager.desk.action(forDropping: id, on: target))
-        case .clickSection(let section):
-            if let action = manager.desk.action(forClickOn: section, on: display) { click(action, on: display) { $0.middle(of: section) } }
+        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { click(action, on: display) { $0.middle(ofGroup: id) } }
         case .renameGroup(let id, let name): perform(.renameGroup(id, name))
         case .moveGroup(let id, let index): perform(.moveGroup(id, to: index))
         case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)
         case .toggleDesktop: perform(.showDesktop(display, !manager.desk.workspaces.desktops.contains(display)))
         case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
-        case .emptyMenu(let event): showBarMenu(event, on: display)
+        case .emptyMenu(let group, let event): showBarMenu(event, newTabIn: group, on: display)
         }
     }
 
@@ -662,9 +659,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         panels[home]?.strip.beginRenaming(group: group)
     }
 
-    private func showBarMenu(_ event: NSEvent, on display: DisplayID) {
-        guard let manager, let strip = panels[display]?.strip else { return }
-        let builder = BarMenuBuilder(newTab: manager.desk.action(forNewTabOn: display),
+    private func newTab(in group: GroupID?, on display: DisplayID) -> Action { group.map { .newTabInGroup($0) } ?? .newTab(on: display) }
+
+    private func showBarMenu(_ event: NSEvent, newTabIn group: GroupID?, on display: DisplayID) {
+        guard let strip = panels[display]?.strip else { return }
+        let builder = BarMenuBuilder(newTab: newTab(in: group, on: display),
                                      act: { [weak self] in self?.perform($0) },
                                      newGroup: { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) },
                                      openSettings: { [weak self] in self?.showSettings(on: self?.screen(for: display)) })

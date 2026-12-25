@@ -4,15 +4,16 @@ import CoreGraphics
 import Foundation
 
 public struct TabDrag: Equatable {
-    public enum Target: Equatable { case spot(TabSpot), join(TabSection), newGroup }
+    public enum Target: Equatable { case spot(TabSpot), join(GroupID) }
 
     private struct Hold: Equatable {
-        let section: TabSection
+        let group: GroupID
         let since: TimeInterval
     }
 
     public private(set) var target: Target?
-    public private(set) var peeked: TabSection?
+    public private(set) var topPlace: Int?
+    public private(set) var peeked: GroupID?
     private var hold: Hold?
 
     public init() {}
@@ -20,31 +21,25 @@ public struct TabDrag: Equatable {
     public var nextCheck: TimeInterval? { hold.map { $0.since + WindowDrag.hoverPeriod } }
 
     public mutating func update(moving tab: Int, midX: CGFloat, pointer: CGPoint, in layout: StripLayout, now: TimeInterval) {
-        guard StripLayout.isInGroupRow(pointer) else {
+        guard StripLayout.isInTopRow(pointer) else {
             hold = nil
-            target = .spot(layout.spot(at: layout.place(moving: tab, midX: midX), moving: tab))
+            topPlace = nil
+            target = layout.shown == nil ? nil : .spot(layout.spot(at: layout.place(moving: tab, midX: midX), moving: tab))
             return
         }
-        let own = layout.sectionIndex(of: tab).map { layout.sections[$0] }
-        switch layout.hit(pointer, activeIndex: nil) {
-        case .section(let index):
-            let section = layout.sections[index].id
-            guard section != layout.shown else {
-                hold = nil
-                target = section == own?.id ? nil : .spot(layout.spot(at: layout.place(moving: tab, midX: midX), moving: tab))
-                return
-            }
-            target = section == own?.id ? nil : .join(section)
-            if hold?.section != section { hold = Hold(section: section, since: now) }
-            guard now - hold!.since >= WindowDrag.hoverPeriod else { return }
+        topPlace = layout.place(moving: tab, onTopFrom: topPlace, midX: midX, pointer: pointer.x)
+        let arranged = topPlace.map { layout.moving(tab, onTopTo: $0) } ?? layout
+        guard let group = arranged.group(under: pointer.x) else {
             hold = nil
-            peeked = section
-        case .newGroup:
-            hold = nil
-            target = own?.group != nil && own?.tabs.count == 1 ? nil : .newGroup
-        default:
-            hold = nil
-            target = nil
+            target = topPlace.map { .spot(layout.spot(onTopAt: $0, moving: tab)) }
+            return
         }
+        let isOwn = layout.entryIndex(of: tab).flatMap { layout.entries[$0].group?.id } == group
+        target = isOwn ? nil : .join(group)
+        guard group != layout.shown else { return hold = nil }
+        if hold?.group != group { hold = Hold(group: group, since: now) }
+        guard now - hold!.since >= WindowDrag.hoverPeriod else { return }
+        hold = nil
+        peeked = group
     }
 }

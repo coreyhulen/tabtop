@@ -100,13 +100,14 @@ public struct Workspaces: Codable, Equatable {
     private var floatingApps: Set<String>?
     private var floatPlaces: [FloatPlace]?
     private var groups: [GroupID: TabGroup]?
+    private var lastShownGroups: [DisplayID: GroupID]?
     public private(set) var desktops: Set<DisplayID> = []
     private var visitors: Set<WindowID> = []
 
     private enum CodingKeys: String, CodingKey {
         case strips, focusedDisplay, windows, recent, appRules, titleRules, stayPut, closed
         case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined, hasEvenDefault
-        case savedSettings, floatingApps, floatPlaces, groups
+        case savedSettings, floatingApps, floatPlaces, groups, lastShownGroups
     }
 
     public static let finder = "com.apple.finder"
@@ -190,17 +191,25 @@ public struct Workspaces: Codable, Equatable {
                     strips[s].tabs[t].group = copy.id
                 }
             }
-            orderTabs(on: s, by: groups(on: display).map(\.id))
+            var ordered: [Tab] = []
+            var done: Set<GroupID> = []
+            for tab in strips[s].tabs {
+                guard let id = tab.group else { ordered.append(tab); continue }
+                if done.insert(id).inserted { ordered += strips[s].tabs.filter { $0.group == id } }
+            }
+            strips[s].tabs = ordered
             if let id = strips[s].tabs.first(where: { $0.id == strips[s].activeID })?.group {
                 groups?[id]?.lastUsed = strips[s].activeID
+                rememberShownGroup(id, on: display)
             }
         }
         groups = groups?.filter { home[$0.key] != nil }
     }
 
-    private mutating func orderTabs(on s: Int, by order: [GroupID]) {
-        let tabs = strips[s].tabs
-        strips[s].tabs = order.flatMap { id in tabs.filter { $0.group == id } } + tabs.filter { $0.group == nil }
+    func lastShownGroup(on display: DisplayID) -> GroupID? { lastShownGroups?[display] }
+
+    private mutating func rememberShownGroup(_ id: GroupID, on display: DisplayID) {
+        lastShownGroups = (lastShownGroups ?? [:]).merging([display: id]) { $1 }
     }
 
     mutating func place(_ id: TabID, at spot: TabSpot) {
@@ -213,9 +222,11 @@ public struct Workspaces: Codable, Equatable {
 
     mutating func moveGroup(_ id: GroupID, to place: Int) {
         guard let s = strips.firstIndex(where: { $0.tabs.contains { $0.group == id } }) else { return }
-        var order = groups(on: strips[s].display).map(\.id).filter { $0 != id }
-        order.insert(id, at: min(max(place, 0), order.count))
-        orderTabs(on: s, by: order)
+        let tabs = strips[s].tabs
+        let entries = stripEntries(on: strips[s].display)
+        var order = entries.filter { $0.group?.id != id }
+        order.insert(entries.first { $0.group?.id == id }!, at: min(max(place, 0), order.count))
+        strips[s].tabs = order.flatMap { tabs[$0.tabs] }
     }
 
     mutating func moveGroup(_ id: GroupID, toDisplay display: DisplayID) {
@@ -280,7 +291,9 @@ public struct Workspaces: Codable, Equatable {
         }
         strips[s].activeID = id
         dropVisitors()
-        if let entered = group(of: id)?.id { editGroup(entered) { $0.lastUsed = id } }
+        guard let entered = group(of: id)?.id else { return }
+        editGroup(entered) { $0.lastUsed = id }
+        rememberShownGroup(entered, on: holder.display)
     }
 
     mutating func setDesktop(_ isShown: Bool, on display: DisplayID) {
@@ -454,13 +467,19 @@ public struct Workspaces: Codable, Equatable {
     }
 
     public func tabAt(position: Int) -> TabID? {
-        focusedStrip.flatMap { tab(position, in: shownSection(on: $0.display), on: $0.display) }
+        guard let strip = focusedStrip else { return nil }
+        if let group = currentTab(on: strip.display).flatMap({ group(of: $0)?.id }) { return tab(position, in: group) }
+        let entries = stripEntries(on: strip.display)
+        guard entries.indices.contains(position - 1) else { return nil }
+        let entry = entries[position - 1]
+        return entry.group.map { lastUsedTab(in: $0.id) } ?? strip.tabs[entry.tabs.lowerBound].id
     }
 
     public var lastTab: TabID? { focusedStrip.flatMap { reachableTabs(on: $0).last } }
 
     private func reachableTabs(on strip: Strip) -> [TabID] {
-        members(of: shownSection(on: strip.display), on: strip.display) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
+        let shown = shownGroup(on: strip.display)
+        return strip.tabs.filter { $0.group == nil || $0.group == shown }.map(\.id) + (showsOther(on: strip.display) ? [other(on: strip.display)!.id] : [])
     }
 
     public func tab(offsetFromActive offset: Int) -> TabID? {
@@ -486,9 +505,13 @@ public struct Workspaces: Codable, Equatable {
 
     mutating func nudge(_ id: TabID, by offset: Int) {
         guard let strip = strip(holding: id), let index = strip.index(of: id) else { return }
-        let next = index + (offset < 0 ? -1 : 1)
-        guard strip.tabs.indices.contains(next), strip.tabs[next].group == strip.tabs[index].group else { return }
-        place(id, at: TabSpot(index: next, group: strip.tabs[index].group))
+        let step = offset < 0 ? -1 : 1
+        let own = strip.tabs[index].group
+        guard strip.tabs.indices.contains(index + step) else { return }
+        let next = strip.tabs[index + step].group
+        guard own == nil || next == own else { return }
+        let distance = own == nil ? next.map { members(of: $0).count } ?? 1 : 1
+        place(id, at: TabSpot(index: index + step * distance, group: own))
     }
 
     mutating func moveTab(_ id: TabID, toDisplay display: DisplayID) {

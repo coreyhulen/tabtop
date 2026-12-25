@@ -348,9 +348,9 @@ final class WindowDragTests: DeskTestCase {
         mac.run(&desk, now: 1)
     }
 
-    private func strip(_ display: DisplayArea = DisplayArea(bounds: .zero, usable: .zero), isTopRow: Bool = false, _ x: (StripLayout) -> CGFloat) -> CGPoint {
+    private func strip(_ display: DisplayArea = DisplayArea(bounds: .zero, usable: .zero), _ x: (StripLayout) -> CGFloat) -> CGPoint {
         let area = display.bounds == .zero ? external : display
-        return CGPoint(x: area.bounds.minX + x(desk.stripLayout(on: area)), y: area.usable.minY - 10 - (isTopRow ? StripLayout.tabRowHeight : 0))
+        return CGPoint(x: area.bounds.minX + x(desk.stripLayout(on: area)), y: area.usable.minY - 10 - StripLayout.rowHeight)
     }
 
     private func end(of display: DisplayID = "ext") -> DropTarget {
@@ -366,7 +366,7 @@ final class WindowDragTests: DeskTestCase {
 
     func testDroppingOnATabMovesTheWindowAndStaysHere() {
         for (window, floats) in [(WindowID(1), false), (3, true)] {
-            let drag = target(window, strip { $0.slot(1).midX })
+            let drag = target(window, strip { $0.entry(1).midX })
             XCTAssertEqual(drag.target, .tab(second))
             mac.frames[window]!.origin = CGPoint(x: 900, y: 60)
             XCTAssertTrue(desk.drop(window, on: drag.target!))
@@ -381,9 +381,9 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testPlusMakesATabAndIconsDoNothing() {
-        XCTAssertNil(target(1, strip(isTopRow: true) { $0.desktop.midX }).target)
-        XCTAssertNil(target(1, strip(isTopRow: true) { $0.settings.midX }).target)
-        let drag = target(1, strip { $0.plus.midX })
+        XCTAssertNil(target(1, strip { $0.desktop.midX }).target)
+        XCTAssertNil(target(1, strip { $0.settings.midX }).target)
+        let drag = target(1, strip { $0.topPlus.midX })
         XCTAssertEqual(drag.target, end())
         desk.drop(1, on: drag.target!)
         XCTAssertEqual(desk.workspaces.strip(on: "ext")!.tabs.count, 3)
@@ -394,10 +394,10 @@ final class WindowDragTests: DeskTestCase {
     func testTheEmptyStripRightOfPlusMakesATabAtTheEndAndStaysHere() {
         for (window, floats) in [(WindowID(1), false), (3, true)] {
             for wait in [0, 0.5] {
-                XCTAssertEqual(target(window, strip { $0.plus.maxX + 6 }, after: wait).target, end())
+                XCTAssertEqual(target(window, strip { $0.topPlus.maxX + 6 }, after: wait).target, end())
                 XCTAssertEqual(target(window, strip { $0.settingsArea.minX - 1 }, after: wait).target, end())
             }
-            let drag = target(window, strip { ($0.plus.maxX + $0.settingsArea.minX) / 2 })
+            let drag = target(window, strip { ($0.topPlus.maxX + $0.settingsArea.minX) / 2 })
             XCTAssertTrue(desk.drop(window, on: drag.target!))
             mac.run(&desk, now: 6)
             XCTAssertEqual(desk.active(), tab)
@@ -419,12 +419,12 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testDroppingBetweenTabsMakesATabThere() {
-        for x in [strip { $0.slot(0).maxX - 4 }, strip { $0.slot(1).minX + 4 }] {
+        for x in [strip { $0.entry(0).maxX - 4 }, strip { $0.entry(1).minX + 4 }] {
             let drag = target(3, x)
             XCTAssertEqual(drag.target, .newTab("ext", at: TabSpot(index: 1)))
         }
-        XCTAssertEqual(target(3, strip { $0.slot(0).minX + 2 }).target, .newTab("ext", at: TabSpot(index: 0)))
-        XCTAssertEqual(target(3, strip { $0.slot(1).maxX - 2 }).target, .newTab("ext", at: TabSpot(index: 2)))
+        XCTAssertEqual(target(3, strip { $0.entry(0).minX + 2 }).target, .newTab("ext", at: TabSpot(index: 0)))
+        XCTAssertEqual(target(3, strip { $0.entry(1).maxX - 2 }).target, .newTab("ext", at: TabSpot(index: 2)))
         XCTAssertTrue(desk.drop(3, on: .newTab("ext", at: TabSpot(index: 1))))
         mac.run(&desk, now: 6)
         let tabs = desk.workspaces.strip(on: "ext")!.tabs.map(\.id)
@@ -437,12 +437,12 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTheGapSticksDuringADrag() {
-        var drag = target(3, strip { $0.slot(1).minX + 2 })
-        drag.update(pointer: strip { $0.slot(1).minX + $0.gapReach + 2 }, desk: desk, now: 6)
+        var drag = target(3, strip { $0.entry(1).minX + 2 })
+        drag.update(pointer: strip { $0.entry(1).minX + TabLook(width: $0.topTabWidth).gapReach + 2 }, desk: desk, now: 6)
         XCTAssertEqual(drag.target, .newTab("ext", at: TabSpot(index: 1)))
-        drag.update(pointer: strip { $0.slot(1).midX }, desk: desk, now: 7)
+        drag.update(pointer: strip { $0.entry(1).midX }, desk: desk, now: 7)
         XCTAssertEqual(drag.target, .tab(second))
-        drag.update(pointer: strip { $0.slot(1).minX + $0.gapReach + 2 }, desk: desk, now: 8)
+        drag.update(pointer: strip { $0.entry(1).minX + TabLook(width: $0.topTabWidth).gapReach + 2 }, desk: desk, now: 8)
         XCTAssertEqual(drag.target, .tab(second))
     }
 
@@ -460,7 +460,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testDroppingBetweenTabsOnAnotherDisplay() {
-        let drag = target(1, strip(laptopRight) { $0.slot(0).minX + 2 })
+        let drag = target(1, strip(laptopRight) { $0.entry(0).minX + 2 })
         XCTAssertEqual(drag.target, .newTab("lap", at: TabSpot(index: 0)))
         desk.drop(1, on: drag.target!)
         mac.run(&desk, now: 6)
@@ -517,7 +517,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTheCurrentTabAlsoDocks() {
-        let point = strip { $0.slot(0).midX }
+        let point = strip { $0.entry(0).midX }
         if case .dock = target(3, point, after: 0.5).target {} else { XCTFail("\(point)") }
         XCTAssertNil(target(1, point, after: 0.5).target)
     }
@@ -544,7 +544,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testAcrossDisplays() {
-        let point = strip(laptopRight) { $0.slot(0).midX }
+        let point = strip(laptopRight) { $0.entry(0).midX }
         let there = desk.active(on: "lap")
         XCTAssertEqual(target(1, point).target, .tab(there))
         desk.drop(1, on: .tab(there))
@@ -562,7 +562,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTabWindowOrDisplayGoneMidDrag() {
-        let drag = target(1, strip { $0.slot(1).midX })
+        let drag = target(1, strip { $0.entry(1).midX })
         desk.workspaces.close(second)
         let before = desk.workspaces.windows
         XCTAssertFalse(desk.drop(1, on: drag.target!))
@@ -576,7 +576,7 @@ final class WindowDragTests: DeskTestCase {
 
         _ = desk.remove([1], now: 7)
         XCTAssertFalse(desk.drop(1, on: end()))
-        XCTAssertNil(target(1, strip { $0.plus.midX }).target)
+        XCTAssertNil(target(1, strip { $0.topPlus.midX }).target)
     }
 
     func testOnlyAMoveStartsADrag() {

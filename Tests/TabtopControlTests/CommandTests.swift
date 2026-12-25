@@ -113,7 +113,6 @@ final class CoverageTests: ControlTestCase {
         host = TestHost()
         ok("tab", "new", "Two")
         ok("tab", "new", "Three")
-        ok("group", "new", "1", "--name", "First")
         ok("group", "new", "2", "--name", "G")
         ok("app", "assign", "Chrome", "1")
         ok("app", "assign-window", "Chrome", "1", "--window", "1")
@@ -327,7 +326,7 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(host.desk.workspaces, before)
     }
 
-    func testMovingATabKeepsItInItsGroupUnlessAnotherIsNamed() throws {
+    func testMovingATabNeverChangesItsGroupUnlessOneIsNamed() throws {
         for name in ["X", "Y", "Z"] { ok("tab", "new", name) }
         ok("group", "new", "X", "--name", "Letters")
         ok("group", "add", "Y", "Letters")
@@ -338,9 +337,11 @@ final class CommandTests: ControlTestCase {
         XCTAssertEqual(names(nil).first, "Z")
         ok("tab", "move", "Z", "1", "--group", "Letters")
         XCTAssertEqual(names("Letters"), ["Z", "Y", "X"])
-        let groups = ok("group", "list").array!.compactMap { $0["name"]?.string }
+        let others = tabNames.filter { !["Z", "Y", "X"].contains($0) }
         ok("group", "move", "Letters", "1")
-        XCTAssertEqual(ok("group", "list").array!.compactMap { $0["name"]?.string }, ["Letters"] + groups.filter { $0 != "Letters" })
+        XCTAssertEqual(tabNames, ["Z", "Y", "X"] + others)
+        ok("group", "move", "Letters", "2")
+        XCTAssertEqual(tabNames, [others[0], "Z", "Y", "X"] + others.dropFirst())
     }
 
     func testScriptsThatStillSetTheStripHeightAreToldItIsAlwaysCompact() {
@@ -399,7 +400,7 @@ final class CommandTests: ControlTestCase {
         ok("group", "new", "B")
         ok("group", "new", "C", "--icon", "none", "--color", "green")
         ok("group", "new", "D", "--icon", "star.fill")
-        let looks = (1...3).map { host.desk.workspaces.group(of: id($0)) }
+        let looks = (2...4).map { host.desk.workspaces.group(of: id($0)) }
         XCTAssertTrue(GroupEmoji.all.contains(looks[0]?.icon ?? ""))
         XCTAssertNil(looks[1]?.icon)
         XCTAssertEqual(looks[1]?.color, .olive)
@@ -412,28 +413,30 @@ final class CommandTests: ControlTestCase {
         let strip = host.desk.workspaces.strips[0]
         XCTAssertEqual(strip.tabs.count, before.tabs.count + 1)
         XCTAssertEqual(strip.activeID, before.activeID)
-        let group = try XCTUnwrap(host.desk.workspaces.group(of: strip.tabs[0].id))
+        let group = try XCTUnwrap(host.desk.workspaces.group(of: strip.tabs.last!.id))
         XCTAssertEqual(group.name, "G")
-        XCTAssertEqual(host.desk.workspaces.members(of: group.id), [strip.tabs[0].id])
+        XCTAssertEqual(host.desk.workspaces.members(of: group.id), [strip.tabs.last!.id])
         ok("group", "new-with-tab", "--select")
-        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, host.desk.workspaces.strips[0].tabs[1].id)
+        XCTAssertEqual(host.desk.workspaces.strips[0].activeID, host.desk.workspaces.strips[0].tabs.last!.id)
     }
 
     func testMovingInAndOutOfGroups() {
         ["B", "C", "D"].forEach { ok("tab", "new", $0) }
         ok("group", "new", "B", "--name", "G")
         ok("group", "add", "C", "G")
-        ok("tab", "move", "D", "2", "--group", "G")
-        XCTAssertEqual(tabNames.prefix(3), ["B", "D", "C"])
-        XCTAssertNotNil(host.desk.workspaces.tab(id(2))?.group)
-        ok("tab", "move", "D", "99")
-        XCTAssertEqual(tabNames.prefix(3), ["B", "C", "D"])
+        ok("tab", "move", "D", "3", "--group", "G")
+        XCTAssertEqual(tabNames.dropFirst(), ["B", "D", "C"])
         XCTAssertNotNil(host.desk.workspaces.tab(id(3))?.group)
+        ok("tab", "move", "D", "99")
+        XCTAssertEqual(tabNames.dropFirst(), ["B", "C", "D"])
+        XCTAssertNotNil(host.desk.workspaces.tab(id(4))?.group)
         ok("group", "remove", "D")
         XCTAssertNil(host.desk.workspaces.tab(id(4))?.group)
+        ok("tab", "move", "D", "3")
+        XCTAssertEqual(tabNames.dropFirst(), ["B", "C", "D"])
         ok("tab", "move", "D", "1")
-        XCTAssertEqual(tabNames.dropLast(), ["B", "C", "D"])
-        XCTAssertNil(host.desk.workspaces.tab(id(3))?.group)
+        XCTAssertEqual(tabNames.prefix(1), ["D"])
+        XCTAssertNil(host.desk.workspaces.tab(id(1))?.group)
     }
 
     func testUnknownCommandsFromTheSocketAreRefused() {

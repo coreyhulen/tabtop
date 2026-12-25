@@ -11,7 +11,7 @@ A Mac workspace manager whose workspaces look and act like Chrome tabs.
 
 *Tabtop drawn with made-up windows.*
 
-Tabtop puts a strip along the top of each display, with your tab groups in one row and their tabs below. Each tab holds a set of windows, arranged side by side. Click a
+Tabtop puts a strip along the top of each display, with your tab groups and single tabs in one row and the tabs of a group below. Each tab holds a set of windows, arranged side by side. Click a
 tab and its windows appear, and the others move out of the way.
 
 **This is early software. Use it at your own risk.** It has been used on very few Macs, so save your work before you try it.
@@ -103,7 +103,7 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 
 | Keys | Action |
 | --- | --- |
-| Opt-1 to 9 | Go to a tab group in the top row, counted from the left |
+| Opt-1 to 9 | Go to a tab group, counted from the left |
 | Opt-1 to 9 again, with Opt still down | Go to that tab in the group |
 | Ctrl-Cmd-9 | Other when it shows, else the last tab |
 | Ctrl-Opt-Cmd-Right / Left | Next / previous tab |

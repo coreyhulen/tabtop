@@ -19,15 +19,16 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
 
 It has Edit Layout, "Bring to Front" with the tab's windows, and the items for tab groups. For the rest:
 
-- New tab: the + in the second row, or Ctrl-Cmd-T. It goes in the group you are in.
+- New tab: the + in the top row makes a tab outside groups, and the + in the second row one in the group shown there. Ctrl-Cmd-T
+  adds to the group you are in, or outside groups if you are in none.
 - Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
-  The second one closes only tabs in the same row.
+  The second one closes only tabs in the same group, or only tabs outside groups.
 - Move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
 - Duplicate a tab: `tabtop tab duplicate`.
 
 ## The strip's right-click menu
 
-Right-click an empty part of either row for New Tab, New Tab Group and Settings. New Tab Group makes a tab in a new group and
+Right-click an empty part of either row for New Tab, which goes in that row, New Tab Group and Settings. New Tab Group makes a tab in a new group and
 lets you type the group's name. The command is `tabtop group new-with-tab --select`. To reopen a closed tab, press
 Ctrl-Shift-Cmd-T or run `tabtop tab reopen`. To quit, use the menu bar icon.
 
@@ -37,7 +38,7 @@ Right-click a tab and choose Edit Layout. It works for any tab, also one that is
 saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
 you press Return or leave the field. Press Esc or close the window when you are finished.
 
-Settings > Layout lists your tab groups with their tabs, and then the tabs outside groups, in the order of the strip. Each tab shows its
+Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows its
 layout and what opens there, and its Edit Layout button opens the editor. Apps that always float but have no tab of their own
 are listed below, where you can remove that rule. The layout and gaps new tabs start with are in Settings > General, under
 "Defaults for New Tabs".
@@ -110,7 +111,7 @@ Shortcuts work in both.
 
 - Onto a tab: moves the window there. You stay where you are. It changes no rule.
 - Between two tabs: makes a tab for it there. A line shows the place, in the group's color if it will join a group.
-- Onto the + in the second row, or the empty part to the right of it: makes a tab for it at the end of that row.
+- Onto the + in either row, or the empty part to the right of it: makes a tab for it at the end of that row.
 - Onto a group in the top row: moves the window to the tab you last used in it. Hold it there for a third of a second and the
   second row shows that group's tabs, so you can drop the window on one of them or between two.
 - Onto Other: Tabtop stops arranging it.
@@ -128,7 +129,7 @@ The first rule that fits decides:
    frees its number, and no other window is renumbered or moved.
 3. An all-windows rule for the app.
 4. An app that has only window rules opens further windows in the current tab.
-5. Apps with no rule open in Other, at the right end of the strip. Other shows only while it holds a window.
+5. Apps with no rule open in Other, at the right end of the top row. Other shows only while it holds a window.
 
 Other works as if Tabtop were not there. Its windows have no layout, no menu and no floating. Tabtop only hides
 and shows them, and moves a window down when its title bar is under the strip.
@@ -171,21 +172,21 @@ Tabtop waits about a second after such an app launches, so its windows are match
 
 ## Tab groups
 
-The strip has two rows. The top row holds your tab groups. The second row holds the tabs of the group you are in, each with its own
-layout. A line in the group's color joins the two.
+The strip has two rows of the same height. The top row holds your tab groups and the tabs that are in no group, in any order you
+like, with Other at the right end. The second row holds the tabs of one group, each with its own layout. A line in the group's
+color joins the two.
 
-Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or click the + in the top row for a group with a new tab.
+Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the strip for New Tab Group.
 A group has a name and a color. A new group gets a random emoji as its icon. Pick another, or No Icon, in its right-click menu.
 Without a name or an icon it shows a dot.
 
-- Tabs that are in no group are under Ungrouped, at the end of the top row. It shows only while there are such tabs. You cannot move,
-  rename or close it.
 - Click a group to go to its first tab, or run `tabtop group select`. The second row always follows the tab you are in, however
-  you got there. While you are in Other, it keeps showing the group you came from.
-- Drag a tab along the second row to reorder it. Drop it on a group in the top row to add it at the end of that group, on Ungrouped
-  to take it out of its group, or on the top + to make a new group with it.
+  you got there. While you are in a tab outside groups or in Other, it keeps showing the group you were in last.
+- Without groups, the second row is empty.
+- Drag a tab along its row to reorder it. Drop it on a group in the top row to add it at the end of that group, or anywhere else in
+  the top row to take it out of its group. A tab from the top row can also go straight to a place in the second row.
 - Hold a tab over a group for a third of a second and the second row shows that group's tabs, so you can place the tab where you want.
-- Drag a group along the top row to move it. When its last tab leaves, the group is gone.
+- Drag a group along the top row to move it, also past tabs. When its last tab leaves, the group is gone.
 - The top row shows whole names while it has room. Then the longest are shortened first.
 - Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
   and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
@@ -195,7 +196,8 @@ Without a name or an icon it shows a dot.
   rust, cyan is ranger, purple is dusk, pink is blaze and gray is gunmetal.
 - Right-click a group to rename, color, ungroup or close it. Closing moves its windows to the nearest tab
   outside it. No app quits.
-- The shortcuts for next, previous, last and sending a window count and visit only the tabs in the second row.
+- The shortcuts for next, previous and last visit the tabs you can see in both rows. Sending a window to a number counts the tabs
+  of the group you are in. If you are in none, it counts the top row, where a group stands for the tab you last used in it.
 - A setup file from an older version still loads. Groups no longer collapse, so what it says about that is ignored.
 
 ### Number keys
@@ -204,7 +206,7 @@ Hold Option and press a number from 1 to 9 to go to the first tab of that group,
 press another number to go to that tab in the group: Option down, 1, 2 ends on the second tab of the first group. More
 numbers go to other tabs in the same group. Let go of Option to start over. Any other modifier key you press also starts over.
 
-- Ungrouped takes the number after the last group, and its tabs take the second number. Without groups, the numbers are the tabs.
+- Tabs outside groups take the numbers after the last group, from left to right. Without groups, the numbers are the tabs.
 - A number with no group or tab behind it does nothing.
 - While these shortcuts are set, Option and a number no longer types symbols such as ¡, ™ and £, or reaches the app you are in.
   To get one back, change or clear it in Settings > Shortcuts, or run `tabtop shortcuts clear goTo1`.

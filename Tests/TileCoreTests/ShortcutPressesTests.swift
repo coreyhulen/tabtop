@@ -20,7 +20,7 @@ final class ShortcutPressesTests: XCTestCase {
             let group = desk.workspaces.addToNewGroup(tabs[0])!
             for tab in tabs.dropFirst() { desk.workspaces.add(tab, to: group) }
         }
-        XCTAssertEqual(desk.workspaces.strips[0].tabs.map(\.id), left + right + loose)
+        XCTAssertEqual(desk.workspaces.strips[0].tabs.map(\.id), [loose[0]] + left + [loose[1]] + right)
         try desk.perform(.selectTab(loose[0]))
     }
 
@@ -63,15 +63,14 @@ final class ShortcutPressesTests: XCTestCase {
         XCTAssertEqual(active, left[2])
     }
 
-    func testUngroupedIsTheEntryAfterTheLastGroup() throws {
-        try press(1, hold: 1)
-        try press(3, hold: 3)
+    func testTabsOutsideGroupsComeAfterTheLastGroup() throws {
+        try press(3, hold: 1)
         XCTAssertEqual(active, loose[0])
-        try press(2, hold: 3)
+        try press(4, hold: 1)
         XCTAssertEqual(active, loose[1])
-        try press(4, hold: 5)
+        try press(5, hold: 1)
         XCTAssertEqual(active, loose[1])
-        try press(1, 2, hold: 7)
+        try press(1, 2, hold: 1)
         XCTAssertEqual(active, left[1])
     }
 

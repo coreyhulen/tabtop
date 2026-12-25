@@ -122,9 +122,9 @@ final class ShortcutFlashTests: XCTestCase {
         let group = workspaces.addToNewGroup(tabs[0])!
         let view = StripView(frame: CGRect(x: 0, y: 0, width: 1000, height: StripLayout.compactHeight))
         view.model = StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: [], image: nil) }
-        XCTAssertNotNil(view.middle(of: .group(group)))
+        XCTAssertNotNil(view.middle(ofGroup: group))
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
-            let point = view.convert(CGPoint(x: x, y: StripLayout.compactHeight - 13), to: nil)
+            let point = view.convert(CGPoint(x: x, y: StripLayout.rowHeight / 2), to: nil)
             return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
                                                     eventNumber: 0, clickCount: 1, pressure: 1))
         }

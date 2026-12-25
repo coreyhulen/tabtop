@@ -174,11 +174,11 @@ public struct ActionResult: Equatable {
 }
 
 extension Desk {
-    public func action(for shortcut: ShortcutAction, inside section: TabSection? = nil) -> Action? {
+    public func action(for shortcut: ShortcutAction, inside group: GroupID? = nil) -> Action? {
         guard let strip = workspaces.focusedStrip, case let active = strip.activeID else { return nil }
         let window = focusedWindow
         switch shortcut {
-        case .goTo(let number): return (section.map { workspaces.tab(number, in: $0, on: strip.display) } ?? workspaces.tab(numbered: number)).map { .selectTab($0) }
+        case .goTo(let number): return (group.map { workspaces.tab(number, in: $0) } ?? workspaces.tab(numbered: number)).map { .selectTab($0) }
         case .last: return workspaces.lastTab.map { .selectTab($0) }
         case .next: return workspaces.tab(offsetFromActive: 1).map { .selectTab($0) }
         case .previous: return workspaces.tab(offsetFromActive: -1).map { .selectTab($0) }
@@ -202,20 +202,16 @@ extension Desk {
         }
     }
 
-    public func action(forClickOn section: TabSection, on display: DisplayID) -> Action? {
-        workspaces.tab(1, in: section, on: display).map { .selectTab($0) }
-    }
+    public func action(forClickOn group: GroupID) -> Action? { workspaces.tab(1, in: group).map { .selectTab($0) } }
 
     public func action(forNewTabOn display: DisplayID) -> Action {
-        workspaces.shownSection(on: display).group.map { .newTabInGroup($0) } ?? .newTab(on: display)
+        workspaces.currentTab(on: display).flatMap { workspaces.group(of: $0) }.map { .newTabInGroup($0.id) } ?? .newTab(on: display)
     }
 
     public func action(forDropping tab: TabID, on target: TabDrag.Target) -> Action {
         switch target {
         case .spot(let spot): return .placeTab(tab, spot)
-        case .join(.group(let group)): return .joinGroup(tab, group)
-        case .join(.ungrouped): return .leaveGroup(tab)
-        case .newGroup: return .newGroup(tab)
+        case .join(let group): return .joinGroup(tab, group)
         }
     }
 

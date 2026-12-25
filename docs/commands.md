@@ -11,17 +11,17 @@ Make, change, move and close tabs.
 - `tabtop tab list`: List the tabs on every display.
 - `tabtop tab new [name] [--display <display>] [--after <after>] [--group <group>] [--color <color>] [--icon <icon>] [--select]`: Make a tab. It stays in the background unless you add --select.
 - `tabtop tab select <tab>`: Switch to a tab.
-- `tabtop tab next`: Switch to the next tab in the row.
-- `tabtop tab previous`: Switch to the previous tab in the row.
+- `tabtop tab next`: Switch to the next tab you can see in the strip.
+- `tabtop tab previous`: Switch to the previous tab you can see in the strip.
 - `tabtop tab close [tab]`: Close a tab. Its windows move to the nearest tab, and no app quits.
 - `tabtop tab close-others [tab]`: Close every other tab on the display.
-- `tabtop tab close-right [tab]`: Close the tabs to the right, in the same row.
+- `tabtop tab close-right [tab]`: Close the tabs to the right in the same group, or the ones in no group.
 - `tabtop tab reopen`: Reopen the tab closed last, and switch to it.
 - `tabtop tab rename [tab] <name>`: Rename a tab.
 - `tabtop tab use-app-names [tab]`: Name a tab after its apps again.
 - `tabtop tab color [tab] <color>`: Set a tab's color.
 - `tabtop tab icon [tab] <icon>`: Set a tab's icon.
-- `tabtop tab move [tab] <position> [--group <group>]`: Move a tab within its group, or into another one.
+- `tabtop tab move [tab] <position> [--group <group>]`: Move a tab along its row, or into a group.
 - `tabtop tab duplicate [tab] [--select]`: Make another tab with the same name, color and icon.
 - `tabtop tab send [tab] <display>`: Send a tab to another display.
 

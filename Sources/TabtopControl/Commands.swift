@@ -101,8 +101,8 @@ public enum Commands {
         command("tab select", "Switch to a tab.", [.argument("tab", .tab, "A tab: its number, name or id, or last or other.")], actions: [.selectTab]) {
             try goTo(try $0.tab(), $0)
         },
-        command("tab next", "Switch to the next tab in the row.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: 1), $0) },
-        command("tab previous", "Switch to the previous tab in the row.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: -1), $0) },
+        command("tab next", "Switch to the next tab you can see in the strip.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: 1), $0) },
+        command("tab previous", "Switch to the previous tab you can see in the strip.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: -1), $0) },
         command("tab close", "Close a tab. Its windows move to the nearest tab, and no app quits.", [tab], actions: [.closeTab]) { call in
             let tab = try call.normalTab()
             let label = call.label(tab)
@@ -112,7 +112,7 @@ public enum Commands {
         command("tab close-others", "Close every other tab on the display.", [tab], actions: [.closeOtherTabs]) {
             try onTab($0, { .closeOtherTabs($0) }, "Closed the tabs around")
         },
-        command("tab close-right", "Close the tabs to the right, in the same row.", [tab], actions: [.closeTabsToRight]) {
+        command("tab close-right", "Close the tabs to the right in the same group, or the ones in no group.", [tab], actions: [.closeTabsToRight]) {
             try onTab($0, { .closeTabsToRight($0) }, "Closed the tabs to the right of")
         },
         command("tab reopen", "Reopen the tab closed last, and switch to it.", actions: [.reopenTab]) { call in
@@ -131,8 +131,8 @@ public enum Commands {
             return answer
         },
         command("tab icon", "Set a tab's icon.", [tab, icon], actions: [.iconTab]) { call in try onTab(call, { .iconTab($0, try call.icon()) }, "Changed the icon of") },
-        command("tab move", "Move a tab within its group, or into another one.", [
-            tab, .argument("position", .text, "A position counted from 1, as in tab list, or left or right. The tab stays in its group unless you name another."), .option("group", .group, "Put it inside this group."),
+        command("tab move", "Move a tab along its row, or into a group.", [
+            tab, .argument("position", .text, "A position counted from 1, as in tab list, or left or right. It never joins or leaves a group unless you use --group."), .option("group", .group, "Put it inside this group."),
         ], actions: [.placeTab, .nudgeTab]) { call in
             try onTab(call, { tab in
                 switch call.text("position")! {
@@ -203,7 +203,7 @@ public enum Commands {
         ], actions: [.selectTab]) {
             try goTo($0.workspaces.tab(try $0.whole("number") ?? 1, in: try $0.group()), $0)
         },
-        command("group move", "Move a group along the top row.", [group, .argument("position", .number, "Where it goes among the groups, counted from 1.")],
+        command("group move", "Move a group along the top row.", [group, .argument("position", .number, "Where it goes among the groups and tabs of the top row, counted from 1.")],
                 actions: [.moveGroup]) { call in
             let position = try call.whole("position")!
             return try onGroup(call, "Moved the group.") { .moveGroup($0, to: position - 1) }
@@ -242,7 +242,7 @@ public enum Commands {
             return try onWindow(call, "Sent") { .dropWindow($0, .tab(tab)) }
         },
         command("window new-tab", "Send a window to a new tab.", [
-            window, .option("position", .number, "The new tab's position, counted from 1, as in tab list. A tab placed among a group's tabs joins it. The end if left out."),
+            window, .option("position", .number, "The new tab's position, counted from 1, as in tab list. A tab placed between two tabs of a group joins it. The end if left out."),
             .option("group", .group, "Put the tab inside this group."), .option("display", .display, "Where to put the tab."),
         ], actions: [.dropWindow]) { call in
             let display = try call.display()

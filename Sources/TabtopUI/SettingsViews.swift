@@ -166,8 +166,8 @@ struct ShortcutSettings: View {
                     SectionNote("When you click a tab, its shortcut shows under it for a moment.")
                 }
                 Section {
-                    SectionNote("Option and a number goes to a tab group in the top row, counted from the left. Keep Option down and press another number for a tab in it. "
-                        + "Without groups, the numbers are the tabs. While Option and a number is set here, it cannot type symbols such as ¡ or ™ in any app.")
+                    SectionNote("Option and a number goes to a tab group, counted from the left. Keep Option down and press another number for a tab in it. "
+                        + "Tabs outside groups take the numbers after the last group. While Option and a number is set here, it cannot type symbols such as ¡ or ™ in any app.")
                     ForEach(ShortcutAction.allCases, id: \.self) { action in
                         LabeledContent(action.title) {
                             HStack(spacing: 6) {

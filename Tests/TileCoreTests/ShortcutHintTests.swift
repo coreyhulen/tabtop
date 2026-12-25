@@ -31,16 +31,18 @@ final class ShortcutHintTests: XCTestCase {
         XCTAssertEqual(grouped.map { hint($0) }, [["opt+1"], ["opt+1", "opt+2"], ["opt+1", "opt+3"]])
     }
 
-    func testUngroupedTabsShowTheNumberAfterTheLastGroupAndThenTheirOwn() throws {
-        XCTAssertEqual(loose.dropFirst().map { hint($0) }, [["opt+2", "opt+2"], ["opt+2", "opt+3"]])
+    func testTabsOutsideGroupsShowTheNumbersAfterTheLastGroupWhereverItIs() throws {
+        XCTAssertEqual(loose.dropFirst().map { hint($0) }, [["opt+3"], ["opt+4"]])
         try desk.perform(.selectTab(grouped[0]))
         XCTAssertEqual(hint(loose[0]), ["opt+2"])
+        try desk.perform(.moveGroup(group, to: 2))
+        XCTAssertEqual(loose.map { hint($0) }, [["opt+2"], ["opt+3"], ["opt+4"]])
     }
 
     func testWithoutGroupsATabShowsOneNumber() throws {
         try desk.perform(.ungroup(group))
         try desk.perform(.selectTab(grouped[0]))
-        XCTAssertEqual(hint(grouped[1]), ["opt+2"])
+        XCTAssertEqual(hint(grouped[1]), ["opt+3"])
     }
 
     func testPressingWhatIsShownGoesToTheClickedTab() throws {
@@ -61,10 +63,10 @@ final class ShortcutHintTests: XCTestCase {
     }
 
     func testAClickOnAGroupShowsItsNumberAndAnotherShowsNothing() throws {
-        let opening = try XCTUnwrap(desk.action(forClickOn: .group(group), on: "A"))
+        let opening = try XCTUnwrap(desk.action(forClickOn: group))
         XCTAssertEqual(desk.shortcuts(for: opening).map(\.text), ["opt+1"])
         try desk.perform(opening)
-        XCTAssertEqual(desk.shortcuts(for: try XCTUnwrap(desk.action(forClickOn: .group(group), on: "A"))), [])
+        XCTAssertEqual(desk.shortcuts(for: try XCTUnwrap(desk.action(forClickOn: group))), [])
     }
 
     func testTheTabYouAreInShowsNothingUnlessTheDesktopHidesIt() throws {
@@ -77,6 +79,9 @@ final class ShortcutHintTests: XCTestCase {
         try set(1, "ctrl+cmd+y")
         XCTAssertEqual(hint(grouped[0]), ["ctrl+cmd+y"])
         XCTAssertEqual(hint(grouped[0], refused: [Shortcut(text: "ctrl+cmd+y")!]), [])
+        XCTAssertEqual(hint(loose[1]), ["opt+3"])
+        try desk.perform(.clearShortcut(.goTo(3)))
+        XCTAssertEqual(hint(loose[1]), [])
         try desk.perform(.clearShortcut(.goTo(1)))
         XCTAssertEqual(grouped.map { hint($0) }, [[], [], []])
     }

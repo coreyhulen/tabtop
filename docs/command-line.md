@@ -21,7 +21,7 @@ Examples:
     tabtop watch
 
 - Name a tab by number (`3`, or `2:3` for tab 3 on display 2), name, id or the start of its id, or say `current`, `last`
-  or `other`. `id:` and `name:` settle a clash. Numbers count every tab on the display, group by group, as in `tab list`. A name that fits
+  or `other`. `id:` and `name:` settle a clash. Numbers count every tab on the display from left to right, also those in groups that are not showing, as in `tab list`. A name that fits
   several tabs lists them and changes nothing.
 - Leave the tab, group or window out to use the current one.
 - Commands leave the keyboard focus where it is, except `select`, `next`, `previous`, `reopen`, `focus`, `open` and

@@ -243,8 +243,11 @@ public struct Call {
             }
             return TabSpot(index: min(max(index, first), last + 1), group: group)
         }
-        guard let tab else { return TabSpot(index: index, group: index < tabs.count ? tabs[index].group : nil) }
-        let own = workspaces.group(of: tab)?.id
+        let split = index > 0 && index < tabs.count && tabs[index - 1].group == tabs[index].group ? tabs[index].group : nil
+        guard let tab else { return TabSpot(index: index, group: split) }
+        guard let own = workspaces.group(of: tab)?.id else {
+            return TabSpot(index: split.map { group in tabs.lastIndex { $0.group == group }! + 1 } ?? index)
+        }
         guard let first = tabs.firstIndex(where: { $0.group == own }), let last = tabs.lastIndex(where: { $0.group == own }) else {
             return TabSpot(index: workspaces.strip(on: display)!.index(of: tab)!, group: own)
         }
@@ -270,7 +273,7 @@ public struct Call {
         let display = members.first.flatMap { workspaces.strip(holding: $0)?.display }
         return .object([
             "id": .string(id.uuidString), "name": .string(group.name), "color": .string(group.color.name), "icon": JSONValue(group.icon),
-            "isShown": .bool(display.map { workspaces.shownSection(on: $0) == .group(id) } ?? false), "tabs": .array(members.map { .string($0.uuidString) }), "count": JSONValue(members.count),
+            "isShown": .bool(display.map { workspaces.shownGroup(on: $0) == id } ?? false), "tabs": .array(members.map { .string($0.uuidString) }), "count": JSONValue(members.count),
             "display": JSONValue(display),
         ])
     }
