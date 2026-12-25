@@ -563,7 +563,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .toggleDesktop: perform(.showDesktop(display, !manager.desk.workspaces.desktops.contains(display)))
         case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
-        case .emptyMenu(let group, let event): showBarMenu(event, newTabIn: group, on: display)
+        case .topRowMenu(let event): showBarMenu(topRowMenu(on: display), event, on: display)
+        case .secondRowMenu(let group, let event): showBarMenu(barMenu(newTabIn: group, on: display), event, on: display)
         }
     }
 
@@ -647,20 +648,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func newTab(in group: GroupID?, on display: DisplayID) -> Action { group.map { .newTabInGroup($0) } ?? .newTab(on: display) }
 
-    private func newMenu(newTabIn group: GroupID?, on display: DisplayID) -> BarMenuBuilder {
-        BarMenuBuilder(newTab: newTab(in: group, on: display), act: { [weak self] in self?.perform($0) },
-                       newGroup: { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) })
+    private func barMenu(newTabIn group: GroupID?, on display: DisplayID) -> BarMenuBuilder {
+        BarMenuBuilder(newTab: newTab(in: group, on: display), act: { [weak self] in self?.perform($0) })
+    }
+
+    private func topRowMenu(on display: DisplayID) -> BarMenuBuilder {
+        var builder = barMenu(newTabIn: nil, on: display)
+        builder.newGroup = { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) }
+        return builder
     }
 
     private func showNewMenu(under place: CGRect, on display: DisplayID) {
         guard let strip = panels[display]?.strip else { return }
-        let menu = newMenu(newTabIn: nil, on: display).build()
+        let menu = topRowMenu(on: display).build()
         whileMenuIsOpen(on: display) { menu.popUp(positioning: nil, at: CGPoint(x: place.minX, y: place.maxY), in: strip) }
     }
 
-    private func showBarMenu(_ event: NSEvent, newTabIn group: GroupID?, on display: DisplayID) {
+    private func showBarMenu(_ builder: BarMenuBuilder, _ event: NSEvent, on display: DisplayID) {
         guard let strip = panels[display]?.strip else { return }
-        var builder = newMenu(newTabIn: group, on: display)
+        var builder = builder
         builder.openSettings = { [weak self] in self?.showSettings(on: self?.screen(for: display)) }
         openMenu(builder.build(), event, for: strip, on: display)
     }

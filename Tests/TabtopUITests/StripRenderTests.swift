@@ -270,7 +270,8 @@ final class StripRenderTests: XCTestCase {
             case .moveGroup(_, let index): actions.append("move \(index)")
             case .drop(_, .spot(let spot)): actions.append("place \(spot.index) \(spot.group == view.model.shown)")
             case .groupMenu: actions.append("group menu")
-            case .emptyMenu(let group, _): actions.append("empty menu \(group == nil ? "on top" : "below")")
+            case .topRowMenu: actions.append("top row menu")
+            case .secondRowMenu(let group, _): actions.append("second row menu \(group == view.model.shown)")
             case .newMenu(let place): actions.append("new menu \(place == layout.topPlus)")
             case .newTab(let group): actions.append("new tab \(group == nil ? "on top" : "below")")
             case .select(let id): actions.append("select \(view.model.items.firstIndex { $0.tab.id == id }!)")
@@ -293,7 +294,7 @@ final class StripRenderTests: XCTestCase {
         try release(view, at: bottom(layout.slot(1).midX))
         try click(bottom(layout.plus!.midX))
         try click(top(layout.topPlus.midX))
-        XCTAssertEqual(actions, ["click 0", "select 6", "group menu", "empty menu on top", "empty menu below", "move 1", "select 0", "place 1 true", "new tab below", "new menu true"])
+        XCTAssertEqual(actions, ["click 0", "select 6", "group menu", "top row menu", "second row menu true", "move 1", "select 0", "place 1 true", "new tab below", "new menu true"])
     }
 
     func testOtherActiveRenders() throws {
@@ -412,6 +413,8 @@ final class TabMenuTests: XCTestCase {
         var builder = BarMenuBuilder(newTab: .newTab(on: "A"), act: { actions.append($0) }, newGroup: { pressed.append("group") })
         XCTAssertEqual(builder.build().items.map(\.title), ["New Tab", "New Tab Group"])
         builder.openSettings = { pressed.append("settings") }
+        let secondRow = BarMenuBuilder(newTab: .newTab(on: "A"), act: { _ in }, openSettings: {}).build()
+        XCTAssertEqual(secondRow.items.map(\.title), ["New Tab", "Settings…"])
         let menu = builder.build()
         XCTAssertEqual(menu.items.map(\.title), ["New Tab", "New Tab Group", "Settings…"])
         XCTAssertTrue(menu.items.allSatisfy(\.isEnabled))

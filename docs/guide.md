@@ -29,8 +29,9 @@ It has Edit Layout, "Bring to Front" with the tab's windows, and the items for t
 
 ## The strip's right-click menu
 
-Right-click an empty part of either row for New Tab, which goes in that row, New Tab Group and Settings. New Tab Group makes a tab in a new group and
-lets you type the group's name. The command is `tabtop group new-with-tab --select`. To reopen a closed tab, press
+Right-click an empty part of the top row for New Tab, New Tab Group and Settings, or of the second row for New Tab and Settings.
+New Tab goes in the row you clicked, or in the top row while the second is empty. New Tab Group makes a tab in a new
+group and lets you type the group's name. The command is `tabtop group new-with-tab --select`. To reopen a closed tab, press
 Ctrl-Shift-Cmd-T or run `tabtop tab reopen`. To quit, use the menu bar icon.
 
 ## The layout editor
@@ -177,7 +178,7 @@ The strip has two rows of the same height. The top row holds your tab groups and
 like, with Other at the right end. The second row holds the tabs of one group, each with its own layout. A gray
 line around the group you see joins it to its tabs.
 
-Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the strip for New Tab Group.
+Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the top row for New Tab Group.
 A group has a name and an icon. A new group gets a random emoji. Pick another, or No Icon, in its right-click menu.
 Without a name or an icon it shows a dot.
 

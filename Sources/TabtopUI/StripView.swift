@@ -49,7 +49,8 @@ enum StripAction {
     case renameGroup(GroupID, String)
     case moveGroup(GroupID, Int)
     case groupMenu(GroupID, NSEvent)
-    case emptyMenu(newTabIn: GroupID?, NSEvent)
+    case topRowMenu(NSEvent)
+    case secondRowMenu(newTabIn: GroupID?, NSEvent)
     case toggleDesktop
     case openSettings
 }
@@ -617,8 +618,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .tab(let index), .close(let index): onAction(.tabMenu(model.items[index].tab.id, event))
         case .group(let index): onAction(.groupMenu(model.entries[index].group!.id, event))
         case .other: break
-        case .topPlus, .desktop, .settings, .emptyTop: onAction(.emptyMenu(newTabIn: nil, event))
-        case .plus, .empty: onAction(.emptyMenu(newTabIn: layout.shown, event))
+        case .topPlus, .desktop, .settings, .emptyTop: onAction(.topRowMenu(event))
+        case .plus, .empty: onAction(.secondRowMenu(newTabIn: layout.shown, event))
         }
     }
 
