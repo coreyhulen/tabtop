@@ -144,6 +144,8 @@ final class SettingsTests: XCTestCase {
         try box.desk.perform(.floatRule(.all("com.google.Chrome"), true))
         let model = model(box)
         let tabs = box.desk.workspaces.strips[0].tabs.map(\.id)
+        XCTAssertEqual(model.apps(in: tabs[0]), ["Google Chrome", "iTerm2"])
+        XCTAssertEqual(model.apps(in: tabs[1]), ["iTerm2", "Parallels Desktop"])
         XCTAssertEqual(model.opens(in: tabs[0]), ["Google Chrome", "iTerm2 (window 1)"])
         XCTAssertEqual(model.opens(in: tabs[1]), ["iTerm2 (window 2)", "Parallels Desktop (title contains “Control Center”)"])
         XCTAssertEqual(model.floatingEverywhere, [])

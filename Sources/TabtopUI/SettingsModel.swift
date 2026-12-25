@@ -214,6 +214,11 @@ final class SettingsModel: ObservableObject {
 
     var floatingEverywhere: [RuleRow] { state.rules.filter { $0.tab == nil } }
 
+    func apps(in tab: TabID) -> [String] {
+        var seen: Set<String> = []
+        return state.rules.filter { $0.tab == tab && seen.insert($0.rule.bundleID).inserted }.map { look($0.rule.bundleID).name }
+    }
+
     func opens(in tab: TabID) -> [String] {
         state.rules.filter { $0.tab == tab }.map { row in
             let name = look(row.rule.bundleID).name
