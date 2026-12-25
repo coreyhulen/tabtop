@@ -13,13 +13,13 @@ final class LayoutHistoryTests: DeskTestCase {
         mac.run(&desk, focusing: false, now: now)
     }
 
-    private func edit(_ desk: inout Desk, step: UUID? = nil, _ change: (inout LayoutDraft, LayoutPreview) -> Void) {
+    private func edit(_ desk: inout Desk, _ change: (inout LayoutDraft, LayoutPreview) -> Void) {
         let tab = desk.workspaces.strips[0].tabs[0].id
         var draft = LayoutDraft(tab: tab)
         change(&draft, desk.preview(of: tab)!)
         let before = desk
         desk = draft.applied(to: desk).desk
-        history.record(from: before, to: desk, step: step)
+        history.record(from: before, to: desk)
         settle(&desk)
     }
 
@@ -64,15 +64,9 @@ final class LayoutHistoryTests: DeskTestCase {
         XCTAssertTrue(desk.workspaces.windows(in: tab).contains(9))
     }
 
-    func testStepsOfOneGestureMergeAndOldOnesAreDropped() throws {
+    func testOldStepsAreDropped() throws {
         var desk = opened(2)
         let tab = desk.workspaces.strips[0].tabs[0].id
-        let gesture = UUID()
-        let gap = desk.workspaces.layout(of: tab).gap
-        for gap in [2, 4, 6] { edit(&desk, step: gesture) { draft, _ in draft.gap = CGFloat(gap) } }
-        desk = try history.undo(on: desk)
-        XCTAssertEqual(desk.workspaces.layout(of: tab).gap, gap)
-        XCTAssertFalse(history.canUndo(on: desk))
         for gap in 0...LayoutHistory.limit { edit(&desk) { draft, _ in draft.gap = CGFloat(gap + 10) } }
         for _ in 0..<LayoutHistory.limit { desk = try history.undo(on: desk) }
         XCTAssertFalse(history.canUndo(on: desk))

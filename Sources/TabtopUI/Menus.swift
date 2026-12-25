@@ -83,23 +83,6 @@ struct MenuWindow {
     }
 }
 
-extension TabColor {
-    var dot: NSImage? {
-        let color = nsColor
-        return NSImage(size: NSSize(width: 15, height: 15), flipped: false) { area in
-            let circle = NSBezierPath(ovalIn: area.insetBy(dx: 1.5, dy: 1.5))
-            color.setFill()
-            circle.fill()
-            NSColor.secondaryLabelColor.setStroke()
-            circle.lineWidth = 0.5
-            circle.stroke()
-            return true
-        }
-    }
-
-    var title: String { custom?.hex ?? name.capitalized }
-}
-
 enum ItemLook {
     static func image(for icon: String) -> NSImage? {
         guard IconCatalog.isEmoji(icon) else { return NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
@@ -108,19 +91,6 @@ enum ItemLook {
             text.draw(in: area)
             return true
         }
-    }
-
-    static func colorItems(current: TabColor?, recent: [TabColor], pick: @escaping () -> Void,
-                           set: @escaping (TabColor?) -> Void) -> [NSMenuItem] {
-        func item(_ color: TabColor) -> NSMenuItem {
-            let item = ActionItem(color.title, checked: current == color) { set(color) }
-            item.image = color.dot
-            return item
-        }
-        let customs = current.map { $0.custom == nil || recent.contains($0) ? recent : [$0] + recent } ?? recent
-        return [ActionItem("None", checked: current == nil) { set(nil) }]
-            + TabColor.allCases.map(item)
-            + [.separator()] + customs.map(item) + [ActionItem("Custom Color…", pick)]
     }
 
     static func iconItems(none: String, current: String?, more: @escaping () -> Void, set: @escaping (String?) -> Void) -> [NSMenuItem] {
@@ -142,7 +112,6 @@ struct GroupMenuBuilder {
     let displayNames: [(id: DisplayID, name: String)]
     let act: (Action) -> Void
     let rename: () -> Void
-    let pickColor: () -> Void
     let pickIcon: () -> Void
 
     static func title(of group: TabGroup, in workspaces: Workspaces) -> String {
@@ -155,9 +124,6 @@ struct GroupMenuBuilder {
         let home = workspaces.members(of: id).first.flatMap { workspaces.strip(holding: $0)?.display }
         var items: [NSMenuItem] = [
             ActionItem("Rename Group…", rename),
-            submenu("Color", ItemLook.colorItems(current: group.color, recent: workspaces.settings.recentColors, pick: pickColor) { color in
-                act(.colorGroup(id, color))
-            }),
             submenu("Icon", ItemLook.iconItems(none: "No Icon", current: group.icon, more: pickIcon) { icon in
                 act(.iconGroup(id, icon))
             }),
@@ -221,9 +187,7 @@ struct TabMenuBuilder {
         var items: [NSMenuItem] = [ActionItem("Add Tab to New Group", newGroup)]
         let others = displayNames.flatMap { workspaces.groups(on: $0.id) }.filter { $0.id != tab.group }
         if !others.isEmpty { items.append(submenu("Add Tab to Group", others.map { group in
-            let item = ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act(.joinGroup(id, group.id)) }
-            item.image = group.color?.dot
-            return item
+            ActionItem(GroupMenuBuilder.title(of: group, in: workspaces)) { act(.joinGroup(id, group.id)) }
         })) }
         if tab.group != nil { items.append(ActionItem("Remove from Group") { act(.leaveGroup(id)) }) }
         return items

@@ -32,10 +32,10 @@ public enum Action: Equatable {
     case newTabInGroup(GroupID, selects: Bool = true), newTabInNewGroup(on: DisplayID? = nil, selects: Bool = true)
     case closeTab(TabID), closeOtherTabs(TabID), closeTabsToRight(TabID), reopenTab
     case selectTab(TabID)
-    case renameTab(TabID, String), colorTab(TabID, TabColor?), iconTab(TabID, String?)
+    case renameTab(TabID, String), iconTab(TabID, String?)
     case placeTab(TabID, TabSpot), nudgeTab(TabID, by: Int), sendTab(TabID, to: DisplayID)
     case newGroup(TabID), joinGroup(TabID, GroupID), leaveGroup(TabID)
-    case renameGroup(GroupID, String), colorGroup(GroupID, TabColor?), iconGroup(GroupID, String?)
+    case renameGroup(GroupID, String), iconGroup(GroupID, String?)
     case moveGroup(GroupID, to: Int), sendGroup(GroupID, to: DisplayID), ungroup(GroupID), closeGroup(GroupID)
     case focusWindow(WindowID), dropWindow(WindowID, DropTarget), floatWindow(WindowID, Bool), maximizeWindow(WindowID, Bool)
     case fillScreen(WindowID, Bool)
@@ -48,20 +48,20 @@ public enum Action: Equatable {
     case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool)
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
-    case rememberColor(TabColor), applyConfig(Config)
+    case applyConfig(Config)
     case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
     case checkForUpdates, installUpdate
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
     public enum Kind: String, CaseIterable {
         case newTab, newTabInGroup, newTabInNewGroup, closeTab, closeOtherTabs, closeTabsToRight, reopenTab, selectTab
-        case renameTab, colorTab, iconTab, placeTab, nudgeTab, sendTab, newGroup, joinGroup, leaveGroup
-        case renameGroup, colorGroup, iconGroup, moveGroup, sendGroup, ungroup, closeGroup
+        case renameTab, iconTab, placeTab, nudgeTab, sendTab, newGroup, joinGroup, leaveGroup
+        case renameGroup, iconGroup, moveGroup, sendGroup, ungroup, closeGroup
         case focusWindow, dropWindow, floatWindow, maximizeWindow, fillScreen, placeWindow, orderWindows, focusSide, swapSide
         case setLayout, evenOut, setGap, tileNewWindows, setColumns, setRows, applyDefaults
         case assignApp, assignWindow, addWindowRule, setRuleArea, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, showDesktop
-        case change, setShortcut, clearShortcut, resetShortcuts, rememberColor, applyConfig
+        case change, setShortcut, clearShortcut, resetShortcuts, applyConfig
         case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, undoLayoutEdit, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
     }
 
@@ -76,7 +76,6 @@ public enum Action: Equatable {
         case .reopenTab: return .reopenTab
         case .selectTab: return .selectTab
         case .renameTab: return .renameTab
-        case .colorTab: return .colorTab
         case .iconTab: return .iconTab
         case .placeTab: return .placeTab
         case .nudgeTab: return .nudgeTab
@@ -85,7 +84,6 @@ public enum Action: Equatable {
         case .joinGroup: return .joinGroup
         case .leaveGroup: return .leaveGroup
         case .renameGroup: return .renameGroup
-        case .colorGroup: return .colorGroup
         case .iconGroup: return .iconGroup
         case .moveGroup: return .moveGroup
         case .sendGroup: return .sendGroup
@@ -123,7 +121,6 @@ public enum Action: Equatable {
         case .setShortcut: return .setShortcut
         case .clearShortcut: return .clearShortcut
         case .resetShortcuts: return .resetShortcuts
-        case .rememberColor: return .rememberColor
         case .applyConfig: return .applyConfig
         case .openAtLogin: return .openAtLogin
         case .openApp: return .openApp
@@ -274,9 +271,6 @@ extension Desk {
         case .renameTab(let tab, let name):
             try needTab(tab)
             workspaces.rename(tab, to: name)
-        case .colorTab(let tab, let color):
-            try needTab(tab)
-            workspaces.setColor(color, for: tab)
         case .iconTab(let tab, let icon):
             try needTab(tab)
             workspaces.setIcon(icon, for: tab)
@@ -304,9 +298,6 @@ extension Desk {
         case .renameGroup(let group, let name):
             try needGroup(group)
             workspaces.renameGroup(group, to: name)
-        case .colorGroup(let group, let color):
-            try needGroup(group)
-            workspaces.setGroupColor(color, for: group)
         case .iconGroup(let group, let icon):
             try needGroup(group)
             workspaces.setGroupIcon(icon, for: group)
@@ -465,7 +456,6 @@ extension Desk {
             changeSettings { $0.shortcuts = shortcuts }
         case .clearShortcut(let action): changeSettings { $0.shortcuts.clear(action) }
         case .resetShortcuts: changeSettings { $0.shortcuts = Shortcuts() }
-        case .rememberColor(let color): workspaces.rememberColor(color)
         case .applyConfig(let config): try apply(config)
         case .openAtLogin, .openApp, .openSettings, .closeSettings, .openLayoutEditor, .closeLayoutEditor, .undoLayoutEdit, .openLink, .installCommand, .checkForUpdates, .installUpdate, .undoAI, .undoImport, .quit: throw ActionError.needsApp
         }

@@ -66,9 +66,8 @@ final class LayoutEditorModel: ObservableObject {
     var tabTitle: (Tab) -> String = { $0.name }
     var readTitles: ([WindowID]) -> Void = { _ in }
     var pickIcon: (String?, @escaping (String) -> Void) -> Void = { _, _ in }
-    var pickColor: (TabColor?, @escaping (TabColor) -> Void) -> Void = { _, _ in }
     var announce: (String) -> Void = { _ in }
-    var onSave: (LayoutDraft, UUID?) -> Void = { _, _ in }
+    var onSave: (LayoutDraft) -> Void = { _ in }
     var onUndo: () -> Void = {}
     var onLeave: () -> Void = {}
     private var history = LayoutHistory()
@@ -104,8 +103,8 @@ final class LayoutEditorModel: ObservableObject {
         return true
     }
 
-    func record(from before: Desk, step: UUID?) {
-        history.record(from: before, to: base, step: step)
+    func record(from before: Desk) {
+        history.record(from: before, to: base)
         refreshUndo()
     }
 
@@ -151,21 +150,21 @@ final class LayoutEditorModel: ObservableObject {
         refresh()
     }
 
-    private func change(step: UUID? = nil, _ edit: (inout LayoutDraft) -> Void) {
-        asOneStep(step) { preview(edit) }
+    private func change(_ edit: (inout LayoutDraft) -> Void) {
+        asOneStep { preview(edit) }
     }
 
-    private func asOneStep(_ step: UUID? = nil, _ edits: () -> Void) {
+    private func asOneStep(_ edits: () -> Void) {
         openSteps += 1
         edits()
         openSteps -= 1
-        if openSteps == 0 { save(step) }
+        if openSteps == 0 { save() }
     }
 
-    private func save(_ step: UUID? = nil) {
+    private func save() {
         let finished = draft
         draft = finished.next
-        if !finished.applied(to: base).actions.isEmpty { onSave(finished, step) }
+        if !finished.applied(to: base).actions.isEmpty { onSave(finished) }
         refresh()
     }
 
@@ -188,14 +187,8 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     var automaticName: String { tabName(desk) }
-    func setColor(_ color: TabColor?) { change { $0.color = .some(color) } }
     func setIcon(_ icon: String?) { change { $0.icon = .some(icon) } }
     func chooseIcon() { pickIcon(tabNow.icon) { [weak self] in self?.setIcon($0) } }
-    func chooseColor() {
-        let step = UUID()
-        pickColor(tabNow.color) { [weak self] color in self?.change(step: step) { $0.color = .some(color) } }
-    }
-
     var gap: CGFloat {
         get { preview.gap }
         set { change { $0.gap = newValue } }
@@ -672,10 +665,5 @@ final class LayoutEditorModel: ObservableObject {
     func toggleAlwaysFloatAll(_ window: WindowID) {
         guard let app = desk.records[window]?.info.bundleID else { return }
         setFloats(.all(app), !alwaysFloatsAll(window))
-    }
-
-    var recentColors: [TabColor] {
-        let recent = desk.workspaces.settings.recentColors
-        return tabNow.color.map { $0.custom == nil || recent.contains($0) ? recent : [$0] + recent } ?? recent
     }
 }

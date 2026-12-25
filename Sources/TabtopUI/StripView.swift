@@ -53,12 +53,6 @@ enum StripAction {
     case openSettings
 }
 
-extension TabColor {
-    var nsColor: NSColor { rgb.nsColor }
-
-    func visible(on background: NSColor) -> NSColor { RGB(background).map { rgb.visible(on: $0).nsColor } ?? nsColor }
-}
-
 final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     var model = StripModel() {
         didSet {
@@ -202,7 +196,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     private func drawSecondRow(_ layout: StripLayout, _ hit: StripLayout.Hit?, _ opening: StripLayout.Opening?) {
         let arranged = arrangement(layout)
         let tabs = arranged.row.enumerated().map { ($1, opened(arranged.slot($0), of: $1, opening)) }
-        drawTabs(tabs, hit, on: barColor)
+        drawTabs(tabs, hit)
         for (place, index) in arranged.row.enumerated() {
             let next = arranged.row.indices.contains(place + 1) ? arranged.row[place + 1] : nil
             if ![index, next].contains(where: { $0 != nil && ($0 == model.activeIndex || $0 == liftedTab || isHovered($0!, hit)) }) && index != opening?.left {
@@ -212,10 +206,10 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if let plus = arranged.plus { drawButton("plus", in: plus, size: 10.5, isHovered: hit == .plus) }
     }
 
-    private func drawTabs(_ tabs: [(index: Int, frame: CGRect)], _ hit: StripLayout.Hit?, on background: NSColor) {
+    private func drawTabs(_ tabs: [(index: Int, frame: CGRect)], _ hit: StripLayout.Hit?) {
         let shown = tabs.filter { $0.index != liftedTab }
-        for tab in shown where tab.index != model.activeIndex { drawTab(tab.index, in: tab.frame, hit: hit, on: background) }
-        for tab in shown where tab.index == model.activeIndex { drawTab(tab.index, in: tab.frame, hit: hit, on: background) }
+        for tab in shown where tab.index != model.activeIndex { drawTab(tab.index, in: tab.frame, hit: hit) }
+        for tab in shown where tab.index == model.activeIndex { drawTab(tab.index, in: tab.frame, hit: hit) }
     }
 
     private func opened(_ frame: CGRect, of index: Int, _ opening: StripLayout.Opening?) -> CGRect {
@@ -237,7 +231,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let start = drag.isOnTop ? layout.desktopArea.maxX : 0
         var frame = drag.isOnTop ? layout.moving(lifted, onTopTo: 0).entry(0) : layout.moving(lifted, to: 0).slot(0)
         frame.origin.x = min(max(drag.pointer.x - drag.grabOffset, start), max(end - frame.width, start))
-        drawTab(lifted, in: frame, hit: nil, on: drag.isOnTop ? topRowColor : barColor, isLifted: true)
+        drawTab(lifted, in: frame, hit: nil, isLifted: true)
     }
 
     private func drawTopRow(_ layout: StripLayout, _ hit: StripLayout.Hit?, _ opening: StripLayout.Opening?) {
@@ -260,16 +254,20 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
             return frame
         }
         let selected = arranged.shownEntry
-        drawBoundary(under: selected.map(frame), color: selected.flatMap { arranged.entries[$0].group?.color })
+        let openingPlace = opening.map { opening in arranged.entries.indices.last { arranged.entry($0).midX < opening.x } ?? -1 }
+        drawBoundary(under: selected.map(frame))
         drawTabs(arranged.entries.indices.filter { arranged.entries[$0].group == nil }.map {
             let tab = arranged.entries[$0].tabs.lowerBound
             return (tab, opened(frame($0), of: tab, opening))
-        }, hit, on: topRowColor)
-        for index in arranged.entries.indices.dropLast() where arranged.entries[index].group == nil && arranged.entries[index + 1].group == nil {
-            let pair = [index, index + 1].map { arranged.entries[$0].tabs.lowerBound }
-            if !pair.contains(where: { $0 == model.activeIndex || $0 == liftedTab || isHovered($0, hit) }) && pair[0] != opening?.left {
-                drawSeparator(at: frame(index).maxX + 2, frame(index).midY)
-            }
+        }, hit)
+        func standsOut(_ index: Int) -> Bool {
+            guard arranged.entries[index].group == nil else { return index == selected || index == lifted || hit == .group(index) }
+            let tab = arranged.entries[index].tabs.lowerBound
+            return tab == model.activeIndex || tab == liftedTab || isHovered(tab, hit)
+        }
+        for index in arranged.entries.indices where index != openingPlace {
+            let hasNext = arranged.entries.indices.contains(index + 1)
+            if !standsOut(index), !hasNext || !standsOut(index + 1) { drawSeparator(at: arranged.entry(index).maxX + StripLayout.entryGap / 2, arranged.entry(index).midY) }
         }
         for index in arranged.entries.indices where index != lifted {
             guard let group = arranged.entries[index].group else { continue }
@@ -290,12 +288,12 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         drawBackground(in: frame, isActive: model.isOtherActive, isHovered: hit == .other)
         if model.dropTarget == .tab(other.tab.id) { drawDropTarget(frame.insetBy(dx: 2, dy: 1)) }
         let size: CGFloat = 14
-        drawIcon(other, in: CGRect(x: frame.minX + 10, y: frame.midY - size / 2, width: size, height: size), isActive: model.isOtherActive, on: topRowColor)
+        drawIcon(other, in: CGRect(x: frame.minX + 10, y: frame.midY - size / 2, width: size, height: size), isActive: model.isOtherActive)
         drawName(other.tab.name, in: CGRect(x: frame.minX + 29, y: frame.midY - 7.5, width: frame.width - 35, height: 15), isActive: model.isOtherActive)
     }
 
-    private func drawBoundary(under chip: CGRect?, color: TabColor?) {
-        let shade = color?.visible(on: barColor) ?? quietTextColor.withAlphaComponent(0.45)
+    private func drawBoundary(under chip: CGRect?) {
+        let shade = quietTextColor.withAlphaComponent(0.45)
         let bottom = StripLayout.rowHeight
         let line = Self.groupLine
         shade.setFill()
@@ -312,16 +310,14 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
 
     private func drawGap(at x: CGFloat, joining group: GroupID?) {
-        let joined = group.flatMap(index(ofGroup:)).flatMap { model.entries[$0].group?.color }
-        let color = joined?.visible(on: barColor) ?? .controlAccentColor
         let row = CGRect(x: 0, y: group == nil ? 0 : StripLayout.rowHeight, width: bounds.width, height: StripLayout.rowHeight)
         let badge = CGRect(x: x - 7, y: row.midY - 7, width: 14, height: 14)
         barColor.setFill()
         NSBezierPath(ovalIn: badge.insetBy(dx: -1.5, dy: -1.5)).fill()
-        color.setFill()
+        NSColor.controlAccentColor.setFill()
         NSBezierPath(roundedRect: CGRect(x: x - 1.5, y: row.minY + 1, width: 3, height: row.height - 2), xRadius: 1.5, yRadius: 1.5).fill()
         NSBezierPath(ovalIn: badge).fill()
-        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: joined == nil ? .white : RGB(color)?.textColor.nsColor ?? .white)
+        drawSymbol("plus", in: badge, size: 8, weight: .bold, color: .white)
     }
 
     private func drawDropTarget(_ frame: CGRect) {
@@ -363,20 +359,12 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if isDropTarget(group, tabs) { drawDropTarget(frame.insetBy(dx: 1, dy: 1)) }
         let area = frame.insetBy(dx: 5, dy: 0)
         let ink = isSelected ? textColor : quietTextColor
-        let tint = group.color?.visible(on: isSelected ? barColor : topRowColor) ?? ink
         if group.name.isEmpty {
             let place = CGRect(x: area.midX - 8, y: area.midY - 8, width: 16, height: 16)
-            if !drawArt(group.icon, in: place, size: 12.5, color: tint) { drawDot(in: place, size: 10, color: tint) }
+            if !drawArt(group.icon, in: place, size: 12.5, color: ink) { drawDot(in: place, size: 10, color: ink) }
         } else {
-            drawNameAndIcon(group, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16), ink, tint)
+            drawNameAndIcon(group, in: CGRect(x: area.minX + 2, y: area.midY - 8, width: area.width - 4, height: 16), ink)
         }
-        if !isSelected, let color = group.color { drawColorLine(color, in: frame, on: topRowColor) }
-    }
-
-    private func drawColorLine(_ color: TabColor, in frame: CGRect, on background: NSColor) {
-        color.visible(on: background).setFill()
-        let line = CGRect(x: frame.minX + 10, y: frame.maxY - 2, width: max(frame.width - 20, 6), height: 2)
-        NSBezierPath(roundedRect: line, xRadius: 1, yRadius: 1).fill()
     }
 
     private func drawLabel(_ name: String, in place: CGRect, color: NSColor) {
@@ -389,12 +377,12 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         ]).draw(with: place, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
-    private func drawNameAndIcon(_ group: TabGroup, in area: CGRect, _ ink: NSColor, _ tint: NSColor) {
+    private func drawNameAndIcon(_ group: TabGroup, in area: CGRect, _ ink: NSColor) {
         var place = CGRect(x: area.minX + 4, y: area.minY + 1, width: area.width - 8, height: 14)
         if let icon = group.icon {
             let hasRoomForText = area.width >= TabGroup.iconSpace + 22
             let spot = CGRect(x: hasRoomForText ? area.minX + 4 : area.midX - 7, y: area.minY + 1, width: 14, height: 14)
-            if !drawArt(icon, in: spot, size: 10.5, color: tint) { drawDot(in: spot, size: 7, color: tint) }
+            if !drawArt(icon, in: spot, size: 10.5, color: ink) { drawDot(in: spot, size: 7, color: ink) }
             guard hasRoomForText else { return }
             place.origin.x += TabGroup.iconSpace + 1
             place.size.width -= TabGroup.iconSpace + 1
@@ -414,7 +402,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         return layout.moving(lifted, to: layout.place(moving: lifted, midX: drag.pointer.x - drag.grabOffset + drag.tabWidth / 2))
     }
 
-    private func drawTab(_ index: Int, in frame: CGRect, hit: StripLayout.Hit?, on background: NSColor, isLifted: Bool = false) {
+    private func drawTab(_ index: Int, in frame: CGRect, hit: StripLayout.Hit?, isLifted: Bool = false) {
         let look = TabLook(width: frame.width)
         let item = model.items[index]
         let isActive = index == model.activeIndex
@@ -425,7 +413,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let showsName = look.showsName
         let iconSize: CGFloat = 14
         let iconX = showsName ? frame.minX + look.iconInset : frame.midX - iconSize / 2
-        drawIcon(item, in: CGRect(x: iconX, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize), isActive: isActive, on: background)
+        drawIcon(item, in: CGRect(x: iconX, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize), isActive: isActive)
         if showsName && edited != .tab(item.tab.id) {
             let place = nameFrame(in: frame, showsClose: showsClose)
             let font = nameFont(isActive: isActive)
@@ -437,7 +425,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         if showsClose {
             drawClose(look.closeButton(in: frame), isHovered: hit == .close(index), isActive: isActive)
         }
-        if let color = item.tab.color { drawColorLine(color, in: frame, on: isActive || isLifted ? activeColor : background) }
     }
 
     private func tabOutline(_ frame: CGRect, inset: CGFloat) -> NSBezierPath {
@@ -489,8 +476,8 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         ]).draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
-    private func drawIcon(_ item: StripModel.Item, in frame: CGRect, isActive: Bool, on background: NSColor) {
-        let tint = item.tab.color?.visible(on: isActive ? activeColor : background) ?? (isActive ? textColor : quietTextColor)
+    private func drawIcon(_ item: StripModel.Item, in frame: CGRect, isActive: Bool) {
+        let tint = isActive ? textColor : quietTextColor
         if drawArt(item.tab.icon, in: frame, size: 11.5, color: tint) { return }
         if let image = item.image {
             image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: isActive ? 1 : 0.85,

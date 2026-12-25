@@ -14,19 +14,11 @@ public struct Preferences: Codable, Equatable {
     public var allowsAI = true
     public var sharesTitlesWithAI = false
     public var letsAIChangeProtected = false
-    public private(set) var recentColors: [TabColor] = []
-
-    static let recentColorLimit = 6
 
     var newTabLayout: TabLayout {
         var layout = TabLayout(kind: defaultLayout)
         layout.gap = defaultGap
         return layout
-    }
-
-    public mutating func remember(_ color: TabColor) {
-        guard color.custom != nil else { return }
-        recentColors = Array(([color] + recentColors.filter { $0 != color }).prefix(Self.recentColorLimit))
     }
 
     func keepingPersonalChoices(of other: Preferences) -> Preferences {
@@ -37,7 +29,6 @@ public struct Preferences: Codable, Equatable {
         copy.checksForUpdates = other.checksForUpdates
         copy.includesPrereleases = other.includesPrereleases
         copy.hidesNamesFromViewers = other.hidesNamesFromViewers
-        copy.recentColors = other.recentColors
         return copy
     }
 
@@ -56,6 +47,5 @@ public struct Preferences: Codable, Equatable {
         allowsAI = try values.decodeIfPresent(Bool.self, forKey: .allowsAI) ?? allowsAI
         sharesTitlesWithAI = try values.decodeIfPresent(Bool.self, forKey: .sharesTitlesWithAI) ?? sharesTitlesWithAI
         letsAIChangeProtected = try values.decodeIfPresent(Bool.self, forKey: .letsAIChangeProtected) ?? letsAIChangeProtected
-        recentColors = try values.decodeIfPresent([TabColor].self, forKey: .recentColors) ?? recentColors
     }
 }

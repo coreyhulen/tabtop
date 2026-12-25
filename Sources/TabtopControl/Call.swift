@@ -195,15 +195,6 @@ public struct Call {
         return wanted
     }
 
-    func color(_ name: String = "color", allowsNone: Bool = false) throws -> TabColor? {
-        guard let text = text(name) else { return nil }
-        if allowsNone, text == "none" { return nil }
-        guard let color = TabColor(text: text) else {
-            throw ControlError.usage("“\(text)” is not a color. Use \(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB\(allowsNone ? ", or none" : "").")
-        }
-        return color
-    }
-
     func icon(_ name: String = "icon") throws -> String? {
         guard let text = text(name), text != "none" else { return nil }
         guard host.iconExists(text) else { throw ControlError.usage("“\(text)” is not an icon. Use one emoji, a symbol name such as star.fill, or none.") }
@@ -260,7 +251,7 @@ public struct Call {
         return .object([
             "id": .string(tab.uuidString), "number": number(of: tab).map { JSONValue($0) } ?? .null, "display": .string(strip.display),
             "displayNumber": JSONValue(displayNumber(strip.display)), "name": .string(name(of: found)), "hasOwnName": .bool(found.hasOwnName),
-            "color": JSONValue(found.color?.name), "icon": JSONValue(found.icon), "group": JSONValue(group?.id.uuidString), "groupName": JSONValue(group?.name),
+            "icon": JSONValue(found.icon), "group": JSONValue(group?.id.uuidString), "groupName": JSONValue(group?.name),
             "layout": .string(workspaces.layout(of: tab).kind.word), "windows": host.knowsWindows ? JSONValue(workspaces.windows(in: tab).count) : .null,
             "isShown": .bool(strip.activeID == tab && !workspaces.desktops.contains(strip.display)),
             "isCurrent": .bool(workspaces.focusedStrip?.activeID == tab), "isOther": .bool(workspaces.isOther(tab)),
@@ -272,7 +263,7 @@ public struct Call {
         let members = workspaces.members(of: id)
         let display = members.first.flatMap { workspaces.strip(holding: $0)?.display }
         return .object([
-            "id": .string(id.uuidString), "name": .string(group.name), "color": JSONValue(group.color?.name), "icon": JSONValue(group.icon),
+            "id": .string(id.uuidString), "name": .string(group.name), "icon": JSONValue(group.icon),
             "isShown": .bool(display.map { workspaces.shownGroup(on: $0) == id } ?? false), "tabs": .array(members.map { .string($0.uuidString) }), "count": JSONValue(members.count),
             "display": JSONValue(display),
         ])

@@ -68,12 +68,6 @@ final class TabGroupTests: XCTestCase {
         XCTAssertThrowsError(try desk.perform(.newTabInNewGroup(on: "nowhere")))
     }
 
-    func testNewGroupsGetDifferentColors() {
-        var w = make(7)
-        for tab in w.strips[0].tabs { w.addToNewGroup(tab.id) }
-        XCTAssertEqual(Set(w.allGroups.map(\.color)).count, 7)
-    }
-
     func testNewGroupsGetDifferentEmojiUntilAllAreUsed() {
         var w = make(GroupEmoji.all.count + 1)
         for tab in w.strips[0].tabs.dropLast() { w.addToNewGroup(tab.id) }
@@ -104,18 +98,6 @@ final class TabGroupTests: XCTestCase {
         XCTAssertEqual(w.stripEntries(on: "A").map { $0.group?.id }, [nil, group, nil, nil])
         let second = w.addToNewGroup(id(w, "4"))!
         XCTAssertEqual(w.stripEntries(on: "A").map { $0.group?.id }, [nil, group, second, nil])
-    }
-
-    func testAGroupWithoutAColorIsSavedSoThatOlderVersionsCanReadIt() throws {
-        var (w, group) = grouped(["2", "3"], of: 3)
-        w.setGroupColor(nil, for: group)
-        let data = try JSONEncoder().encode(w)
-        XCTAssertNil(try XCTUnwrap(JSONDecoder().decode(Workspaces.self, from: data).group(group)).color)
-        let saved = try JSONEncoder().encode(XCTUnwrap(w.group(group)))
-        struct OlderGroup: Decodable { let color: TabColor }
-        XCTAssertEqual(try JSONDecoder().decode(OlderGroup.self, from: saved).color, .gunmetal)
-        let next = try XCTUnwrap(w.addToNewGroup(id(w, "1")))
-        XCTAssertNotNil(w.group(next)?.color)
     }
 
     func testTheSecondRowShowsTheGroupYouWereInLast() throws {
@@ -275,13 +257,11 @@ final class TabGroupTests: XCTestCase {
     func testSavedFilesWithAndWithoutGroups() throws {
         var (w, group) = grouped(["2", "3"], of: 4)
         w.renameGroup(group, to: "  Work ")
-        w.setGroupColor(.blaze, for: group)
         w.select(id(w, "1"))
         let data = try JSONEncoder().encode(w)
         let loaded = try JSONDecoder().decode(Workspaces.self, from: data)
         XCTAssertEqual(loaded, w)
         XCTAssertEqual(loaded.group(group)?.name, "Work")
-        XCTAssertEqual(loaded.group(group)?.color, .blaze)
 
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         json["groups"] = nil
@@ -315,18 +295,35 @@ final class TabGroupTests: XCTestCase {
         XCTAssertEqual(active(loaded), "3")
         XCTAssertEqual(loaded.shownGroup(on: "A"), group)
         XCTAssertEqual(loaded.group(group)?.name, "Work")
-        XCTAssertEqual(loaded.group(group)?.color, w.group(group)?.color)
         XCTAssertEqual(loaded.windows, w.windows)
         XCTAssertEqual(loaded.appRules, w.appRules)
         XCTAssertEqual(loaded.settings, w.settings)
         assertGroupsAreTidy(loaded)
     }
 
+    func testFilesWithColorsLoadWithoutThem() throws {
+        var (w, group) = grouped(["2", "3"], of: 4)
+        w.renameGroup(group, to: "Work")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(w)) as? [String: Any])
+        var strips = try XCTUnwrap(json["strips"] as? [[String: Any]])
+        strips[0]["tabs"] = try XCTUnwrap(strips[0]["tabs"] as? [[String: Any]]).map { $0.merging(["color": "rust"]) { $1 } }
+        json["strips"] = strips
+        json["savedSettings"] = (json["savedSettings"] as? [String: Any] ?? [:]).merging(["recentColors": ["#FF8000"]]) { $1 }
+        for color in ["olive", "#FF8000", "none"] {
+            let text = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: json), encoding: .utf8)).replacingOccurrences(of: "\"gunmetal\"", with: "\"\(color)\"")
+            XCTAssertTrue(text.contains(color))
+            let loaded = try JSONDecoder().decode(Workspaces.self, from: Data(text.utf8))
+            XCTAssertEqual(loaded.strips, w.strips)
+            XCTAssertEqual(loaded.settings, w.settings)
+            XCTAssertEqual(loaded.group(group)?.name, "Work")
+        }
+    }
+
     func testOlderVersionsCanStillReadSavedGroups() throws {
         struct OldGroup: Decodable {
             let id: GroupID
             let name: String
-            let color: TabColor
+            let color: String
             let icon: String?
             let isCollapsed: Bool
             let lastUsed: TabID?
@@ -347,44 +344,18 @@ final class LookTests: XCTestCase {
         return (w, tab, group)
     }
 
-    private let orange = TabColor(custom: RGB(red: 1, green: 0.5, blue: 0))
 
     private func reloaded(_ w: Workspaces) throws -> Workspaces { try JSONDecoder().decode(Workspaces.self, from: JSONEncoder().encode(w)) }
 
-    func testIconsAndCustomColorsAreSaved() throws {
+    func testIconsAreSavedAndCopied() throws {
         var (w, tab, group) = workspaces()
         w.setGroupIcon("🚀", for: group)
-        w.setGroupColor(orange, for: group)
         w.setIcon("bolt.fill", for: tab)
-        w.setColor(orange, for: tab)
-        w.rememberColor(orange)
         let loaded = try reloaded(w)
         XCTAssertEqual(loaded, w)
         XCTAssertEqual(loaded.group(group)?.icon, "🚀")
-        XCTAssertEqual(loaded.group(group)?.color?.custom?.hex, "#FF8000")
-        XCTAssertEqual(loaded.settings.recentColors, [orange])
         let copy = w.addTab(after: tab, copying: tab)!
-        XCTAssertEqual(w.tab(copy)?.color, orange)
         XCTAssertEqual(w.tab(copy)?.icon, "bolt.fill")
-    }
-
-    func testColorsKeepTheFormatOfOlderFiles() throws {
-        for color in TabColor.allCases {
-            XCTAssertEqual(String(data: try JSONEncoder().encode([color]), encoding: .utf8), "[\"\(color.name)\"]")
-        }
-        let loaded = try JSONDecoder().decode([TabColor].self, from: Data(##"["blue", "#0a0B0c", "mauve", "#12345", "#+12345"]"##.utf8))
-        XCTAssertEqual(loaded.map(\.name), ["steel", "#0A0B0C", "gunmetal", "gunmetal", "gunmetal"])
-        let old = try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8))
-        XCTAssertEqual(old.recentColors, [])
-    }
-
-    func testOldColorNamesBecomeTheNewBuiltIns() throws {
-        let names = ["gray": "gunmetal", "blue": "steel", "red": "rust", "yellow": "coyote", "green": "olive", "pink": "blaze", "purple": "dusk", "cyan": "ranger"]
-        for (old, new) in names {
-            XCTAssertEqual(TabColor(text: old.uppercased())?.name, new)
-            XCTAssertEqual(try JSONDecoder().decode([TabColor].self, from: Data("[\"\(old)\"]".utf8)).map(\.name), [new])
-        }
-        XCTAssertNil(TabColor(text: "mauve"))
     }
 
     func testASavedGroupWithoutAnIconStaysWithoutOne() throws {
@@ -393,19 +364,10 @@ final class LookTests: XCTestCase {
         XCTAssertNil(try reloaded(w).group(group)?.icon)
     }
 
-    func testBuiltInColorsAreReadableAndStandOutOnDarkBars() {
-        let bar = RGB(red: 0.12, green: 0.12, blue: 0.12)
-        for color in TabColor.allCases {
-            XCTAssertGreaterThanOrEqual(color.rgb.contrast(with: color.rgb.textColor), 4.5, color.name)
-            XCTAssertGreaterThanOrEqual(color.rgb.contrast(with: bar), 2.5, color.name)
-        }
-    }
-
     func testAClosedGroupComesBackWithItsLook() throws {
         var (w, tab, group) = workspaces()
         w.renameGroup(group, to: "Work")
         w.setGroupIcon("star", for: group)
-        w.setGroupColor(orange, for: group)
         let look = w.group(group)
         XCTAssertEqual(look?.icon, "star")
         w.closeGroup(group)
@@ -416,7 +378,6 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(back?.id, look?.id)
         XCTAssertEqual(back?.name, "Work")
         XCTAssertEqual(back?.icon, "star")
-        XCTAssertEqual(back?.color, orange)
     }
 
     func testGroupsSplitAcrossDisplaysKeepTheirLook() {
@@ -425,42 +386,17 @@ final class LookTests: XCTestCase {
         let tabs = w.strips[0].tabs.map(\.id)
         let group = w.addToNewGroup(tabs[0])!
         w.setGroupIcon("star", for: group)
-        w.setGroupColor(orange, for: group)
         w.showDisplays(["B"])
         w.showDisplays(["A", "B"])
         XCTAssertEqual(w.group(of: tabs[0])?.icon, "star")
-        XCTAssertEqual(w.group(of: tabs[0])?.color, orange)
-    }
-
-    func testRecentColorsAreFewNewestFirstAndOnlyCustom() {
-        var settings = Preferences()
-        settings.remember(.steel)
-        let colors = (0..<8).map { TabColor(custom: RGB(red: Double($0) / 10, green: 0, blue: 0)) }
-        colors.forEach { settings.remember($0) }
-        settings.remember(colors[5])
-        XCTAssertEqual(settings.recentColors, [colors[5], colors[7], colors[6], colors[4], colors[3], colors[2]])
-    }
-
-    func testEveryColorIsReadableAndVisible() {
-        let backgrounds = [RGB(red: 0.12, green: 0.12, blue: 0.12), RGB(red: 0.25, green: 0.25, blue: 0.25), RGB(red: 0.87, green: 0.88, blue: 0.9), .white]
-        let steps = stride(from: 0.0, through: 1, by: 0.125)
-        for red in steps { for green in steps { for blue in steps {
-            let color = RGB(red: red, green: green, blue: blue)
-            XCTAssertGreaterThanOrEqual(color.contrast(with: color.textColor), 4.5, color.hex)
-            for background in backgrounds {
-                let shown = color.visible(on: background)
-                XCTAssertGreaterThanOrEqual(shown.contrast(with: background), 2, "\(color.hex) on \(background.hex)")
-                if color.contrast(with: background) >= 2 { XCTAssertEqual(shown, color) }
-            }
-        } } }
     }
 
     func testAnIconMakesRoomInTheChipOnlyNextToText() {
-        var group = TabGroup(color: .steel)
+        var group = TabGroup()
         XCTAssertEqual(group.chipWidth, 22)
         group.icon = "star"
         XCTAssertEqual(group.chipWidth, 22)
-        let plain = { () -> CGFloat in var g = TabGroup(color: .steel); g.name = "Work"; return g.chipWidth }()
+        let plain = { () -> CGFloat in var g = TabGroup(); g.name = "Work"; return g.chipWidth }()
         group.name = "Work"
         XCTAssertEqual(group.chipWidth, plain + TabGroup.iconSpace)
     }
@@ -469,7 +405,7 @@ final class LookTests: XCTestCase {
 
 final class GroupedStripTests: DeskTestCase {
     private func named(_ name: String, icon: String? = nil) -> TabGroup {
-        var group = TabGroup(color: .steel)
+        var group = TabGroup()
         group.name = name
         group.icon = icon
         return group

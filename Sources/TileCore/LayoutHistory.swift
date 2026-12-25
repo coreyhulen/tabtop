@@ -4,7 +4,6 @@ import Foundation
 
 public struct LayoutHistory {
     private struct Step {
-        let id: UUID?
         let before: Desk
         var after: Desk
     }
@@ -14,9 +13,8 @@ public struct LayoutHistory {
 
     public init() {}
 
-    public mutating func record(from before: Desk, to after: Desk, step id: UUID? = nil) {
-        if let id, let last = steps.last, last.id == id, last.after.hasSameSetup(as: before) { return steps[steps.count - 1].after = after }
-        steps.append(Step(id: id, before: before, after: after))
+    public mutating func record(from before: Desk, to after: Desk) {
+        steps.append(Step(before: before, after: after))
         if steps.count > Self.limit { steps.removeFirst() }
     }
 

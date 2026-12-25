@@ -15,8 +15,7 @@ final class StripRenderTests: XCTestCase {
         let open = [["Mail"], ["Chrome", "iTerm2", "Obsidian", "Slack", "Claude"], [], ["Blender", "Bambu Studio"], ["Music", "Code"]]
         let items = (0..<count).map { index -> StripModel.Item in
             var tab = index % 5 == 0 ? Tab(name: "My mail") : Tab()
-            if index % 5 == 1 { tab.color = .steel }
-            if index % 5 == 3 { tab.color = .olive; tab.icon = "cube.fill" }
+            if index % 5 == 3 { tab.icon = "cube.fill" }
             let image = NSWorkspace.shared.icon(forFile: "/System/Applications/\(apps[index % 5]).app")
             return StripModel.Item(tab: tab, apps: open[index % 5], image: index % 5 == 2 ? nil : image)
         }
@@ -84,7 +83,6 @@ final class StripRenderTests: XCTestCase {
         var model = StripModel(workspaces.strips[0], in: workspaces) { tab in
             var tab = tab
             guard let look = looks[tab.id] else { return StripModel.Item(tab: tab, apps: [], image: nil) }
-            tab.color = look.tab.color
             tab.icon = look.tab.icon
             return StripModel.Item(tab: tab, apps: look.apps, image: look.image)
         }
@@ -196,7 +194,7 @@ final class StripRenderTests: XCTestCase {
         }
     }
 
-    func testALineInTheGroupsColorJoinsItToItsTabs() throws {
+    func testALineJoinsTheShownGroupToItsTabs() throws {
         for dark in [false, true] {
             for selected in [0, 3] {
                 let view = strip(grouped(8, active: selected))
@@ -204,96 +202,50 @@ final class StripRenderTests: XCTestCase {
                 let layout = layout(of: view.model)
                 func color(_ x: CGFloat, _ y: CGFloat) throws -> RGB { try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))))) }
                 func isNear(_ a: RGB, _ b: RGB) -> Bool { max(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.08 }
-                let row = try XCTUnwrap(bitmap.colorAt(x: 1700, y: Int(StripLayout.rowHeight + 12) * 2))
-                let shownIndex = try XCTUnwrap(view.model.entries.firstIndex { $0.group?.id == view.model.shown })
-                let line = try XCTUnwrap(RGB(try XCTUnwrap(view.model.entries[shownIndex].group?.color).visible(on: row)))
                 let y = StripLayout.rowHeight - 1
+                let line = try color(4, y)
+                XCTAssertFalse(isNear(line, try color(4, y - 4)))
                 for index in 0..<2 {
                     let chip = layout.entry(index)
-                    let place = "chip \(index), selected \(shownIndex), dark \(dark)"
-                    if index != shownIndex {
-                        let own = try XCTUnwrap(view.model.entries[index].group?.color)
-                        let bar = try XCTUnwrap(bitmap.colorAt(x: 1700, y: 20))
-                        XCTAssertTrue(isNear(try color(chip.midX, y), try XCTUnwrap(RGB(own.visible(on: bar)))), "below \(place)")
-                        XCTAssertTrue(isNear(try color(chip.minX + 4, y), line), "beside the line below \(place)")
-                    }
-                    XCTAssertEqual(isNear(try color(chip.midX, chip.minY + 1), line), index == shownIndex, "top of \(place)")
+                    let place = "group \(index), selected \(selected), dark \(dark)"
+                    XCTAssertEqual(isNear(try color(chip.midX, y), line), index != layout.shownEntry, "below \(place)")
+                    XCTAssertEqual(isNear(try color(chip.midX, chip.minY + 1), line), index == layout.shownEntry, "top of \(place)")
                 }
-                XCTAssertTrue(isNear(try color(4, y), line))
                 XCTAssertTrue(isNear(try color(1500, y), line))
             }
         }
     }
 
-    func testBuiltInColorsRender() throws {
-        let icons = ["🌲", "🐺", "🌊", "🔥", "🧭", "🌵", "🌙", "🚀", "🐻", "🔧"]
+    func testManyGroupsRender() throws {
+        let looks = [("🌲", "Garden"), ("🐺", "Work"), ("🌊", "Travel"), ("🔥", "Urgent"), ("🧭", "Plans"), ("🌵", "Desert"), ("🌙", "Night"), ("🚀", "Launch"), ("🐻", "Home"), ("🔧", "Tools")]
         for named in [true, false] { for dark in [false, true] {
             var workspaces = Workspaces(displays: ["A"])
-            while workspaces.strips[0].tabs.count <= TabColor.allCases.count { workspaces.addTab() }
+            while workspaces.strips[0].tabs.count <= looks.count { workspaces.addTab() }
             let tabs = workspaces.strips[0].tabs.map(\.id)
-            for (index, color) in TabColor.allCases.enumerated() {
+            for (index, look) in looks.enumerated() {
                 let group = try XCTUnwrap(workspaces.addToNewGroup(tabs[index]))
-                workspaces.setGroupColor(color, for: group)
-                workspaces.setGroupIcon(icons[index], for: group)
-                if named { workspaces.renameGroup(group, to: color.name.capitalized) }
+                workspaces.setGroupIcon(look.0, for: group)
+                if named { workspaces.renameGroup(group, to: look.1) }
             }
-            workspaces.select(tabs[0])
+            workspaces.select(tabs[2])
             let view = strip(StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: ["Notes"], image: nil) })
-            _ = try render(view, dark: dark, to: "colors-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
+            _ = try render(view, dark: dark, to: "groups-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
         } }
     }
 
-    func testAGroupsColorIsOnlyALineAndNoneShowsNoColor() throws {
+    func testSeparatorsStandBetweenGroupsAndTabsButNotBesideTheOnesThatStandOut() throws {
         for dark in [false, true] {
-            for named in [true, false] {
-                let view = strip(grouped(8, named: named))
-                let color = try XCTUnwrap(view.model.entries[1].group?.color)
-                let chip = layout(of: view.model).entry(1)
-                func colors(_ name: String) throws -> (behind: NSColor, line: NSColor) {
-                    let bitmap = try render(view, dark: dark, to: "group-\(name)-\(named ? "named" : "unnamed")-\(dark ? "dark" : "light")")
-                    func at(_ x: CGFloat, _ y: CGFloat) throws -> NSColor { try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))) }
-                    return (try at(chip.minX + 6, chip.midY), try at(chip.midX, chip.maxY - 1))
+            for active in [0, 3, 7] {
+                let view = strip(grouped(8, active: active))
+                let bitmap = try render(view, dark: dark, to: "separators-\(active)-\(dark ? "dark" : "light")")
+                let layout = layout(of: view.model)
+                let standOut = [layout.shownEntry, layout.entryIndex(of: active)]
+                for index in layout.entries.indices {
+                    let x = layout.entry(index).maxX + StripLayout.entryGap / 2
+                    func shade(_ x: CGFloat) throws -> CGFloat { try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: 24)?.usingColorSpace(.sRGB)).brightnessComponent }
+                    let isDrawn = abs(try shade(x) - shade(x + 1.5)) > 0.05
+                    XCTAssertEqual(isDrawn, !standOut.contains(index) && !standOut.contains(index + 1), "after \(index), active \(active), dark \(dark)")
                 }
-                let colored = try colors("color")
-                let bar = colored.behind
-                XCTAssertEqual(RGB(colored.line)?.hex, RGB(color.visible(on: bar))?.hex)
-                let entries = view.model.entries
-                var plain = Workspaces(displays: ["A"])
-                while plain.strips[0].tabs.count < 8 { plain.addTab() }
-                view.model.entries = entries.map { entry in
-                    guard entry.group != nil else { return entry }
-                    let group = plain.addToNewGroup(plain.strips[0].tabs[entry.tabs.lowerBound].id)!
-                    plain.setGroupColor(nil, for: group)
-                    plain.renameGroup(group, to: entry.group!.name)
-                    return StripEntry(group: plain.group(group), tabs: entry.tabs)
-                }
-                view.model.shown = view.model.entries[0].group?.id
-                let none = try colors("none")
-                XCTAssertEqual(RGB(none.behind)?.hex, RGB(bar)?.hex)
-                let line = try XCTUnwrap(RGB(none.line))
-                XCTAssertLessThan(max(line.red, line.green, line.blue) - min(line.red, line.green, line.blue), 0.1)
-            }
-        }
-    }
-
-    func testCustomGroupColorsOutlineTheSelectedGroup() throws {
-        for dark in [false, true] {
-            for hex in ["#FFFFFF", "#101010", "#FF7A00"] {
-                var workspaces = Workspaces(displays: ["A"])
-                workspaces.addTab()
-                workspaces.addTab()
-                let group = try XCTUnwrap(workspaces.addToNewGroup(workspaces.strips[0].tabs[1].id))
-                workspaces.setGroupColor(TabColor(custom: try XCTUnwrap(RGB(hex: hex))), for: group)
-                workspaces.setGroupIcon("star.fill", for: group)
-                workspaces.renameGroup(group, to: "Work")
-                workspaces.select(workspaces.members(of: group)[0])
-                let view = strip(StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: ["Notes"], image: nil) })
-                let bitmap = try render(view, dark: dark, to: "group-custom-\(hex.dropFirst())-\(dark ? "dark" : "light")")
-                let chip = layout(of: view.model).entry(1)
-                func color(_ x: CGFloat, _ y: CGFloat) throws -> RGB { try XCTUnwrap(RGB(try XCTUnwrap(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))))) }
-                let line = try color(chip.midX, chip.minY + 1)
-                XCTAssertGreaterThan(line.contrast(with: try color(900, 38)), 1.8, "\(hex) on the second row, dark \(dark)")
-                XCTAssertGreaterThan(line.contrast(with: try color(900, 4)), 1.4, "\(hex) on the top row, dark \(dark)")
             }
         }
     }
@@ -473,7 +425,7 @@ final class TabMenuTests: XCTestCase {
         XCTAssertNotNil(menu(desk).item(withTitle: "Remove from Group"))
         func groupMenu(_ displays: Int) -> NSMenu {
             GroupMenuBuilder(workspaces: desk.workspaces, group: group, displayNames: (0..<displays).map { ("\($0)", "D\($0)") },
-                             act: { _ = try? desk.perform($0) }, rename: {}, pickColor: {}, pickIcon: {}).build()
+                             act: { _ = try? desk.perform($0) }, rename: {}, pickIcon: {}).build()
         }
         XCTAssertNil(groupMenu(1).item(withTitle: "Move Group to Display"))
         XCTAssertNotNil(groupMenu(2).item(withTitle: "Move Group to Display"))

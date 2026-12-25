@@ -65,7 +65,6 @@ final class SettingsTests: XCTestCase {
             for member in members { try! desk.perform(.joinGroup(tabs[member], group)) }
             try! desk.perform(.renameGroup(group, name))
         }
-        try! desk.perform(.colorTab(tabs[0], TabColor.allCases[0]))
         try! desk.perform(.setLayout(tabs[1], .grid))
         try! desk.perform(.floatRule(.all("app13"), true))
         try! desk.perform(.unassignApp("app13"))

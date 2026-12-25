@@ -46,7 +46,7 @@ are listed below, where you can remove that rule. The layout and gaps new tabs s
 Cmd-Z takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
 If something else changed the setup since, such as a command, it does nothing, because it would lose that change too.
 
-- The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
+- The top row has the tab's icon and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
   three equal columns with the right or the left one split into top and bottom,
   a grid, one large with two beside it, two rows, or free.
@@ -110,7 +110,7 @@ Shortcuts work in both.
 ## Dragging windows
 
 - Onto a tab: moves the window there. You stay where you are. It changes no rule.
-- Between two tabs: makes a tab for it there. A line shows the place, in the group's color if it will join a group.
+- Between two tabs: makes a tab for it there. A line shows the place.
 - Onto the + in either row, or the empty part to the right of it: makes a tab for it at the end of that row.
 - Onto a group in the top row: moves the window to the tab you last used in it. Hold it there for a third of a second and the
   second row shows that group's tabs, so you can drop the window on one of them or between two.
@@ -173,11 +173,11 @@ Tabtop waits about a second after such an app launches, so its windows are match
 ## Tab groups
 
 The strip has two rows of the same height. The top row holds your tab groups and the tabs that are in no group, in any order you
-like, with Other at the right end. The second row holds the tabs of one group, each with its own layout. A line in the group's
-color, or gray without one, joins the two.
+like, with Other at the right end. The second row holds the tabs of one group, each with its own layout. A gray
+line around the group you see joins it to its tabs.
 
 Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the strip for New Tab Group.
-A group has a name and a color. A new group gets a random emoji as its icon. Pick another, or No Icon, in its right-click menu.
+A group has a name and an icon. A new group gets a random emoji. Pick another, or No Icon, in its right-click menu.
 Without a name or an icon it shows a dot.
 
 - Click a group to go to its first tab, or run `tabtop group select`. The second row always follows the tab you are in, however
@@ -188,15 +188,10 @@ Without a name or an icon it shows a dot.
 - Hold a tab over a group for a third of a second and the second row shows that group's tabs, so you can place the tab where you want.
 - Drag a group along the top row to move it, also past tabs. When its last tab leaves, the group is gone.
 - The top row shows whole names while it has room. Then the longest are shortened first.
-- A group's color shows as a line: around the group you see below, and under the others. Choose None in its Color menu for a plain
-  gray line around it and none under it, or run `tabtop group color Work none`.
-- Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
-  and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
-  stay in the menu. Where a color would be hard to see on the strip, its lines and icons are drawn darker or lighter.
-- The built-in colors are olive, coyote, steel, rust, ranger, sand, dusk, blaze, earth and gunmetal. Names from older
-  versions still work in saved tabs, setup files and commands: green is now olive, yellow is coyote, blue is steel, red is
-  rust, cyan is ranger, purple is dusk, pink is blaze and gray is gunmetal.
-- Right-click a group to rename, color, ungroup or close it. Closing moves its windows to the nearest tab
+- Tabs take an icon in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
+  and emoji.
+- Tabs and groups have no colors. Colors in saved tabs and setup files from older versions are ignored.
+- Right-click a group to rename, ungroup or close it. Closing moves its windows to the nearest tab
   outside it. No app quits.
 - The shortcuts for next, previous and last visit the tabs you can see in both rows. Sending a window to a number counts the tabs
   of the group you are in. If you are in none, it counts the top row, where a group stands for the tab you last used in it.
@@ -242,7 +237,7 @@ and other windows are left out. `tabtop settings set hide-names-from-viewers off
 
 - It covers the names all the time, not only while something records, so screenshots have the gray boxes too. Turn it off to
   take a picture of Tabtop.
-- App icons, tab icons, emoji and colors stay visible, and so does everything in other apps, such as their window titles or a
+- App icons, tab icons and emoji stay visible, and so does everything in other apps, such as their window titles or a
   terminal that shows `tabtop tab list`.
 - macOS has no official way to hide only part of a window, so this uses a private call. It was tested on macOS 15.7 with
   Tabtop's own test windows. Make a short test recording with the app you share with before you rely on it, and again after
@@ -270,7 +265,7 @@ anything by itself. When there is an update, the menu bar icon offers it too.
 Settings > General has Export and Import. `tabtop config export` and `config import` do the same, and so do the MCP tools
 `export_setup` and `import_setup`.
 
-- The file holds tabs, groups, icons, colors, layouts, app rules, shortcuts and settings, including the text you typed in
+- The file holds tabs, groups, icons, layouts, app rules, shortcuts and settings, including the text you typed in
   title rules. It never holds window titles, window places or the switches for AI apps.
 - Import checks the whole file first and shows what would be added, changed and removed, and what does not fit this Mac. A
   file that is damaged, from a newer version or not a Tabtop setup changes nothing.

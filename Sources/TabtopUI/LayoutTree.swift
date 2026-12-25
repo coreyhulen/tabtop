@@ -10,7 +10,6 @@ struct LayoutTree: Equatable, Identifiable {
         let name: String
         let icon: String?
         let appIcon: NSImage?
-        let color: TabColor?
         let layout: LayoutKind
     }
 
@@ -18,7 +17,6 @@ struct LayoutTree: Equatable, Identifiable {
         let id: GroupID
         let name: String
         let icon: String?
-        let color: TabColor?
         var tabs: [TabRow]
     }
 
@@ -42,7 +40,7 @@ struct LayoutTree: Equatable, Identifiable {
             var entries: [Entry] = []
             for tab in strip.tabs {
                 let shown = look(tab)
-                let row = TabRow(id: tab.id, name: shown.name, icon: tab.icon, appIcon: shown.icon, color: tab.color, layout: workspaces.layout(of: tab.id).kind)
+                let row = TabRow(id: tab.id, name: shown.name, icon: tab.icon, appIcon: shown.icon, layout: workspaces.layout(of: tab.id).kind)
                 guard let group = workspaces.group(of: tab.id) else {
                     entries.append(.tab(row))
                     continue
@@ -51,7 +49,7 @@ struct LayoutTree: Equatable, Identifiable {
                     last.tabs.append(row)
                     entries[entries.count - 1] = .group(last)
                 } else {
-                    entries.append(.group(GroupRow(id: group.id, name: GroupMenuBuilder.title(of: group, in: workspaces), icon: group.icon, color: group.color, tabs: [row])))
+                    entries.append(.group(GroupRow(id: group.id, name: GroupMenuBuilder.title(of: group, in: workspaces), icon: group.icon, tabs: [row])))
                 }
             }
             return LayoutTree(id: strip.display, name: displayName(strip.display), entries: entries)
@@ -96,7 +94,6 @@ struct LayoutSettings: View {
             HStack(spacing: 5) {
                 if let icon = group.icon.flatMap(ItemLook.image) { Image(nsImage: icon).renderingMode(icon.isTemplate ? .template : .original) }
                 Text(group.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                ColorDot(color: group.color)
             }
             .help(group.name)
         }
@@ -107,12 +104,6 @@ struct RowIcon: View {
     let image: NSImage?
 
     var body: some View { (image.map(Image.init(nsImage:)) ?? Image(systemName: "macwindow")).resizable().scaledToFit().frame(width: 18, height: 18) }
-}
-
-struct ColorDot: View {
-    let color: TabColor?
-
-    var body: some View { if let color { Circle().fill(Color(nsColor: color.nsColor)).frame(width: 8, height: 8).accessibilityHidden(true) } }
 }
 
 struct LayoutTabRow: View {
@@ -126,7 +117,6 @@ struct LayoutTabRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(tab.name).lineLimit(1).truncationMode(.middle).help(tab.name)
-                    ColorDot(color: tab.color)
                 }
                 Text(tab.layout.title + (opens.isEmpty ? "" : " · Opens here: " + opens.joined(separator: ", ")))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(opens.joined(separator: "\n"))

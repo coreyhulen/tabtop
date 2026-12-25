@@ -31,18 +31,18 @@ class AITestCase: ControlTestCase {
 
 final class AIToolTests: AITestCase {
     private static let samples: [(String, JSONValue)] = [
-        ("edit_tabs", ["operation": "new", "name": "Work", "color": "#123456", "icon": "star.fill", "group": "G", "select": true]),
+        ("edit_tabs", ["operation": "new", "name": "Work", "icon": "star.fill", "group": "G", "select": true]),
         ("edit_tabs", ["operation": "select", "tab": 2]), ("edit_tabs", ["operation": "next"]), ("edit_tabs", ["operation": "previous"]), ("edit_tabs", ["operation": "rename", "tab": 2, "name": "X"]),
-        ("edit_tabs", ["operation": "use_app_names", "tab": 2]), ("edit_tabs", ["operation": "color", "tab": 2, "color": "#123456"]),
+        ("edit_tabs", ["operation": "use_app_names", "tab": 2]),
         ("edit_tabs", ["operation": "icon", "tab": 2, "icon": "none"]), ("edit_tabs", ["operation": "move", "tab": 2, "position": "1"]),
         ("edit_tabs", ["operation": "move", "tab": 2, "position": "right"]), ("edit_tabs", ["operation": "duplicate", "tab": 2]),
         ("edit_tabs", ["operation": "send", "tab": 2, "display": 2]), ("edit_tabs", ["operation": "reopen"]),
         ("close_tabs", ["operation": "tab_close", "tab": 2]), ("close_tabs", ["operation": "tab_close_others", "tab": 2]),
         ("close_tabs", ["operation": "tab_close_right", "tab": 1]), ("close_tabs", ["operation": "group_close", "group": "G"]),
-        ("edit_groups", ["operation": "new", "tab": 3, "name": "N", "color": "#111111", "icon": "star.fill"]), ("edit_groups", ["operation": "add", "tab": 3, "group": "G"]),
-        ("edit_groups", ["operation": "new_with_tab", "name": "N", "color": "#111111", "icon": "star.fill", "display": 2, "select": true]),
+        ("edit_groups", ["operation": "new", "tab": 3, "name": "N", "icon": "star.fill"]), ("edit_groups", ["operation": "add", "tab": 3, "group": "G"]),
+        ("edit_groups", ["operation": "new_with_tab", "name": "N", "icon": "star.fill", "display": 2, "select": true]),
         ("edit_groups", ["operation": "remove", "tab": 2]), ("edit_groups", ["operation": "new_tab", "group": "G", "select": true]),
-        ("edit_groups", ["operation": "rename", "group": "G", "name": "H"]), ("edit_groups", ["operation": "color", "group": "G", "color": "red"]), ("edit_groups", ["operation": "color", "group": "G", "color": "none"]),
+        ("edit_groups", ["operation": "rename", "group": "G", "name": "H"]),
         ("edit_groups", ["operation": "icon", "group": "G", "icon": "🎉"]), ("edit_groups", ["operation": "select", "group": "G"]), ("edit_groups", ["operation": "select", "group": "G", "number": 1]), ("edit_groups", ["operation": "move", "group": "G", "position": 1]),
         ("edit_groups", ["operation": "send", "group": "G", "display": 2]), ("edit_groups", ["operation": "ungroup", "group": "G"]),
         ("edit_windows", ["operation": "focus", "window": 1]), ("edit_windows", ["operation": "focus", "window": "left"]), ("edit_windows", ["operation": "swap", "side": "left"]),
@@ -72,11 +72,11 @@ final class AIToolTests: AITestCase {
         ("change_shortcuts", ["operation": "reset"]),
         ("apply_layout", [
             "tabs": [
-                ["tab": 1, "name": "Main", "color": "#123456", "icon": "star.fill", "group": "New", "layout": "grid", "gap": 4, "new_windows": "float", "windows": [1, 2],
+                ["tab": 1, "name": "Main", "icon": "star.fill", "group": "New", "layout": "grid", "gap": 4, "new_windows": "float", "windows": [1, 2],
                  "widths": [60, 40], "heights": [[50, 50]], "floating": [["window": 4, "at": "top-right"]], "apps": ["Mail"], "show": true],
                 ["tab": 2, "group": "none", "floating": [["window": 3]]], ["name": "Third", "display": 2], ["name": "Fifth", "group": "New"], ["tab": 4, "display": 2, "group": "New2"],
             ],
-            "groups": [["group": "New", "name": "Newer", "color": "blue", "icon": "none"]], "close_other_tabs": true,
+            "groups": [["group": "New", "name": "Newer", "icon": "none"]], "close_other_tabs": true,
         ]),
     ]
 
@@ -209,7 +209,7 @@ final class AIToolTests: AITestCase {
     func testBadInputIsExplained() {
         let tries: [(String, JSONValue, String)] = [
             ("edit_tabs", .object([:]), "needs “operation”"), ("edit_tabs", ["operation": "explode"], "must be one of"), ("edit_tabs", ["operation": "rename", "nam": "x"], "no field “nam”"),
-            ("edit_tabs", ["operation": "rename", "tab": 1], "needs “name”"), ("edit_tabs", ["operation": "rename", "tab": 1, "name": "a", "color": "red"], "does not take “color”"),
+            ("edit_tabs", ["operation": "rename", "tab": 1], "needs “name”"), ("edit_tabs", ["operation": "rename", "tab": 1, "name": "a", "icon": "star"], "does not take “icon”"),
             ("edit_tabs", ["operation": "rename", "tab": "Nope", "name": "a"], "get_state"), ("edit_tabs", ["operation": "rename", "tab": true, "name": "a"], "text or a whole number"),
             ("edit_tabs", ["operation": "rename", "name": "a\u{7}"], "control characters"), ("edit_tabs", ["operation": "rename", "name": .string(String(repeating: "a", count: 2000))], "longer than"),
             ("close_tabs", ["operation": "tab_close"], "needs “tab”"), ("close_tabs", ["operation": "tab_close", "tab": 1], "only tab"),
@@ -270,7 +270,7 @@ final class ApplyLayoutTests: AITestCase {
     func testOneBadPartChangesNothing() {
         let good: JSONValue = ["name": "Made first", "windows": [1]]
         for (bad, part) in [(["tab": 1, "windows": [77]], "tabs[1]: There is no window 77"), (["tab": 1, "windows": [1]], "more than once"), (["tab": 1, "layout": "free", "windows": [2]], "free layout"),
-                            (["tab": 1, "color": "plaid"], "not a color"), (["tab": 1, "widths": [1, 2, 3, 4]], "tabs[1]"), (["tab": 1, "floating": [["window": 2, "x": 9000]]], "tabs[1]: floating[0]: The title bar"),
+                            (["tab": 1, "icon": "no.such.icon"], "icon"), (["tab": 1, "widths": [1, 2, 3, 4]], "tabs[1]"), (["tab": 1, "floating": [["window": 2, "x": 9000]]], "tabs[1]: floating[0]: The title bar"),
                             (["tab": 1, "apps": ["No Such App"]], "no app")] as [(JSONValue, String)] {
             let message = refusal("apply_layout", ["tabs": [good, bad]])
             XCTAssertTrue(message.contains(part) && message.contains("Nothing was changed"), message)
@@ -283,7 +283,7 @@ final class ApplyLayoutTests: AITestCase {
         ok("tab", "rename", "1", "A")
         done("apply_layout", ["tabs": [["tab": "D"], ["tab": "B"]]])
         XCTAssertEqual(tabNames, ["A", "D", "C", "B"])
-        done("apply_layout", ["tabs": [["tab": "A", "group": "G"], ["tab": "C", "group": "G"], ["tab": "D"]], "groups": [["group": "G", "color": "red"]]])
+        done("apply_layout", ["tabs": [["tab": "A", "group": "G"], ["tab": "C", "group": "G"], ["tab": "D"]], "groups": [["group": "G", "icon": "star.fill"]]])
         XCTAssertEqual(tabNames, ["A", "C", "D", "B"])
         XCTAssertEqual(host.desk.workspaces.groups(on: "A").map(\.name), ["G"])
         done("apply_layout", ["tabs": [["tab": "B"], ["tab": "A", "group": "none"]], "close_other_tabs": true])
@@ -308,13 +308,13 @@ final class ApplyLayoutTests: AITestCase {
 
 final class AIUndoTests: AITestCase {
     private func shape() -> [String] {
-        host.desk.workspaces.strips[0].tabs.map { "\($0.name) \(host.desk.workspaces.layout(of: $0.id).kind) \(host.desk.workspaces.layout(of: $0.id).slots) \($0.color?.name ?? "")" }
+        host.desk.workspaces.strips[0].tabs.map { "\($0.name) \(host.desk.workspaces.layout(of: $0.id).kind) \(host.desk.workspaces.layout(of: $0.id).slots) \($0.icon ?? "")" }
     }
 
     func testUndoGoesSeveralStepsBack() {
         var shapes = [shape()]
         let frames = [home(1), home(2), home(3)]
-        done("edit_tabs", ["operation": "new", "name": "Work", "color": "red"])
+        done("edit_tabs", ["operation": "new", "name": "Work", "icon": "star.fill"])
         shapes.append(shape())
         done("apply_layout", ["tabs": [["tab": 2, "windows": [3, 1]], ["tab": 1, "layout": "grid", "floating": [["window": 2, "at": "center", "width": 500, "height": 300]]]]])
         shapes.append(shape())

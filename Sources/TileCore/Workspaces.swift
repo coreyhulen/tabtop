@@ -16,7 +16,6 @@ public struct Away: Codable, Equatable {
 public struct Tab: Codable, Equatable, Identifiable {
     public let id: TabID
     public var name: String
-    public var color: TabColor?
     public var icon: String?
     public var away: Away?
     public internal(set) var group: GroupID?
@@ -24,10 +23,9 @@ public struct Tab: Codable, Equatable, Identifiable {
     public static let defaultName = "New Tab"
     public var hasOwnName: Bool { name != Self.defaultName }
 
-    public init(id: TabID = TabID(), name: String = Tab.defaultName, color: TabColor? = nil, icon: String? = nil) {
+    public init(id: TabID = TabID(), name: String = Tab.defaultName, icon: String? = nil) {
         self.id = id
         self.name = name
-        self.color = color
         self.icon = icon
     }
 }
@@ -182,7 +180,7 @@ public struct Workspaces: Codable, Equatable {
                     home[id] = display
                     copies[id] = id
                 } else {
-                    var copy = TabGroup(color: groups![id]!.color)
+                    var copy = TabGroup()
                     copy.name = groups![id]!.name
                     copy.icon = groups![id]!.icon
                     saveGroup(copy)
@@ -450,7 +448,7 @@ public struct Workspaces: Codable, Equatable {
         let target = neighbor.flatMap { strip(holding: $0)?.display } ?? display ?? focusedStrip?.display
         guard let s = strips.firstIndex(where: { $0.display == target }) else { return nil }
         let look = source.flatMap { isOther($0) ? nil : tab($0) }
-        var new = Tab(name: look?.name ?? "New Tab", color: look?.color, icon: look?.icon)
+        var new = Tab(name: look?.name ?? "New Tab", icon: look?.icon)
         new.group = neighbor.flatMap { tab($0)?.group }
         let index = neighbor.flatMap { strips[s].index(of: $0) }.map { $0 + 1 } ?? strips[s].tabs.count
         strips[s].tabs.insert(new, at: index)
@@ -494,7 +492,6 @@ public struct Workspaces: Codable, Equatable {
         edit(id) { $0.name = trimmed.isEmpty ? Tab.defaultName : trimmed }
     }
 
-    mutating func setColor(_ color: TabColor?, for id: TabID) { edit(id) { $0.color = color } }
     mutating func setIcon(_ icon: String?, for id: TabID) { edit(id) { $0.icon = icon } }
 
     private mutating func edit(_ id: TabID, _ change: (inout Tab) -> Void) {
@@ -563,7 +560,6 @@ public struct Workspaces: Codable, Equatable {
         return true
     }
 
-    mutating func rememberColor(_ color: TabColor) { settings.remember(color) }
 
     mutating func forgetClosed(_ group: GroupID) {
         for index in closed.indices where closed[index].group?.id == group { closed[index].group = nil }
@@ -755,7 +751,7 @@ public struct Workspaces: Codable, Equatable {
     }
 
     private func isUntouched(_ tab: Tab) -> Bool {
-        !tab.hasOwnName && tab.group == nil && tab.color == nil && tab.icon == nil && !windows.values.contains(tab.id)
+        !tab.hasOwnName && tab.group == nil && tab.icon == nil && !windows.values.contains(tab.id)
             && !isClaimed(tab.id)
     }
 

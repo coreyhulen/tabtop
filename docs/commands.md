@@ -9,7 +9,7 @@ The same list as `tabtop reference`. `tabtop <command> --help` explains one comm
 Make, change, move and close tabs.
 
 - `tabtop tab list`: List the tabs on every display.
-- `tabtop tab new [name] [--display <display>] [--after <after>] [--group <group>] [--color <color>] [--icon <icon>] [--select]`: Make a tab. It stays in the background unless you add --select.
+- `tabtop tab new [name] [--display <display>] [--after <after>] [--group <group>] [--icon <icon>] [--select]`: Make a tab. It stays in the background unless you add --select.
 - `tabtop tab select <tab>`: Switch to a tab.
 - `tabtop tab next`: Switch to the next tab you can see in the strip.
 - `tabtop tab previous`: Switch to the previous tab you can see in the strip.
@@ -19,10 +19,9 @@ Make, change, move and close tabs.
 - `tabtop tab reopen`: Reopen the tab closed last, and switch to it.
 - `tabtop tab rename [tab] <name>`: Rename a tab.
 - `tabtop tab use-app-names [tab]`: Name a tab after its apps again.
-- `tabtop tab color [tab] <color>`: Set a tab's color.
 - `tabtop tab icon [tab] <icon>`: Set a tab's icon.
 - `tabtop tab move [tab] <position> [--group <group>]`: Move a tab along its row, or into a group.
-- `tabtop tab duplicate [tab] [--select]`: Make another tab with the same name, color and icon.
+- `tabtop tab duplicate [tab] [--select]`: Make another tab with the same name and icon.
 - `tabtop tab send [tab] <display>`: Send a tab to another display.
 
 ### tabtop group
@@ -30,13 +29,12 @@ Make, change, move and close tabs.
 Make and change tab groups.
 
 - `tabtop group list`: List the tab groups.
-- `tabtop group new [tab] [--name <name>] [--color <color>] [--icon <icon>]`: Put a tab in a new group. It gets a random emoji unless you add --icon.
-- `tabtop group new-with-tab [--name <name>] [--color <color>] [--icon <icon>] [--display <display>] [--select]`: Make a tab in a new group. The group gets a random emoji unless you add --icon.
+- `tabtop group new [tab] [--name <name>] [--icon <icon>]`: Put a tab in a new group. It gets a random emoji unless you add --icon.
+- `tabtop group new-with-tab [--name <name>] [--icon <icon>] [--display <display>] [--select]`: Make a tab in a new group. The group gets a random emoji unless you add --icon.
 - `tabtop group add [tab] <group>`: Add a tab to a group.
 - `tabtop group remove [tab]`: Take a tab out of its group.
 - `tabtop group new-tab [group] [--select]`: Make a tab in a group.
 - `tabtop group rename [group] <name>`: Rename a group. An empty name removes it.
-- `tabtop group color [group] <color>`: Set a group's color.
 - `tabtop group icon [group] <icon>`: Set a group's icon.
 - `tabtop group select [group] [--number <number>]`: Switch to the first tab in a group, or to the one you number.
 - `tabtop group move [group] <position>`: Move a group along the top row.
@@ -177,9 +175,9 @@ What AI apps can use. Several take an `operation`.
 - `get_state`: Look at the windows and tabs. Same as `tabtop tab list`, `tabtop group list`, `tabtop window list`, `tabtop layout get`, `tabtop app list`, `tabtop settings list`, `tabtop settings get`, `tabtop shortcuts list`, `tabtop ai changes`, `tabtop status`.
 - `look_up`: Look something up. Same as `tabtop app installed`, `tabtop icon search`, `tabtop ai connections`, `tabtop ai setup`, `tabtop update status`.
 - `apply_layout`: Arrange tabs and windows. Same as `tabtop layout apply`.
-- `edit_tabs`: Make and change tabs. Operations: `new`, `select`, `next`, `previous`, `rename`, `use_app_names`, `color`, `icon`, `move`, `duplicate`, `send`, `reopen`. Same as `tabtop tab new`, `tabtop tab select`, `tabtop tab next`, `tabtop tab previous`, `tabtop tab rename`, `tabtop tab use-app-names`, `tabtop tab color`, `tabtop tab icon`, `tabtop tab move`, `tabtop tab duplicate`, `tabtop tab send`, `tabtop tab reopen`.
+- `edit_tabs`: Make and change tabs. Operations: `new`, `select`, `next`, `previous`, `rename`, `use_app_names`, `icon`, `move`, `duplicate`, `send`, `reopen`. Same as `tabtop tab new`, `tabtop tab select`, `tabtop tab next`, `tabtop tab previous`, `tabtop tab rename`, `tabtop tab use-app-names`, `tabtop tab icon`, `tabtop tab move`, `tabtop tab duplicate`, `tabtop tab send`, `tabtop tab reopen`.
 - `close_tabs`: Close tabs. Operations: `tab_close`, `tab_close_others`, `tab_close_right`, `group_close`. Same as `tabtop tab close`, `tabtop tab close-others`, `tabtop tab close-right`, `tabtop group close`.
-- `edit_groups`: Make and change tab groups. Operations: `new`, `new_with_tab`, `add`, `remove`, `new_tab`, `rename`, `color`, `icon`, `select`, `move`, `send`, `ungroup`. Same as `tabtop group new`, `tabtop group new-with-tab`, `tabtop group add`, `tabtop group remove`, `tabtop group new-tab`, `tabtop group rename`, `tabtop group color`, `tabtop group icon`, `tabtop group select`, `tabtop group move`, `tabtop group send`, `tabtop group ungroup`.
+- `edit_groups`: Make and change tab groups. Operations: `new`, `new_with_tab`, `add`, `remove`, `new_tab`, `rename`, `icon`, `select`, `move`, `send`, `ungroup`. Same as `tabtop group new`, `tabtop group new-with-tab`, `tabtop group add`, `tabtop group remove`, `tabtop group new-tab`, `tabtop group rename`, `tabtop group icon`, `tabtop group select`, `tabtop group move`, `tabtop group send`, `tabtop group ungroup`.
 - `edit_windows`: Move and arrange windows. Operations: `focus`, `swap`, `send`, `new_tab`, `float`, `tile`, `maximize`, `unmaximize`, `fill`, `unfill`, `frame`. Same as `tabtop window focus`, `tabtop window swap`, `tabtop window send`, `tabtop window new-tab`, `tabtop window float`, `tabtop window tile`, `tabtop window maximize`, `tabtop window unmaximize`, `tabtop window fill`, `tabtop window unfill`, `tabtop window frame`.
 - `edit_layout`: Change a tab's layout. Operations: `set`, `next`, `order`, `even`, `gap`, `widths`, `heights`, `new_windows`, `apply_defaults`. Same as `tabtop layout set`, `tabtop layout next`, `tabtop layout order`, `tabtop layout even`, `tabtop layout gap`, `tabtop layout widths`, `tabtop layout heights`, `tabtop layout new-windows`, `tabtop layout apply-defaults`.
 - `edit_app_rules`: Choose where apps open. Operations: `app_assign`, `app_assign_window`, `app_area`, `app_title_rule`, `app_always_float`, `app_switch`, `app_unassign`, `window_always_float`. Same as `tabtop app assign`, `tabtop app assign-window`, `tabtop app area`, `tabtop app title-rule`, `tabtop app always-float`, `tabtop app switch`, `tabtop app unassign`, `tabtop window always-float`.

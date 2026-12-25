@@ -53,13 +53,13 @@ enum AITools {
         lookUp,
         ApplyLayout.tool,
         operations("edit_tabs", "Make and change tabs", "Make, switch to, rename, restyle, move or reopen one tab. Use apply_layout to arrange several at once.", [
-            "tab new", "tab select", "tab next", "tab previous", "tab rename", "tab use-app-names", "tab color", "tab icon", "tab move", "tab duplicate", "tab send", "tab reopen",
+            "tab new", "tab select", "tab next", "tab previous", "tab rename", "tab use-app-names", "tab icon", "tab move", "tab duplicate", "tab send", "tab reopen",
         ]),
         operations("close_tabs", "Close tabs", "Close tabs or a group. Their windows stay open and move to the nearest tab. Rules that open apps in a closed tab are removed with it.", [
             "tab close", "tab close-others", "tab close-right", "group close",
         ], removesThings: true, mustName: ["tab", "group"]),
         operations("edit_groups", "Make and change tab groups", "Make a group of tabs, or change one.", [
-            "group new", "group new-with-tab", "group add", "group remove", "group new-tab", "group rename", "group color", "group icon", "group select", "group move",
+            "group new", "group new-with-tab", "group add", "group remove", "group new-tab", "group rename", "group icon", "group select", "group move",
             "group send", "group ungroup",
         ]),
         operations("edit_windows", "Move and arrange windows", """

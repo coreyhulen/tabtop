@@ -18,14 +18,14 @@ enum ApplyLayout {
             "close_other_tabs": Schema.value(["boolean"], "Close every tab you did not list. Their windows move to the nearest listed tab, and their app rules are removed."),
             "dry_run": AITools.dryRun,
         ], required: ["tabs"]),
-        actions: [.newTab, .renameTab, .colorTab, .iconTab, .sendTab, .placeTab, .newGroup, .joinGroup, .leaveGroup, .renameGroup, .colorGroup, .iconGroup,
-                  .closeTab, .setLayout, .setGap, .tileNewWindows, .setColumns, .setRows, .assignApp, .orderWindows, .dropWindow, .floatWindow, .placeWindow, .selectTab, .rememberColor],
+        actions: [.newTab, .renameTab, .iconTab, .sendTab, .placeTab, .newGroup, .joinGroup, .leaveGroup, .renameGroup, .iconGroup,
+                  .closeTab, .setLayout, .setGap, .tileNewWindows, .setColumns, .setRows, .assignApp, .orderWindows, .dropWindow, .floatWindow, .placeWindow, .selectTab],
         commands: ["layout apply"], shows: [.rules], run: run)
 
     private static let tab = Schema.object([
         "tab": Schema.value(reference, "An existing tab: its id, number or name. Leave it out to make a new tab."),
         "name": Schema.value(["string"], "Its name. Empty text names it after its apps."),
-        "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")), #RRGGBB or none."), "icon": Schema.value(["string"], "One emoji, a symbol name such as star.fill, or none."),
+        "icon": Schema.value(["string"], "One emoji, a symbol name such as star.fill, or none."),
         "group": Schema.value(["string"], "The name or id of its group, which is made if needed, or none."),
         "display": Schema.value(reference, "The display it belongs on: its number, name or id."),
         "layout": Schema.choice(LayoutKind.allCases.map(\.word), LayoutKind.explained),
@@ -48,8 +48,7 @@ enum ApplyLayout {
     private static let place: JSONValue = ["type": ["integer", "array"], "items": ["type": "integer"], "minItems": 0, "maxItems": 50]
 
     private static let group = Schema.object([
-        "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "color": Schema.value(["string"], "\(TabColor.allCases.map(\.name).joined(separator: ", ")), #RRGGBB or none."),
-        "icon": Schema.value(["string"], "One emoji, a symbol name or none."),
+        "group": Schema.value(["string"], "Its name or id."), "name": Schema.value(["string"], "A new name."), "icon": Schema.value(["string"], "One emoji, a symbol name or none."),
     ], required: ["group"])
 
     private static func at<Result>(_ place: String, _ body: () throws -> Result) throws -> Result {
@@ -75,13 +74,13 @@ enum ApplyLayout {
         let tabs = try wanted.enumerated().map { index, fields in
             try at("tabs[\(index)]") { try known[index] ?? make(fields, call(fields, ["display"])) }
         }
-        for (index, fields) in wanted.enumerated() { try at("tabs[\(index)]") { try style(tabs[index], call(fields, ["name", "color", "icon", "group", "display"])) } }
+        for (index, fields) in wanted.enumerated() { try at("tabs[\(index)]") { try style(tabs[index], call(fields, ["name", "icon", "group", "display"])) } }
         if run.input["close_other_tabs"]?.bool == true { try closeOthers(than: Set(tabs), run.call()) }
         try sort(tabs, run.call())
         for (index, fields) in wanted.enumerated() { try at("tabs[\(index)]") { try arrange(tabs[index], fields, run) } }
         for (index, fields) in wanted.enumerated() { try at("tabs[\(index)]") { try float(fields["floating"]?.array ?? [], in: tabs[index], run) } }
         for (index, fields) in (run.input["groups"]?.array ?? []).enumerated() {
-            try at("groups[\(index)]") { try restyle(call(fields, ["group", "name", "color", "icon"])) }
+            try at("groups[\(index)]") { try restyle(call(fields, ["group", "name", "icon"])) }
         }
         for (index, fields) in wanted.enumerated() where fields["show"]?.bool == true { try run.call().act(.selectTab(tabs[index]), asksForFocus: true) }
         return "Arranged \(tabs.count) \(tabs.count == 1 ? "tab" : "tabs") and \(windows.count) \(windows.count == 1 ? "window" : "windows")."
@@ -95,11 +94,6 @@ enum ApplyLayout {
     private static func style(_ tab: TabID, _ call: Call) throws {
         if call.has("display"), case let display = try call.display(), call.workspaces.strip(holding: tab)?.display != display { try call.act(.sendTab(tab, to: display)) }
         if let name = call.text("name") { try call.act(.renameTab(tab, name)) }
-        if call.has("color") {
-            let color = try call.color(allowsNone: true)
-            try call.act(.colorTab(tab, color))
-            if let color, color.custom != nil { try call.act(.rememberColor(color)) }
-        }
         if call.has("icon") { try call.act(.iconTab(tab, try call.icon())) }
         guard let name = call.text("group") else { return }
         if name == "none" {
@@ -175,11 +169,6 @@ enum ApplyLayout {
     private static func restyle(_ call: Call) throws {
         let group = try call.group()
         if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
-        if call.has("color") {
-            let color = try call.color(allowsNone: true)
-            try call.act(.colorGroup(group, color))
-            if let color, color.custom != nil { try call.act(.rememberColor(color)) }
-        }
         if call.has("icon") { try call.act(.iconGroup(group, try call.icon())) }
     }
 }

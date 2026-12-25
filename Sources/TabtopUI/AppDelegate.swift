@@ -16,7 +16,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var settingsWindow: SettingsWindow?
     private var iconPicker: IconPicker?
     private var layoutEditor: LayoutEditor?
-    private let colorPicker = ColorPicker()
     private var isSwitchingPicker = false
     private var controlServer: ControlServer?
     private var controlFeed: ChangeFeed?
@@ -125,7 +124,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onDrag = { [weak self] in self?.showDrag($0) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
-            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
+            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0, modifierChanges: $1) }
@@ -312,15 +311,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         model.tabTitle = { [weak self] in self?.title(of: $0) ?? $0.name }
         model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
         model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
-        model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { self?.manager?.restyle(.rememberColor($0)) } }
-        model.onSave = { [weak self] in self?.save($0, step: $1) }
+        model.onSave = { [weak self] in self?.save($0) }
         model.onUndo = { [weak self] in self?.perform(.undoLayoutEdit) }
         let editor = LayoutEditor(model: model) { [weak self] in
             guard let self else { return }
-            self.replacePicker {
-                self.iconPicker?.close()
-                self.colorPicker.close()
-            }
+            self.replacePicker { self.iconPicker?.close() }
             let closed = self.layoutEditor
             self.layoutEditor = nil
             DispatchQueue.main.async { withExtendedLifetime(closed) {} }
@@ -356,31 +351,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if layoutEditor.model.display != shownOn { placeEditor() }
     }
 
-    private func save(_ draft: LayoutDraft, step: UUID?) {
+    private func save(_ draft: LayoutDraft) {
         guard let manager, let layoutEditor else { return }
         let before = manager.desk
         let (next, actions) = draft.applied(to: before)
         guard !actions.isEmpty else { return }
-        if actions.allSatisfy({ [.renameTab, .colorTab, .iconTab].contains($0.kind) }) {
+        if actions.allSatisfy({ [.renameTab, .iconTab].contains($0.kind) }) {
             actions.forEach(manager.restyle)
         } else {
             manager.adopt(next, after: actions, trigger: "edit layout", focusing: .never)
         }
-        layoutEditor.model.record(from: before, step: step)
+        layoutEditor.model.record(from: before)
     }
 
     private func pickIcon(current: String?, on display: DisplayID?, pick: @escaping (String) -> Void) {
-        replacePicker(colorPicker.close)
         let picker = iconPicker ?? IconPicker()
         iconPicker = picker
         picker.choose(current: current, on: display.flatMap(screen), onClose: { [weak self] in self?.giveFocusBack() }, pick: pick)
-    }
-
-    private func pickColor(current: TabColor?, on display: DisplayID?, change: @escaping (TabColor) -> Void, done: @escaping (TabColor) -> Void) {
-        replacePicker { iconPicker?.close() }
-        colorPicker.onClose = { [weak self] in self?.giveFocusBack() }
-        colorPicker.begin(from: current, change: change) { if let last = $0 { done(last) } }
-        colorPicker.show(near: NSEvent.mouseLocation, in: display.flatMap(screen)?.area(below: StripLayout.compactHeight))
     }
 
     static func editingMenu() -> NSMenu {
@@ -410,7 +397,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         settingsWindow?.close()
         layoutEditor?.close()
         iconPicker?.close()
-        colorPicker.close()
         hotKeys = nil
         endFlash()
         picker?.orderOut(nil)
@@ -642,11 +628,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let builder = GroupMenuBuilder(workspaces: manager.desk.workspaces, group: group, displayNames: displayNames(manager.desk),
                                        act: { [weak self] in self?.perform($0) },
                                        rename: { [weak strip] in strip?.beginRenaming(group: id) },
-                                       pickColor: { [weak self] in
-                                           self?.pickColor(current: group.color, on: display, change: { self?.manager?.restyle(.colorGroup(id, $0)) }) {
-                                               self?.manager?.restyle(.rememberColor($0))
-                                           }
-                                       },
                                        pickIcon: { [weak self] in
                                            self?.pickIcon(current: group.icon, on: display) { self?.manager?.restyle(.iconGroup(id, $0)) }
                                        })

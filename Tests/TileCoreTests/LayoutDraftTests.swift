@@ -109,7 +109,6 @@ final class LayoutDraftTests: DeskTestCase {
             XCTAssertEqual(draft.applied(to: desk).actions.count, 0)
             draft.name = ""
             draft.gap = 0
-            draft.color = .some(nil)
             draft.choose(kind, from: desk.preview(of: tab)!)
             XCTAssertEqual(draft.applied(to: desk).actions.count, 0, "\(kind)")
         }

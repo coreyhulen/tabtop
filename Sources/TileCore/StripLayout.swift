@@ -50,7 +50,7 @@ public struct StripLayout: Equatable {
     public static let otherGap: CGFloat = 12
     static let iconArea: CGFloat = 34
     static let widest: CGFloat = 220
-    static let entryGap: CGFloat = 4
+    public static let entryGap: CGFloat = 4
     static let narrowestChip: CGFloat = 32
     static let crowdedChip: CGFloat = 155
     static let chipShare: CGFloat = 0.4
