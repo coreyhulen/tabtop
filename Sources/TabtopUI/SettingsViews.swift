@@ -209,7 +209,10 @@ struct AboutSettings: View {
             Section {
                 HStack(spacing: 12) {
                     Image(nsImage: TabtopIcon.image(size: 64)).accessibilityHidden(true)
-                    Text("Tabtop").font(.title2.bold())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tabtop").font(.title2.bold())
+                        Text(About.summary).font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 LabeledContent("Version", value: AppInfo.version)
                 LabeledContent("Commit", value: AppInfo.commit)

@@ -27,7 +27,7 @@ Exceptions are in `Sources/TabtopControl/Parity.swift`, each with a reason. A ne
 
 ## What it is
 
-A Mac workspace manager whose workspaces look and act like Chrome tabs. A Swift package for macOS 14 and later, with no
+A tile manager for Mac whose workspaces look and act like Chrome tabs. A Swift package for macOS 14 and later, with no
 dependencies. Keep it that way. `README.md` is the front page on GitHub and the web page, and `docs` has the rest.
 
 - `Sources/TileCore`: all decisions, as plain types. `Desk` takes an `Action` or an event and returns a `Plan`.
