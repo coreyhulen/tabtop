@@ -112,4 +112,5 @@ The owner does this, not an AI app, because it quits the Tabtop that is running.
 - Files saved by older versions must keep loading. Add a test for that when you change what is saved.
 - Push only your own branch, and only when it is tested.
 - No comments in code. Names and tests carry the meaning. Only the license line stays at the top of each file.
-- Pictures in `docs/images` come from the UI tests, with made-up windows. Never use a picture of a real screen.
+- Pictures in `docs/images` come from the UI tests, with made-up windows. Only `demo.gif` is drawn separately, also with made-up
+  content. Never use a picture of a real screen.

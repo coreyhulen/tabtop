@@ -14,6 +14,10 @@ A tile manager for Mac whose workspaces look and act like Chrome tabs.
 Tabtop is a tiling window manager for macOS. It puts a strip along the top of each display, with your tab groups and single tabs in one row and the tabs of a group below. Each tab holds a set of windows, arranged side by side. Click a
 tab and its windows appear, and the others move out of the way.
 
+<img src="docs/images/demo.gif" alt="Tabs being clicked to switch windows, a border dragged to resize, two windows swapped, and a window dropped on a tab" width="960">
+
+*An animation of Tabtop, drawn with made-up content.*
+
 **This is early software. Use it at your own risk.** It has been used on very few Macs, so save your work before you try it.
 It comes with no warranty, and its author is not responsible for anything it does or any damage or loss it causes. The
 [license](LICENSE.txt) has the full terms.
