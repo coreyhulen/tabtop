@@ -163,7 +163,7 @@ struct ShortcutSettings: View {
                 Section {
                     Toggle("Flash keyboard shortcuts", isOn: model.setting(\.flashesShortcuts, SettingChange.flashesShortcuts))
                 } footer: {
-                    SectionNote("When you click a tab, its shortcut shows under it for a moment.")
+                    SectionNote("When you click a tab, its shortcut flashes in the middle of the screen.")
                 }
                 Section {
                     SectionNote("Option and a number goes to a tab group, counted from the left. Keep Option down and press another number for a tab in it. "

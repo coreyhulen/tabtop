@@ -214,8 +214,8 @@ numbers go to other tabs in the same group. Let go of Option to start over. Any 
 
 ### Learning the shortcuts
 
-When you click a tab, the shortcut that goes to it shows under it for about a second and a half. A click on a group
-shows the group's number. It never takes the keyboard or blocks a click, and it goes away early if you switch again.
+When you click a tab, the shortcut that goes to it flashes in the middle of that screen, large and see-through, for less than half
+a second. A click on a group shows the group's number. It never takes the keyboard or blocks a click.
 
 - It shows your own shortcuts from Settings > Shortcuts. Other, or the last tab, shows the shortcut for that.
 - Nothing shows when no shortcut goes there, such as past number 9, after you cleared it, or on a display you are not using,

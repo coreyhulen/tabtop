@@ -6,7 +6,7 @@ import XCTest
 @testable import TabtopUI
 
 final class ShortcutFlashTests: XCTestCase {
-    private let strip = CGRect(x: -30_000, y: -30_000, width: 1000, height: StripLayout.compactHeight)
+    private let screen = CGRect(x: -30_000, y: -30_000, width: 1512, height: 982)
 
     private func shortcuts(_ texts: String...) -> [Shortcut] { texts.map { Shortcut(text: $0)! } }
 
@@ -20,51 +20,55 @@ final class ShortcutFlashTests: XCTestCase {
         XCTAssertEqual(view.steps, [["⌃", "⌘", "9"]])
     }
 
-    func testItStaysUnderTheTabAndInsideTheScreen() {
-        let size = CGSize(width: 100, height: 38)
-        XCTAssertEqual(ShortcutFlash.frame(size, under: 500, of: strip).midX, strip.minX + 500)
-        XCTAssertGreaterThan(ShortcutFlash.frame(size, under: 5, of: strip).minX, strip.minX)
-        XCTAssertLessThan(ShortcutFlash.frame(size, under: 995, of: strip).maxX, strip.maxX)
-        XCTAssertLessThan(ShortcutFlash.frame(size, under: 500, of: strip).maxY, strip.minY)
+    func testItIsLargeAndInTheMiddleOfTheScreen() {
+        let view = ShortcutKeysView()
+        view.shortcuts = shortcuts("opt+1", "opt+2")
+        let frame = ShortcutFlash.frame(view.fittingSize, in: screen)
+        XCTAssertEqual(frame.midX, screen.midX, accuracy: 1)
+        XCTAssertEqual(frame.midY, screen.midY, accuracy: 1)
+        XCTAssertGreaterThan(frame.height, 100)
+        XCTAssertTrue(screen.contains(frame))
+    }
+
+    func testItIsGoneInHalfASecond() {
+        let flash = ShortcutFlash()
+        flash.reducesMotion = { false }
+        flash.flash(shortcuts("opt+1"), in: screen)
+        XCTAssertTrue(flash.isVisible)
+        XCTAssertFalse(flash.isOpaque)
+        wait(0.5)
+        XCTAssertFalse(flash.isVisible)
     }
 
     func testItLeavesByItselfAndNeverTakesClicksOrKeys() {
         for reducesMotion in [false, true] {
             let flash = ShortcutFlash()
             flash.reducesMotion = { reducesMotion }
-            flash.prepare(shortcuts("opt+1"))
-            flash.place(under: 500, of: strip)
-            var ended = 0
-            flash.flash(for: 0.3) { ended += 1 }
+            flash.flash(shortcuts("opt+1"), in: screen, for: 0.3)
             XCTAssertEqual(flash.alphaValue, reducesMotion ? 1 : 0, accuracy: 0.2)
             XCTAssertTrue(flash.isVisible)
             XCTAssertTrue(flash.ignoresMouseEvents)
             XCTAssertFalse(flash.isKeyWindow || flash.canBecomeKey || flash.canBecomeMain)
             wait(1)
             XCTAssertFalse(flash.isVisible)
-            XCTAssertEqual(ended, 1)
         }
     }
 
     func testASecondFlashGetsItsFullTime() {
         let flash = ShortcutFlash()
-        flash.prepare(shortcuts("opt+1"))
-        flash.place(under: 500, of: strip)
-        var ended: [String] = []
-        flash.flash(for: 0.2) { ended.append("first") }
-        flash.flash(for: 1) { ended.append("second") }
+        flash.flash(shortcuts("opt+1"), in: screen, for: 0.2)
+        flash.flash(shortcuts("opt+2"), in: screen, for: 1)
         wait(0.7)
         XCTAssertTrue(flash.isVisible)
         flash.end()
         wait(0.8)
         XCTAssertFalse(flash.isVisible)
-        XCTAssertEqual(ended, [])
     }
 
-    func testDrawsTheFlashUnderTheClickedTab() throws {
+    func testDrawsTheFlashOverTheMiddleOfTheScreen() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/strip-previews").standardizedFileURL
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let area = CGRect(x: 0, y: 0, width: 900, height: 90)
+        let area = CGRect(x: 0, y: 0, width: 900, height: 560)
         var desk = Desk(displays: [DisplayArea(id: "A", bounds: area, usable: area).reservingStrip()])
         let looks = [("Budget", "chart.pie.fill"), ("Garden plan", "leaf.fill"), ("Travel", "airplane"), ("Email", "envelope.fill"), ("Music", "music.note")]
         while desk.workspaces.strips[0].tabs.count < looks.count { desk.workspaces.addTab() }
@@ -95,10 +99,11 @@ final class ShortcutFlashTests: XCTestCase {
                 if name == "other" {
                     stripView.model.activeIndex = nil
                     stripView.model.isOtherActive = true
+                    stripView.model.shown = nil
                 }
                 let keys = ShortcutKeysView()
                 keys.shortcuts = shown
-                keys.frame = ShortcutFlash.frame(keys.fittingSize, under: stripView.middle(of: clicked), of: stripView.frame)
+                keys.frame = ShortcutFlash.frame(keys.fittingSize, in: area)
                 scene.addSubview(stripView)
                 scene.addSubview(keys)
                 let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(area.width * 2), pixelsHigh: Int(area.height * 2), bitsPerSample: 8,
@@ -108,35 +113,17 @@ final class ShortcutFlashTests: XCTestCase {
                 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
                 NSColor(white: dark ? 0.22 : 0.82, alpha: 1).setFill()
                 area.fill()
+                for column in 0..<2 {
+                    NSColor(white: dark ? 0.12 : 0.98, alpha: 1).setFill()
+                    let window = CGRect(x: 12 + CGFloat(column) * 442, y: 12, width: 434, height: 490)
+                    NSBezierPath(roundedRect: window, xRadius: 10, yRadius: 10).fill()
+                    NSColor(white: dark ? 0.6 : 0.35, alpha: 1).setFill()
+                    for line in 0..<22 { CGRect(x: window.minX + 20, y: window.minY + 20 + CGFloat(line) * 20, width: 300 + CGFloat(line * 37 % 90), height: 7).fill() }
+                }
                 NSGraphicsContext.restoreGraphicsState()
                 scene.cacheDisplay(in: area, to: bitmap)
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent("flash-\(name)-\(dark ? "dark" : "light").png"))
             }
         }
-    }
-
-    func testTheStripTellsWhenADragStarts() throws {
-        var workspaces = Workspaces(displays: ["A"])
-        while workspaces.strips[0].tabs.count < 3 { workspaces.addTab() }
-        let tabs = workspaces.strips[0].tabs.map(\.id)
-        let group = workspaces.addToNewGroup(tabs[0])!
-        let view = StripView(frame: CGRect(x: 0, y: 0, width: 1000, height: StripLayout.compactHeight))
-        view.model = StripModel(workspaces.strips[0], in: workspaces) { .init(tab: $0, apps: [], image: nil) }
-        XCTAssertNotNil(view.middle(ofGroup: group))
-        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
-            let point = view.convert(CGPoint(x: x, y: StripLayout.rowHeight / 2), to: nil)
-            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                                                    eventNumber: 0, clickCount: 1, pressure: 1))
-        }
-        var moves = 0
-        view.onTabsMoved = { moves += 1 }
-        let x = view.middle(of: tabs[1])
-        view.mouseDown(with: try mouse(.leftMouseDown, x))
-        view.mouseUp(with: try mouse(.leftMouseUp, x))
-        XCTAssertEqual(moves, 0)
-        view.mouseDown(with: try mouse(.leftMouseDown, x))
-        view.mouseDragged(with: try mouse(.leftMouseDragged, x + 40))
-        XCTAssertTrue(view.isDragging)
-        XCTAssertEqual(moves, 1)
     }
 }

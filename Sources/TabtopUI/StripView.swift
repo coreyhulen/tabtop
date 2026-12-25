@@ -67,7 +67,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     }
     var onAction: (StripAction) -> Void = { _ in }
     var onNamesDrawn: ([CGRect]) -> Void = { _ in }
-    var onTabsMoved: () -> Void = {}
     private var drawnNames: [CGRect] = []
     var hoverPoint: CGPoint? { didSet { needsDisplay = true } }
 
@@ -569,7 +568,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         drag = current
         followDraggedTab()
         hoverPoint = nil
-        if isDragging { onTabsMoved() }
     }
 
     private func hasLeft(_ drag: Drag) -> Bool {
@@ -622,8 +620,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .plus, .empty: onAction(.secondRowMenu(newTabIn: layout.shown, event))
         }
     }
-
-    func middle(ofGroup id: GroupID) -> CGFloat? { index(ofGroup: id).map { layout.entry($0).midX } }
 
     func middle(of id: TabID) -> CGFloat {
         if id == model.other?.tab.id, let other = layout.other { return other.midX }
