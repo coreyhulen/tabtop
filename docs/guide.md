@@ -200,9 +200,8 @@ Without a name or an icon it shows a dot.
 
 ### Number keys
 
-Hold Option and press a number from 1 to 9 to go to the first tab of that group, counted from the left. Keep Option down and
-press another number to go to that tab in the group: Option down, 1, 2 ends on the second tab of the first group. More
-numbers go to other tabs in the same group. Let go of Option to start over. Any other modifier key you press also starts over.
+Press Option and a number from 1 to 9 to go to the first tab of that group, counted from the left. The numbers go only to groups and
+to tabs outside groups. For the other tabs in a group, use the shortcuts for next and previous, or click them.
 
 - Tabs outside groups take the numbers after the last group, from left to right. Without groups, the numbers are the tabs.
 - A number with no group or tab behind it does nothing.
@@ -210,7 +209,7 @@ numbers go to other tabs in the same group. Let go of Option to start over. Any 
   To get one back, change or clear it in Settings > Shortcuts, or run `tabtop shortcuts clear goTo1`.
 - Some early versions of macOS 15 may refuse shortcuts that use Option alone. `tabtop status` lists any that were refused.
 - A setup file saved by an older Tabtop brings its old keys, Ctrl-Cmd-1 to 8, back with it.
-- In Terminal, use `tabtop group select Work --number 2`.
+- In Terminal, `tabtop group select Work --number 2` still goes to any tab of a group.
 
 ### Learning the shortcuts
 
@@ -218,7 +217,7 @@ When you click a tab, the shortcut that goes to it flashes in the middle of that
 a second. A click on a group shows the group's number. It never takes the keyboard or blocks a click.
 
 - It shows your own shortcuts from Settings > Shortcuts. Other, or the last tab, shows the shortcut for that.
-- Nothing shows when no shortcut goes there, such as past number 9, after you cleared it, or on a display you are not using,
+- Nothing shows when no shortcut goes there, such as for a tab in a group after the first, past number 9, after you cleared it, or on a display you are not using,
   because the numbers count on the display in use.
 - Switching with the keyboard, the `tabtop` command or an AI app shows nothing.
 - With Reduce Motion on in macOS, it appears and disappears without fading.

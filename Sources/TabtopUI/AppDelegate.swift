@@ -28,7 +28,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var dropTarget: DropTarget?
     private var peek: StripPeek?
     private var hotKeys: HotKeys?
-    private var presses = ShortcutPresses()
     private let windowHider = WindowHider()
     private var statusItem: NSStatusItem?
     private var blocker: NSWindow?
@@ -120,7 +119,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
-        let hotKeys = HotKeys { [weak self] in self?.press($0, modifierChanges: $1) }
+        let hotKeys = HotKeys { [weak self] in self?.press($0) }
         self.hotKeys = hotKeys
         registerShortcuts()
         placeStrips()
@@ -561,18 +560,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func click(_ action: Action, on display: DisplayID) {
-        let shortcuts = manager?.desk.shortcuts(for: action, refused: hotKeys?.failed ?? []) ?? []
+        let shortcut = manager?.desk.shortcut(for: action, refused: hotKeys?.failed ?? [])
         shortcutFlash.end()
-        guard perform(action) != nil, !shortcuts.isEmpty else { return }
+        guard perform(action) != nil, let shortcut else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.manager != nil, let screen = self.screen(for: display) else { return }
-            self.shortcutFlash.flash(shortcuts, in: screen.frame)
+            self.shortcutFlash.flash(shortcut, in: screen.frame)
         }
     }
 
-    private func press(_ shortcut: ShortcutAction, modifierChanges: Int) {
+    private func press(_ shortcut: ShortcutAction) {
         guard let manager else { return }
-        if let action = presses.action(for: shortcut, modifierChanges: modifierChanges, on: manager.desk) { perform(action) }
+        if let action = manager.desk.action(for: shortcut) { perform(action) }
     }
 
     private func menuApps(including workspaces: Workspaces) -> [MenuApp] {

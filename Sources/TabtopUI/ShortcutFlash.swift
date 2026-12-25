@@ -34,9 +34,9 @@ final class ShortcutFlash: NSPanel {
         CGRect(x: (screen.midX - size.width / 2).rounded(), y: (screen.midY - size.height / 2).rounded(), width: size.width, height: size.height)
     }
 
-    func flash(_ shortcuts: [Shortcut], in screen: CGRect, for time: Double = visibleTime) {
+    func flash(_ shortcut: Shortcut, in screen: CGRect, for time: Double = visibleTime) {
         pendingEnd?.cancel()
-        keys.shortcuts = shortcuts
+        keys.shortcut = shortcut
         setFrame(Self.frame(keys.fittingSize, in: screen), display: true)
         alphaValue = reducesMotion() ? 1 : 0
         orderFrontRegardless()
@@ -73,7 +73,6 @@ final class ShortcutFlash: NSPanel {
 final class ShortcutKeysView: NSView {
     private struct Piece {
         let text: NSAttributedString
-        let isKey: Bool
         let frame: CGRect
     }
 
@@ -81,31 +80,18 @@ final class ShortcutKeysView: NSView {
     private static let keySize: CGFloat = 80
     private static let gap: CGFloat = 12
 
-    var shortcuts: [Shortcut] = [] { didSet { needsDisplay = true } }
+    var shortcut: Shortcut? { didSet { needsDisplay = true } }
 
     override var isFlipped: Bool { true }
 
-    var steps: [[String]] {
-        shortcuts.enumerated().map { index, shortcut in index == 0 ? shortcut.keys : shortcut.keys.suffix(1) }
-    }
-
     private var pieces: [Piece] {
         var x = Self.margin
-        var pieces: [Piece] = []
-        func add(_ text: String, isKey: Bool) {
-            let text = NSAttributedString(string: text, attributes: [
-                .font: NSFont.systemFont(ofSize: isKey ? 46 : 26, weight: isKey ? .semibold : .regular),
-                .foregroundColor: NSColor.white,
-            ])
-            let width = isKey ? max(text.size().width.rounded(.up) + 36, Self.keySize) : text.size().width.rounded(.up) + 8
-            pieces.append(Piece(text: text, isKey: isKey, frame: CGRect(x: x, y: Self.margin, width: width, height: Self.keySize)))
-            x += width + Self.gap
+        return (shortcut?.keys ?? []).map { key in
+            let text = NSAttributedString(string: key, attributes: [.font: NSFont.systemFont(ofSize: 46, weight: .semibold), .foregroundColor: NSColor.white])
+            let width = max(text.size().width.rounded(.up) + 36, Self.keySize)
+            defer { x += width + Self.gap }
+            return Piece(text: text, frame: CGRect(x: x, y: Self.margin, width: width, height: Self.keySize))
         }
-        for (index, step) in steps.enumerated() {
-            if index > 0 { add("then", isKey: false) }
-            step.forEach { add($0, isKey: true) }
-        }
-        return pieces
     }
 
     override var fittingSize: NSSize {
@@ -116,7 +102,7 @@ final class ShortcutKeysView: NSView {
         NSColor(white: 0, alpha: 0.5).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 28, yRadius: 28).fill()
         for piece in pieces {
-            if piece.isKey { drawKey(piece.frame) }
+            drawKey(piece.frame)
             let size = piece.text.size()
             piece.text.draw(at: CGPoint(x: piece.frame.midX - size.width / 2, y: piece.frame.midY - size.height / 2))
         }

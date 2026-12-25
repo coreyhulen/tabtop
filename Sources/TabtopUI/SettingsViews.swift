@@ -166,7 +166,7 @@ struct ShortcutSettings: View {
                     SectionNote("When you click a tab, its shortcut flashes in the middle of the screen.")
                 }
                 Section {
-                    SectionNote("Option and a number goes to a tab group, counted from the left. Keep Option down and press another number for a tab in it. "
+                    SectionNote("Option and a number goes to a tab group, counted from the left. "
                         + "Tabs outside groups take the numbers after the last group. While Option and a number is set here, it cannot type symbols such as ¡ or ™ in any app.")
                     ForEach(ShortcutAction.allCases, id: \.self) { action in
                         LabeledContent(action.title) {

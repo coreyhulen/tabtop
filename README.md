@@ -103,8 +103,7 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 
 | Keys | Action |
 | --- | --- |
-| Opt-1 to 9 | Go to a tab group, counted from the left |
-| Opt-1 to 9 again, with Opt still down | Go to that tab in the group |
+| Opt-1 to 9 | Go to a tab group, counted from the left, then to the tabs outside groups |
 | Ctrl-Cmd-9 | Other when it shows, else the last tab |
 | Ctrl-Opt-Cmd-Right / Left | Next / previous tab |
 | Ctrl-Cmd-T | New tab |

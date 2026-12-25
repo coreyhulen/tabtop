@@ -8,21 +8,13 @@ import XCTest
 final class ShortcutFlashTests: XCTestCase {
     private let screen = CGRect(x: -30_000, y: -30_000, width: 1512, height: 982)
 
-    private func shortcuts(_ texts: String...) -> [Shortcut] { texts.map { Shortcut(text: $0)! } }
+    private func shortcut(_ text: String) -> Shortcut { Shortcut(text: text)! }
 
     private func wait(_ time: Double) { RunLoop.main.run(until: Date().addingTimeInterval(time)) }
 
-    func testAModifierHeldForBothNumbersIsShownOnce() {
-        let view = ShortcutKeysView()
-        view.shortcuts = shortcuts("opt+1", "opt+2")
-        XCTAssertEqual(view.steps, [["⌥", "1"], ["2"]])
-        view.shortcuts = shortcuts("ctrl+cmd+9")
-        XCTAssertEqual(view.steps, [["⌃", "⌘", "9"]])
-    }
-
     func testItIsLargeAndInTheMiddleOfTheScreen() {
         let view = ShortcutKeysView()
-        view.shortcuts = shortcuts("opt+1", "opt+2")
+        view.shortcut = shortcut("ctrl+opt+cmd+9")
         let frame = ShortcutFlash.frame(view.fittingSize, in: screen)
         XCTAssertEqual(frame.midX, screen.midX, accuracy: 1)
         XCTAssertEqual(frame.midY, screen.midY, accuracy: 1)
@@ -33,7 +25,7 @@ final class ShortcutFlashTests: XCTestCase {
     func testItIsGoneInHalfASecond() {
         let flash = ShortcutFlash()
         flash.reducesMotion = { false }
-        flash.flash(shortcuts("opt+1"), in: screen)
+        flash.flash(shortcut("opt+1"), in: screen)
         XCTAssertTrue(flash.isVisible)
         XCTAssertFalse(flash.isOpaque)
         wait(0.5)
@@ -44,7 +36,7 @@ final class ShortcutFlashTests: XCTestCase {
         for reducesMotion in [false, true] {
             let flash = ShortcutFlash()
             flash.reducesMotion = { reducesMotion }
-            flash.flash(shortcuts("opt+1"), in: screen, for: 0.3)
+            flash.flash(shortcut("opt+1"), in: screen, for: 0.3)
             XCTAssertEqual(flash.alphaValue, reducesMotion ? 1 : 0, accuracy: 0.2)
             XCTAssertTrue(flash.isVisible)
             XCTAssertTrue(flash.ignoresMouseEvents)
@@ -56,8 +48,8 @@ final class ShortcutFlashTests: XCTestCase {
 
     func testASecondFlashGetsItsFullTime() {
         let flash = ShortcutFlash()
-        flash.flash(shortcuts("opt+1"), in: screen, for: 0.2)
-        flash.flash(shortcuts("opt+2"), in: screen, for: 1)
+        flash.flash(shortcut("opt+1"), in: screen, for: 0.2)
+        flash.flash(shortcut("opt+2"), in: screen, for: 1)
         wait(0.7)
         XCTAssertTrue(flash.isVisible)
         flash.end()
@@ -83,11 +75,10 @@ final class ShortcutFlashTests: XCTestCase {
         desk.workspaces.setGroupIcon("🌻", for: group)
         let other = StripModel.Item(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: [], image: nil)
 
-        for (name, clicked) in [("group", tabs[1]), ("loose", tabs[4]), ("other", other.tab.id)] {
+        for (name, clicked) in [("group", tabs[0]), ("loose", tabs[4]), ("other", other.tab.id)] {
             var before = desk
             try before.perform(.selectTab(tabs[3]))
-            let shown = name == "other" ? shortcuts("ctrl+cmd+9") : before.shortcuts(for: .selectTab(clicked))
-            XCTAssertFalse(shown.isEmpty)
+            let shown = name == "other" ? shortcut("ctrl+cmd+9") : try XCTUnwrap(before.shortcut(for: .selectTab(clicked)))
             if name != "other" { try before.perform(.selectTab(clicked)) }
             for dark in [false, true] {
                 let scene = NSView(frame: area)
@@ -102,7 +93,7 @@ final class ShortcutFlashTests: XCTestCase {
                     stripView.model.shown = nil
                 }
                 let keys = ShortcutKeysView()
-                keys.shortcuts = shown
+                keys.shortcut = shown
                 keys.frame = ShortcutFlash.frame(keys.fittingSize, in: area)
                 scene.addSubview(stripView)
                 scene.addSubview(keys)
