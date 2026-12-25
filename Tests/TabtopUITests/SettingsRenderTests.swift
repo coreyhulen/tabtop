@@ -137,7 +137,6 @@ final class SettingsTests: XCTestCase {
         guard case .group(let shown) = trees[0].entries[1] else { return XCTFail("The second entry is not a group") }
         XCTAssertEqual(shown.name, "Work")
         XCTAssertEqual(shown.tabs.map(\.id), [tabs[1], tabs[2]])
-        XCTAssertEqual(shown.tabs.map(\.layout), [.even, .grid])
     }
 
     func testEveryRuleShowsUnderItsTabOrAsFloatingInAnyTab() throws {

@@ -10,7 +10,6 @@ struct LayoutTree: Equatable, Identifiable {
         let name: String
         let icon: String?
         let appIcon: NSImage?
-        let layout: LayoutKind
     }
 
     struct GroupRow: Equatable {
@@ -40,7 +39,7 @@ struct LayoutTree: Equatable, Identifiable {
             var entries: [Entry] = []
             for tab in strip.tabs {
                 let shown = look(tab)
-                let row = TabRow(id: tab.id, name: shown.name, icon: tab.icon, appIcon: shown.icon, layout: workspaces.layout(of: tab.id).kind)
+                let row = TabRow(id: tab.id, name: shown.name, icon: tab.icon, appIcon: shown.icon)
                 guard let group = workspaces.group(of: tab.id) else {
                     entries.append(.tab(row))
                     continue
@@ -115,11 +114,11 @@ struct LayoutTabRow: View {
         HStack(spacing: 8) {
             RowIcon(image: tab.icon.flatMap(ItemLook.image) ?? tab.appIcon)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(tab.name).lineLimit(1).truncationMode(.middle).help(tab.name)
+                Text(tab.name).lineLimit(1).truncationMode(.middle).help(tab.name)
+                if !opens.isEmpty {
+                    Text("Opens here: " + opens.joined(separator: ", "))
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(opens.joined(separator: "\n"))
                 }
-                Text(tab.layout.title + (opens.isEmpty ? "" : " · Opens here: " + opens.joined(separator: ", ")))
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(opens.joined(separator: "\n"))
             }
             Spacer(minLength: 8)
             Button("Edit Layout…") { model.act(.openLayoutEditor(tab.id)) }.accessibilityLabel("Edit the layout of \(tab.name)")

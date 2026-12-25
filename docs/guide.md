@@ -40,8 +40,8 @@ Right-click a tab and choose Edit Layout. It works for any tab, also one that is
 saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
 you press Return or leave the field. Press Esc or close the window when you are finished.
 
-Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows its
-layout and what opens there, and its Edit Layout button opens the editor. Apps that always float but have no tab of their own
+Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows
+what opens there, and its Edit Layout button opens the editor. Apps that always float but have no tab of their own
 are listed below, where you can remove that rule. The layout and gaps new tabs start with are in Settings > General, under
 "Defaults for New Tabs".
 
