@@ -65,7 +65,6 @@ final class SettingsTests: XCTestCase {
             for member in members { try! desk.perform(.joinGroup(tabs[member], group)) }
             try! desk.perform(.renameGroup(group, name))
         }
-        try! desk.perform(.colorTab(tabs[0], TabColor.allCases[0]))
         try! desk.perform(.setLayout(tabs[1], .grid))
         try! desk.perform(.floatRule(.all("app13"), true))
         try! desk.perform(.unassignApp("app13"))
@@ -138,9 +137,6 @@ final class SettingsTests: XCTestCase {
         guard case .group(let shown) = trees[0].entries[1] else { return XCTFail("The second entry is not a group") }
         XCTAssertEqual(shown.name, "Work")
         XCTAssertEqual(shown.tabs.map(\.id), [tabs[1], tabs[2]])
-        XCTAssertEqual(shown.tabs.map(\.layout), [.even, .grid])
-        try desk.perform(.collapseGroup(group.id, true))
-        XCTAssertEqual(Self.trees(desk.workspaces)[0].entries.map(\.id), [tabs[0], group.id, tabs[3]])
     }
 
     func testEveryRuleShowsUnderItsTabOrAsFloatingInAnyTab() throws {
@@ -244,7 +240,7 @@ final class SettingsTests: XCTestCase {
         func icon(_ app: String) -> NSImage { NSWorkspace.shared.icon(forFile: app == "Safari" ? "/Applications/Safari.app" : "/System/Applications/\(app).app") }
         let looks = Dictionary(uniqueKeysWithValues: (setup.map(\.app) + ["Calendar"]).map { ($0, AppLook(name: $0, icon: icon($0))) })
         let displays = LayoutTree.all(in: desk.workspaces, displayName: { _ in "Display" }, look: { tab in (tab.name, icon(setup[tabs.firstIndex(of: tab.id)!].app)) })
-        let model = SettingsModel(state: SettingsState(settings: desk.workspaces.settings, rules: desk.workspaces.rules, displays: displays, looks: looks),
+        let model = SettingsModel(state: SettingsState(settings: desk.workspaces.settings, rules: desk.rulesFromLeftToRight, displays: displays, looks: looks),
                                   loginStatus: { .on }, commandStatus: { .missing }, hasAccess: true, accepts: { _ in true }, taken: { [] }) { _ in ActionResult() }
         for dark in [false, true] {
             let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { nil }, save: { _ in })) {}

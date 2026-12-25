@@ -53,13 +53,13 @@ enum AITools {
         lookUp,
         ApplyLayout.tool,
         operations("edit_tabs", "Make and change tabs", "Make, switch to, rename, restyle, move or reopen one tab. Use apply_layout to arrange several at once.", [
-            "tab new", "tab select", "tab next", "tab previous", "tab rename", "tab use-app-names", "tab color", "tab icon", "tab move", "tab duplicate", "tab send", "tab reopen",
+            "tab new", "tab select", "tab next", "tab previous", "tab rename", "tab use-app-names", "tab icon", "tab move", "tab duplicate", "tab send", "tab reopen",
         ]),
         operations("close_tabs", "Close tabs", "Close tabs or a group. Their windows stay open and move to the nearest tab. Rules that open apps in a closed tab are removed with it.", [
             "tab close", "tab close-others", "tab close-right", "group close",
         ], removesThings: true, mustName: ["tab", "group"]),
         operations("edit_groups", "Make and change tab groups", "Make a group of tabs, or change one.", [
-            "group new", "group new-with-tab", "group add", "group remove", "group new-tab", "group rename", "group color", "group icon", "group select", "group collapse", "group expand", "group move",
+            "group new", "group new-with-tab", "group add", "group remove", "group new-tab", "group rename", "group icon", "group select", "group move",
             "group send", "group ungroup",
         ]),
         operations("edit_windows", "Move and arrange windows", """
@@ -122,7 +122,7 @@ enum AITools {
         let protected = ["open-at-login", "check-for-updates", "include-pre-releases", "hide-names-from-viewers", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
-            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. auto-collapse-groups collapses a tab group when the person switches to a tab outside it. flash-shortcuts briefly shows the keyboard shortcut for a tab the person clicks. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. include-pre-releases lets update checks offer versions that are less tested. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
+            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. flash-shortcuts briefly shows the keyboard shortcut for a tab the person clicks. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. include-pre-releases lets update checks offer versions that are less tested. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
             """, isRepeatable: true,
                       input: Schema.object(["name": Schema.choice(Call.settingNames, "The setting."), "value": Schema.value(["string", "number", "boolean"], "The new value.")], required: ["name", "value"]),
                       actions: [.change, .openAtLogin], commands: ["settings set"], shows: [.settings]) { run in

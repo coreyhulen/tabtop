@@ -19,15 +19,19 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
 
 It has Edit Layout, "Bring to Front" with the tab's windows, and the items for tab groups. For the rest:
 
-- New tab: the + on the strip, or Ctrl-Cmd-T.
+- New tab: the + in the top row has a menu with New Tab, which makes a tab outside groups, and New Tab Group. The + in the second row
+  makes a tab in the group shown there. Ctrl-Cmd-T
+  adds to the group you are in, or outside groups if you are in none or in Other.
 - Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
+  The second one closes only tabs in the same group, or only tabs outside groups.
 - Move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
 - Duplicate a tab: `tabtop tab duplicate`.
 
 ## The strip's right-click menu
 
-Right-click an empty part of the strip for New Tab, New Tab Group and Settings. New Tab Group makes a tab in a new group and
-lets you type the group's name. The command is `tabtop group new-with-tab --select`. To reopen a closed tab, press
+Right-click an empty part of the top row for New Tab, New Tab Group and Settings, or of the second row for New Tab and Settings.
+New Tab goes in the row you clicked, or in the top row while the second is empty. New Tab Group makes a tab in a new
+group and lets you type the group's name. The command is `tabtop group new-with-tab --select`. To reopen a closed tab, press
 Ctrl-Shift-Cmd-T or run `tabtop tab reopen`. To quit, use the menu bar icon.
 
 ## The layout editor
@@ -36,15 +40,15 @@ Right-click a tab and choose Edit Layout. It works for any tab, also one that is
 saved as you make it, and if the tab is showing, its windows move right away. A drag is saved when you let go, and the name when
 you press Return or leave the field. Press Esc or close the window when you are finished.
 
-Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows its
-layout and what opens there, and its Edit Layout button opens the editor. Apps that always float but have no tab of their own
-are listed below, where you can remove that rule. The layout and gaps new tabs start with are in Settings > General, under
-"Defaults for New Tabs".
+Settings > Layout lists your tab groups with their tabs, and the tabs outside groups, in the order of the strip. Each tab shows
+the apps that open there, from left to right, such as "Mail (window 1)", and its Edit Layout button opens the editor.
+Apps that always float but have no tab of their own are listed below, where you can remove that rule. The layout and gaps new
+tabs start with are in Settings > General, under "Defaults for New Tabs".
 
 Cmd-Z takes back one change at a time, up to the last 100 since you opened the editor. `tabtop layout undo` does the same.
 If something else changed the setup since, such as a command, it does nothing, because it would lose that change too.
 
-- The top row has the tab's icon, color and name. Leave the name empty to name the tab after its apps.
+- The top row has the tab's icon and name. Leave the name empty to name the tab after its apps.
 - Click a picture to pick a layout: even columns (up to four), 50/50, 33/67, 67/33, 33/33/33, 50/25/25, 25/50/25, 25/25/50,
   three equal columns with the right or the left one split into top and bottom,
   a grid, one large with two beside it, two rows, or free.
@@ -108,8 +112,10 @@ Shortcuts work in both.
 ## Dragging windows
 
 - Onto a tab: moves the window there. You stay where you are. It changes no rule.
-- Between two tabs: makes a tab for it there. A line shows the place, in the group's color if it will join a group.
-- Onto +, or the empty part of the strip to the right of it: makes a tab for it at the end.
+- Between two tabs: makes a tab for it there. A line shows the place.
+- Onto the + in either row, or the empty part to the right of it: makes a tab for it at the end of that row.
+- Onto a group in the top row: moves the window to the tab you last used in it. Hold it there for a third of a second and the
+  second row shows that group's tabs, so you can drop the window on one of them or between two.
 - Onto Other: Tabtop stops arranging it.
 - A floating window held near the top of the tab, or over the tab you are on, for a third of a second shows where it will
   go in the layout. Release to put it there.
@@ -125,7 +131,7 @@ The first rule that fits decides:
    frees its number, and no other window is renumbered or moved.
 3. An all-windows rule for the app.
 4. An app that has only window rules opens further windows in the current tab.
-5. Apps with no rule open in Other, at the right end of the strip. Other shows only while it holds a window.
+5. Apps with no rule open in Other, at the right end of the top row. Other shows only while it holds a window.
 
 Other works as if Tabtop were not there. Its windows have no layout, no menu and no floating. Tabtop only hides
 and shows them, and moves a window down when its title bar is under the strip.
@@ -168,58 +174,50 @@ Tabtop waits about a second after such an app launches, so its windows are match
 
 ## Tab groups
 
-Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the strip for
-New Tab Group. A group has a name, a color and a line under its tabs. The line goes up and around the tab you are in, as in
-Chrome. A new group gets a random emoji as its icon. Pick another, or No Icon, in its right-click menu. Without a name or an icon it shows a dot.
+The strip has two rows of the same height. The top row holds your tab groups and the tabs that are in no group, in any order you
+like, with Other at the right end. The second row holds the tabs of one group, each with its own layout. A gray
+line around the group you see joins it to its tabs.
 
-- The chip shows the whole name when the strip has room. With many tabs open, the longest names are shortened first.
-- Click the chip to open the group and go to its first tab, or run `tabtop group select`. Click it again on the first tab
-  to close the group. Closing the group you are in goes to the nearest tab outside it. If there is none, the group stays
-  open.
-- To close or open a group without going to its first tab, right-click the chip and choose Collapse Group or Expand Group.
-- Anything that switches to a tab in a closed group opens the group.
-- Switching to a tab outside a group closes the group you leave, however you switch. It stays open if it holds the
-  display's only open tabs. To keep groups open, turn off "Collapse a tab group when you leave it" in Settings > General,
-  or run `tabtop settings set auto-collapse-groups off`.
-- Drag tabs in and out, or drag the chip to move the whole group. A group's only tab takes the group with it. Use
-  "Remove from Group" to take it out.
-- Hold a tab over a closed group for a third of a second and the group opens, so you can place the tab where you want in it.
-  Dragging past a closed group leaves it closed. An opened group stays open until you let go, and then closes again if you did
-  not put the tab in it.
-- A window dropped on a closed group goes to the tab you last used in it.
-- Tabs take an icon and a color in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
-  and emoji. "Custom Color…" opens the macOS color panel, and the strip follows as you pick. The last six custom colors
-  stay in the menu. Where a color would be hard to see on the strip, its lines and icons are drawn darker or lighter.
-- The built-in colors are olive, coyote, steel, rust, ranger, sand, dusk, blaze, earth and gunmetal. Names from older
-  versions still work in saved tabs, setup files and commands: green is now olive, yellow is coyote, blue is steel, red is
-  rust, cyan is ranger, purple is dusk, pink is blaze and gray is gunmetal.
-- Right-click the chip to rename, color, move, ungroup or close the group. Closing moves its windows to the nearest tab
+Right-click a tab for "Add Tab to New Group" or "Add Tab to Group", or an empty part of the top row for New Tab Group.
+A group has a name and an icon. A new group gets a random emoji. Pick another, or No Icon, in its right-click menu.
+Without a name or an icon it shows a dot.
+
+- Click a group to go to its first tab, or run `tabtop group select`. The second row always follows the tab you are in, however
+  you got there. It is empty while you are in a tab outside groups or in Other.
+- Drag a tab along its row to reorder it. Drop it on a group in the top row to add it at the end of that group, or anywhere else in
+  the top row to take it out of its group. A tab from the top row can also go straight to a place in the second row.
+- Hold a tab over a group for a third of a second and the second row shows that group's tabs, so you can place the tab where you want.
+- Drag a group along the top row to move it, also past tabs. When its last tab leaves, the group is gone.
+- The top row shows whole names while it has room. Then the longest are shortened first.
+- Tabs take an icon in the layout editor, and groups in their right-click menu. "More Icons…" searches all of Apple's symbols
+  and emoji.
+- Tabs and groups have no colors. Colors in saved tabs and setup files from older versions are ignored.
+- Right-click a group to rename, ungroup or close it. Closing moves its windows to the nearest tab
   outside it. No app quits.
-- The shortcuts for next, previous, last and sending a window count and visit only the tabs you can see. The new tab shortcut adds to the group you are in. The + button
-  never does.
+- The shortcuts for next, previous and last go through every tab, also those in other groups. Sending a window to a number counts the tabs
+  of the group you are in. If you are in none, it counts the top row, where a group stands for the tab you last used in it.
+- A setup file from an older version still loads. Groups no longer collapse, so what it says about that is ignored.
 
 ### Number keys
 
-Hold Option and press a number from 1 to 9 to go to the first tab of that group, counted from the left. Keep Option down and
-press another number to go to that tab in the group: Option down, 1, 2 ends on the second tab of the first group. More
-numbers go to other tabs in the same group. Let go of Option to start over. Any other modifier key you press also starts over.
+Press Option and a number from 1 to 9 to go to the first tab of that group, counted from the left. The numbers go only to groups and
+to tabs outside groups. For the other tabs in a group, use the shortcuts for next and previous, or click them.
 
-- Closed groups count too, and open when you go to them.
 - Tabs outside groups take the numbers after the last group, from left to right. Without groups, the numbers are the tabs.
 - A number with no group or tab behind it does nothing.
 - While these shortcuts are set, Option and a number no longer types symbols such as ¡, ™ and £, or reaches the app you are in.
   To get one back, change or clear it in Settings > Shortcuts, or run `tabtop shortcuts clear goTo1`.
 - Some early versions of macOS 15 may refuse shortcuts that use Option alone. `tabtop status` lists any that were refused.
 - A setup file saved by an older Tabtop brings its old keys, Ctrl-Cmd-1 to 8, back with it.
-- In Terminal, use `tabtop group select Work --number 2`.
+- In Terminal, `tabtop group select Work --number 2` still goes to any tab of a group.
 
 ### Learning the shortcuts
 
-When you click a tab, the shortcut that goes to it shows under it for about a second and a half. A click on a group's chip
-shows the group's number. It never takes the keyboard or blocks a click, and it goes away early if you switch again.
+When you click a tab, the shortcut that goes to it flashes in the middle of that screen, large and see-through, for less than half
+a second. A click on a group shows the group's number. It never takes the keyboard or blocks a click.
 
 - It shows your own shortcuts from Settings > Shortcuts. Other, or the last tab, shows the shortcut for that.
-- Nothing shows when no shortcut goes there, such as past number 9, after you cleared it, or on a display you are not using,
+- Nothing shows when no shortcut goes there, such as for a tab in a group after the first, past number 9, after you cleared it, or on a display you are not using,
   because the numbers count on the display in use.
 - Switching with the keyboard, the `tabtop` command or an AI app shows nothing.
 - With Reduce Motion on in macOS, it appears and disappears without fading.
@@ -239,7 +237,7 @@ and other windows are left out. `tabtop settings set hide-names-from-viewers off
 
 - It covers the names all the time, not only while something records, so screenshots have the gray boxes too. Turn it off to
   take a picture of Tabtop.
-- App icons, tab icons, emoji and colors stay visible, and so does everything in other apps, such as their window titles or a
+- App icons, tab icons and emoji stay visible, and so does everything in other apps, such as their window titles or a
   terminal that shows `tabtop tab list`.
 - macOS has no official way to hide only part of a window, so this uses a private call. It was tested on macOS 15.7 with
   Tabtop's own test windows. Make a short test recording with the app you share with before you rely on it, and again after
@@ -267,7 +265,7 @@ anything by itself. When there is an update, the menu bar icon offers it too.
 Settings > General has Export and Import. `tabtop config export` and `config import` do the same, and so do the MCP tools
 `export_setup` and `import_setup`.
 
-- The file holds tabs, groups, icons, colors, layouts, app rules, shortcuts and settings, including the text you typed in
+- The file holds tabs, groups, icons, layouts, app rules, shortcuts and settings, including the text you typed in
   title rules. It never holds window titles, window places or the switches for AI apps.
 - Import checks the whole file first and shows what would be added, changed and removed, and what does not fit this Mac. A
   file that is damaged, from a newer version or not a Tabtop setup changes nothing.

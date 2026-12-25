@@ -38,7 +38,7 @@ final class OtherIsUnmanagedTests: DeskTestCase {
 
     func testAWindowUnderTheStripMovesDownWithoutShrinking() {
         let (mac, _) = showingOther([CGRect(x: 0, y: 30, width: 900, height: 600), big])
-        XCTAssertEqual(mac.frames[1], CGRect(x: 0, y: 51, width: 900, height: 600))
+        XCTAssertEqual(mac.frames[1], CGRect(x: 0, y: external.usable.minY, width: 900, height: 600))
         XCTAssertEqual(mac.frames[2], external.usable)
     }
 
@@ -118,6 +118,38 @@ final class FloatRuleTests: DeskTestCase {
         desk.setFloating(2, false)
         mac.run(&desk, now: 3)
         XCTAssertEqual(mac.frames[2]?.width, 1280)
+    }
+
+    func testPlacesSavedUnderTheOneRowStripMoveClearOfTheSecondRow() throws {
+        let oneRow = DisplayArea(id: external.id, bounds: external.bounds, usable: CGRect(x: 0, y: 51, width: 2560, height: 1389))
+        let high = CGRect(x: 500, y: 51, width: 700, height: 500)
+        let mac = FakeMac([oneRow])
+        mac.add(1, "a", small)
+        mac.add(2, "parallels", small)
+        var desk = start(mac, [oneRow])
+        desk.setLayout(.even, of: desk.active())
+        desk.setFloating(1, true)
+        desk.assignApp("parallels", to: desk.active())
+        desk.setFloats(.all("parallels"), true)
+        mac.run(&desk, now: 1)
+        for id: WindowID in [1, 2] { mac.frames[id] = high.offsetBy(dx: CGFloat(id) * 100, dy: 0) }
+        _ = observe(&desk, mac, byUser: true, now: 2)
+        mac.run(&desk, focusing: false, now: 2)
+        XCTAssertEqual(desk.records[1]?.home.minY, 51)
+        mac.frames[2] = nil
+        _ = desk.remove([2], now: 3)
+        let saved = try JSONDecoder().decode(SavedDesk.self, from: JSONEncoder().encode(desk.saved))
+
+        var again = start(mac, [external], saved: saved)
+        mac.add(22, "parallels", small)
+        _ = observe(&again, mac, .opened, now: 40)
+        mac.run(&again, now: 40)
+        for id: WindowID in [1, 22] {
+            XCTAssertEqual(mac.frames[id]?.minY, external.usable.minY, "\(id)")
+            XCTAssertEqual(mac.frames[id]?.size, high.size, "\(id)")
+        }
+        XCTAssertEqual(mac.frames[22]?.minX, 700)
+        check(again, mac)
     }
 
     func testAlwaysFloatSurvivesRestartsAtTheLastPlace() throws {
@@ -318,9 +350,11 @@ final class WindowDragTests: DeskTestCase {
 
     private func strip(_ display: DisplayArea = DisplayArea(bounds: .zero, usable: .zero), _ x: (StripLayout) -> CGFloat) -> CGPoint {
         let area = display.bounds == .zero ? external : display
-        let layout = StripLayout(width: area.bounds.width, count: desk.workspaces.strip(on: area.id)!.tabs.count,
-                                 hasOther: desk.workspaces.showsOther(on: area.id))
-        return CGPoint(x: area.bounds.minX + x(layout), y: area.usable.minY - 10)
+        return CGPoint(x: area.bounds.minX + x(desk.stripLayout(on: area)), y: area.usable.minY - 10 - StripLayout.rowHeight)
+    }
+
+    private func end(of display: DisplayID = "ext") -> DropTarget {
+        .newTab(display, at: TabSpot(index: desk.workspaces.strip(on: display)!.tabs.count))
     }
 
     private func target(_ window: WindowID, _ point: CGPoint, after wait: TimeInterval = 0) -> WindowDrag {
@@ -332,7 +366,7 @@ final class WindowDragTests: DeskTestCase {
 
     func testDroppingOnATabMovesTheWindowAndStaysHere() {
         for (window, floats) in [(WindowID(1), false), (3, true)] {
-            let drag = target(window, strip { $0.tab(1).midX })
+            let drag = target(window, strip { $0.entry(1).midX })
             XCTAssertEqual(drag.target, .tab(second))
             mac.frames[window]!.origin = CGPoint(x: 900, y: 60)
             XCTAssertTrue(desk.drop(window, on: drag.target!))
@@ -349,8 +383,8 @@ final class WindowDragTests: DeskTestCase {
     func testPlusMakesATabAndIconsDoNothing() {
         XCTAssertNil(target(1, strip { $0.desktop.midX }).target)
         XCTAssertNil(target(1, strip { $0.settings.midX }).target)
-        let drag = target(1, strip { $0.plus.midX })
-        XCTAssertEqual(drag.target, .newTab("ext"))
+        let drag = target(1, strip { $0.topPlus.midX })
+        XCTAssertEqual(drag.target, end())
         desk.drop(1, on: drag.target!)
         XCTAssertEqual(desk.workspaces.strip(on: "ext")!.tabs.count, 3)
         XCTAssertEqual(desk.active(), tab)
@@ -360,10 +394,10 @@ final class WindowDragTests: DeskTestCase {
     func testTheEmptyStripRightOfPlusMakesATabAtTheEndAndStaysHere() {
         for (window, floats) in [(WindowID(1), false), (3, true)] {
             for wait in [0, 0.5] {
-                XCTAssertEqual(target(window, strip { $0.plus.maxX + 6 }, after: wait).target, .newTab("ext"))
-                XCTAssertEqual(target(window, strip { $0.settingsArea.minX - 1 }, after: wait).target, .newTab("ext"))
+                XCTAssertEqual(target(window, strip { $0.topPlus.maxX + 6 }, after: wait).target, end())
+                XCTAssertEqual(target(window, strip { $0.settingsArea.minX - 1 }, after: wait).target, end())
             }
-            let drag = target(window, strip { ($0.plus.maxX + $0.settingsArea.minX) / 2 })
+            let drag = target(window, strip { ($0.topPlus.maxX + $0.settingsArea.minX) / 2 })
             XCTAssertTrue(desk.drop(window, on: drag.target!))
             mac.run(&desk, now: 6)
             XCTAssertEqual(desk.active(), tab)
@@ -377,7 +411,7 @@ final class WindowDragTests: DeskTestCase {
 
     func testTheEmptyStripOfAnotherDisplayMakesATabThere() {
         let drag = target(1, strip(laptopRight) { $0.settingsArea.minX - 1 })
-        XCTAssertEqual(drag.target, .newTab("lap"))
+        XCTAssertEqual(drag.target, end(of: "lap"))
         desk.drop(1, on: drag.target!)
         mac.run(&desk, now: 6)
         XCTAssertEqual(desk.workspaces.windows[1], desk.workspaces.strip(on: "lap")!.tabs.last!.id)
@@ -385,12 +419,12 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testDroppingBetweenTabsMakesATabThere() {
-        for x in [strip { $0.tab(0).maxX - 4 }, strip { $0.tab(1).minX + 4 }] {
+        for x in [strip { $0.entry(0).maxX - 4 }, strip { $0.entry(1).minX + 4 }] {
             let drag = target(3, x)
             XCTAssertEqual(drag.target, .newTab("ext", at: TabSpot(index: 1)))
         }
-        XCTAssertEqual(target(3, strip { $0.tab(0).minX + 2 }).target, .newTab("ext", at: TabSpot(index: 0)))
-        XCTAssertEqual(target(3, strip { $0.tab(1).maxX - 2 }).target, .newTab("ext", at: TabSpot(index: 2)))
+        XCTAssertEqual(target(3, strip { $0.entry(0).minX + 2 }).target, .newTab("ext", at: TabSpot(index: 0)))
+        XCTAssertEqual(target(3, strip { $0.entry(1).maxX - 2 }).target, .newTab("ext", at: TabSpot(index: 2)))
         XCTAssertTrue(desk.drop(3, on: .newTab("ext", at: TabSpot(index: 1))))
         mac.run(&desk, now: 6)
         let tabs = desk.workspaces.strip(on: "ext")!.tabs.map(\.id)
@@ -403,12 +437,12 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTheGapSticksDuringADrag() {
-        var drag = target(3, strip { $0.tab(1).minX + 2 })
-        drag.update(pointer: strip { $0.tab(1).minX + $0.gapReach + 2 }, desk: desk, now: 6)
+        var drag = target(3, strip { $0.entry(1).minX + 2 })
+        drag.update(pointer: strip { $0.entry(1).minX + TabLook(width: $0.topTabWidth).gapReach + 2 }, desk: desk, now: 6)
         XCTAssertEqual(drag.target, .newTab("ext", at: TabSpot(index: 1)))
-        drag.update(pointer: strip { $0.tab(1).midX }, desk: desk, now: 7)
+        drag.update(pointer: strip { $0.entry(1).midX }, desk: desk, now: 7)
         XCTAssertEqual(drag.target, .tab(second))
-        drag.update(pointer: strip { $0.tab(1).minX + $0.gapReach + 2 }, desk: desk, now: 8)
+        drag.update(pointer: strip { $0.entry(1).minX + TabLook(width: $0.topTabWidth).gapReach + 2 }, desk: desk, now: 8)
         XCTAssertEqual(drag.target, .tab(second))
     }
 
@@ -426,7 +460,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testDroppingBetweenTabsOnAnotherDisplay() {
-        let drag = target(1, strip(laptopRight) { $0.tab(0).minX + 2 })
+        let drag = target(1, strip(laptopRight) { $0.entry(0).minX + 2 })
         XCTAssertEqual(drag.target, .newTab("lap", at: TabSpot(index: 0)))
         desk.drop(1, on: drag.target!)
         mac.run(&desk, now: 6)
@@ -483,7 +517,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTheCurrentTabAlsoDocks() {
-        let point = strip { $0.tab(0).midX }
+        let point = strip { $0.entry(0).midX }
         if case .dock = target(3, point, after: 0.5).target {} else { XCTFail("\(point)") }
         XCTAssertNil(target(1, point, after: 0.5).target)
     }
@@ -510,7 +544,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testAcrossDisplays() {
-        let point = strip(laptopRight) { $0.tab(0).midX }
+        let point = strip(laptopRight) { $0.entry(0).midX }
         let there = desk.active(on: "lap")
         XCTAssertEqual(target(1, point).target, .tab(there))
         desk.drop(1, on: .tab(there))
@@ -528,7 +562,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTabWindowOrDisplayGoneMidDrag() {
-        let drag = target(1, strip { $0.tab(1).midX })
+        let drag = target(1, strip { $0.entry(1).midX })
         desk.workspaces.close(second)
         let before = desk.workspaces.windows
         XCTAssertFalse(desk.drop(1, on: drag.target!))
@@ -541,8 +575,8 @@ final class WindowDragTests: DeskTestCase {
         XCTAssertNil(far.target)
 
         _ = desk.remove([1], now: 7)
-        XCTAssertFalse(desk.drop(1, on: .newTab("ext")))
-        XCTAssertNil(target(1, strip { $0.plus.midX }).target)
+        XCTAssertFalse(desk.drop(1, on: end()))
+        XCTAssertNil(target(1, strip { $0.topPlus.midX }).target)
     }
 
     func testOnlyAMoveStartsADrag() {
@@ -568,7 +602,7 @@ final class PreferencesTests: DeskTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data("{}".utf8)), Preferences())
 
         desk.changeSettings {
-            $0.autoCollapsesGroups = false
+            $0.flashesShortcuts = false
             $0.defaultLayout = .grid
             $0.shortcuts.clear(.float)
         }

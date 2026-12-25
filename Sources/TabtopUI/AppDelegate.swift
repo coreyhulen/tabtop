@@ -16,7 +16,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var settingsWindow: SettingsWindow?
     private var iconPicker: IconPicker?
     private var layoutEditor: LayoutEditor?
-    private let colorPicker = ColorPicker()
     private var isSwitchingPicker = false
     private var controlServer: ControlServer?
     private var controlFeed: ChangeFeed?
@@ -26,10 +25,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private let updater = Updater(version: AppInfo.version, app: Bundle.main.bundleURL, restart: Outside.restart)
     private var dockPreview: DockPreview?
     private lazy var shortcutFlash = ShortcutFlash()
-    private var flashed: Flashed?
     private var dropTarget: DropTarget?
+    private var peek: StripPeek?
     private var hotKeys: HotKeys?
-    private var presses = ShortcutPresses()
     private let windowHider = WindowHider()
     private var statusItem: NSStatusItem?
     private var blocker: NSWindow?
@@ -37,12 +35,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var signals: [DispatchSourceSignal] = []
     private var saveFailed = false
     private var lookedUp: [String: (name: String, icon: NSImage?)] = [:]
-
-    private struct Flashed {
-        let tab: TabID
-        let display: DisplayID
-        let middle: (StripView) -> CGFloat?
-    }
 
     private enum Blocker { case permission, aeroSpace }
 
@@ -121,13 +113,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
         manager.onEmptyTab = { [weak self] in self?.showPicker(for: $0) }
-        manager.onDrag = { [weak self] in self?.showDrag($0, $1) }
+        manager.onDrag = { [weak self] in self?.showDrag($0) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
-            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.colorPicker.isKey
+            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
-        let hotKeys = HotKeys { [weak self] in self?.press($0, modifierChanges: $1) }
+        let hotKeys = HotKeys { [weak self] in self?.press($0) }
         self.hotKeys = hotKeys
         registerShortcuts()
         placeStrips()
@@ -172,12 +164,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
     }
 
-    private func showDrag(_ target: DropTarget?, _ preview: CGRect?) {
-        if dropTarget != target {
-            dropTarget = target
+    private func showDrag(_ drag: WindowDrag?) {
+        if dropTarget != drag?.target || peek != drag?.peek {
+            dropTarget = drag?.target
+            peek = drag?.peek
             updateStrips()
         }
-        guard let preview else {
+        guard let preview = drag?.preview else {
             dockPreview?.orderOut(nil)
             return
         }
@@ -189,12 +182,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func settingsState() -> SettingsState {
-        guard let workspaces = manager?.desk.workspaces else { return SettingsState() }
+        guard let desk = manager?.desk else { return SettingsState() }
+        let workspaces = desk.workspaces
         let displays = LayoutTree.all(in: workspaces, displayName: { screen(for: $0)?.localizedName ?? "Display" }, look: { tab in
             let item = item(for: tab)
             return (tab.hasOwnName ? tab.name : TabName.full(item.apps), item.image)
         })
-        let rules = workspaces.rules
+        let rules = desk.rulesFromLeftToRight
         let looks = rules.reduce(into: [String: AppLook]()) { looks, row in
             let found = look(of: row.rule.bundleID)
             looks[row.rule.bundleID] = AppLook(name: found.name, icon: found.icon)
@@ -310,15 +304,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         model.tabTitle = { [weak self] in self?.title(of: $0) ?? $0.name }
         model.readTitles = { [weak self, weak model] ids in self?.manager?.readTitles(of: ids) { model?.setTitle($1, of: $0) } }
         model.pickIcon = { [weak self] in self?.pickIcon(current: $0, on: self?.display(of: tab), pick: $1) }
-        model.pickColor = { [weak self] in self?.pickColor(current: $0, on: self?.display(of: tab), change: $1) { self?.manager?.restyle(.rememberColor($0)) } }
-        model.onSave = { [weak self] in self?.save($0, step: $1) }
+        model.onSave = { [weak self] in self?.save($0) }
         model.onUndo = { [weak self] in self?.perform(.undoLayoutEdit) }
         let editor = LayoutEditor(model: model) { [weak self] in
             guard let self else { return }
-            self.replacePicker {
-                self.iconPicker?.close()
-                self.colorPicker.close()
-            }
+            self.replacePicker { self.iconPicker?.close() }
             let closed = self.layoutEditor
             self.layoutEditor = nil
             DispatchQueue.main.async { withExtendedLifetime(closed) {} }
@@ -354,31 +344,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if layoutEditor.model.display != shownOn { placeEditor() }
     }
 
-    private func save(_ draft: LayoutDraft, step: UUID?) {
+    private func save(_ draft: LayoutDraft) {
         guard let manager, let layoutEditor else { return }
         let before = manager.desk
         let (next, actions) = draft.applied(to: before)
         guard !actions.isEmpty else { return }
-        if actions.allSatisfy({ [.renameTab, .colorTab, .iconTab].contains($0.kind) }) {
+        if actions.allSatisfy({ [.renameTab, .iconTab].contains($0.kind) }) {
             actions.forEach(manager.restyle)
         } else {
             manager.adopt(next, after: actions, trigger: "edit layout", focusing: .never)
         }
-        layoutEditor.model.record(from: before, step: step)
+        layoutEditor.model.record(from: before)
     }
 
     private func pickIcon(current: String?, on display: DisplayID?, pick: @escaping (String) -> Void) {
-        replacePicker(colorPicker.close)
         let picker = iconPicker ?? IconPicker()
         iconPicker = picker
         picker.choose(current: current, on: display.flatMap(screen), onClose: { [weak self] in self?.giveFocusBack() }, pick: pick)
-    }
-
-    private func pickColor(current: TabColor?, on display: DisplayID?, change: @escaping (TabColor) -> Void, done: @escaping (TabColor) -> Void) {
-        replacePicker { iconPicker?.close() }
-        colorPicker.onClose = { [weak self] in self?.giveFocusBack() }
-        colorPicker.begin(from: current, change: change) { if let last = $0 { done(last) } }
-        colorPicker.show(near: NSEvent.mouseLocation, in: display.flatMap(screen)?.area(below: StripLayout.compactHeight))
     }
 
     static func editingMenu() -> NSMenu {
@@ -408,9 +390,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         settingsWindow?.close()
         layoutEditor?.close()
         iconPicker?.close()
-        colorPicker.close()
         hotKeys = nil
-        endFlash()
+        shortcutFlash.end()
         picker?.orderOut(nil)
         watchPointer(false)
         stripReveal = StripReveal()
@@ -458,7 +439,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let panel = panels[display.id] ?? StripPanel(frame: DisplayArea.topLeftOrigin(fromAppKit: frame, primaryHeight: primaryHeight))
             panels[display.id] = panel
             panel.strip.onAction = { [weak self] in self?.perform($0, on: display.id) }
-            panel.strip.onTabsMoved = { [weak self] in self?.followFlashedTab() }
         }
         followNameSetting()
         showOrHideStrips()
@@ -507,8 +487,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     private func openMenu(_ menu: NSMenu, _ event: NSEvent, for strip: StripView, on display: DisplayID) {
+        whileMenuIsOpen(on: display) { NSMenu.popUpContextMenu(menu, with: event, for: strip) }
+    }
+
+    private func whileMenuIsOpen(on display: DisplayID, _ track: () -> Void) {
         displayWithOpenMenu = display
-        NSMenu.popUpContextMenu(menu, with: event, for: strip)
+        track()
         displayWithOpenMenu = nil
         showOrHideStrips()
     }
@@ -517,17 +501,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         guard let manager else { return }
         for strip in manager.desk.workspaces.strips {
             let workspaces = manager.desk.workspaces
-            let other = workspaces.showsOther(on: strip.display) ? workspaces.other(on: strip.display) : nil
-            panels[strip.display]?.show(StripModel(
-                items: strip.tabs.map(item), groups: workspaces.stripGroups(on: strip.display), activeIndex: strip.activeIndex, other: other.map(item),
-                isOtherActive: other?.id == strip.activeID, showsDesktop: workspaces.desktops.contains(strip.display),
-                dropTarget: dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }))
+            let target = dropTarget.flatMap { isShown($0, on: strip.display, workspaces) ? $0 : nil }
+            panels[strip.display]?.show(StripModel(strip, in: workspaces, dropTarget: target, peek: peek, item: item))
         }
         showOrHideStrips()
         updateSettings()
         updateEditor()
         windowHider.hideShownWindows()
-        followFlashedTab()
         CATransaction.flush()
     }
 
@@ -560,52 +540,38 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private func perform(_ action: StripAction, on display: DisplayID) {
         guard let manager else { return }
         switch action {
-        case .select(let id): click(.selectTab(id), on: display) { $0.middle(of: id) }
+        case .select(let id): click(.selectTab(id), on: display)
         case .close(let id): perform(.closeTab(id))
-        case .newTab: perform(.newTab(on: display))
+        case .newTab(let group): perform(newTab(in: group, on: display))
+        case .newMenu(let place): showNewMenu(under: place, on: display)
         case .rename(let id, let name): perform(.renameTab(id, name))
         case .finishedRenaming: finishRenaming()
-        case .place(let id, let spot): perform(.placeTab(id, spot))
-        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { click(action, on: display) { $0.middle(ofGroup: id) } }
+        case .drop(let id, let target): perform(manager.desk.action(forDropping: id, on: target))
+        case .clickGroup(let id): if let action = manager.desk.action(forClickOn: id) { click(action, on: display) }
         case .renameGroup(let id, let name): perform(.renameGroup(id, name))
         case .moveGroup(let id, let index): perform(.moveGroup(id, to: index))
         case .groupMenu(let id, let event): showGroupMenu(id, event, on: display)
         case .toggleDesktop: perform(.showDesktop(display, !manager.desk.workspaces.desktops.contains(display)))
         case .openSettings: showSettings(on: screen(for: display))
         case .tabMenu(let id, let event): showTabMenu(id, event, on: display)
-        case .emptyMenu(let event): showBarMenu(event, on: display)
+        case .topRowMenu(let event): showBarMenu(topRowMenu(on: display), event, on: display)
+        case .secondRowMenu(let group, let event): showBarMenu(barMenu(newTabIn: group, on: display), event, on: display)
         }
     }
 
-    private func click(_ action: Action, on display: DisplayID, middle: @escaping (StripView) -> CGFloat?) {
-        let shortcuts = manager?.desk.shortcuts(for: action, refused: hotKeys?.failed ?? []) ?? []
-        endFlash()
-        guard perform(action) != nil, case .selectTab(let tab) = action, !shortcuts.isEmpty else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.flashed = Flashed(tab: tab, display: display, middle: middle)
-            self.shortcutFlash.prepare(shortcuts)
-            self.followFlashedTab()
-            if self.flashed != nil { self.shortcutFlash.flash { [weak self] in self?.flashed = nil } }
-        }
-    }
-
-    private func followFlashedTab() {
-        guard let flashed else { return }
-        guard let panel = panels[flashed.display], !panel.strip.isDragging, let middle = flashed.middle(panel.strip),
-              manager?.desk.workspaces.strip(on: flashed.display)?.activeID == flashed.tab else { return endFlash() }
-        shortcutFlash.place(under: middle, of: panel.frame)
-    }
-
-    private func endFlash() {
-        guard flashed != nil else { return }
-        flashed = nil
+    private func click(_ action: Action, on display: DisplayID) {
+        let shortcut = manager?.desk.shortcut(for: action, refused: hotKeys?.failed ?? [])
         shortcutFlash.end()
+        guard perform(action) != nil, let shortcut else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.manager != nil, let screen = self.screen(for: display) else { return }
+            self.shortcutFlash.flash(shortcut, in: screen.frame)
+        }
     }
 
-    private func press(_ shortcut: ShortcutAction, modifierChanges: Int) {
+    private func press(_ shortcut: ShortcutAction) {
         guard let manager else { return }
-        if let action = presses.action(for: shortcut, modifierChanges: modifierChanges, on: manager.desk) { perform(action) }
+        if let action = manager.desk.action(for: shortcut) { perform(action) }
     }
 
     private func menuApps(including workspaces: Workspaces) -> [MenuApp] {
@@ -643,11 +609,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let builder = GroupMenuBuilder(workspaces: manager.desk.workspaces, group: group, displayNames: displayNames(manager.desk),
                                        act: { [weak self] in self?.perform($0) },
                                        rename: { [weak strip] in strip?.beginRenaming(group: id) },
-                                       pickColor: { [weak self] in
-                                           self?.pickColor(current: group.color, on: display, change: { self?.manager?.restyle(.colorGroup(id, $0)) }) {
-                                               self?.manager?.restyle(.rememberColor($0))
-                                           }
-                                       },
                                        pickIcon: { [weak self] in
                                            self?.pickIcon(current: group.icon, on: display) { self?.manager?.restyle(.iconGroup(id, $0)) }
                                        })
@@ -660,12 +621,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         panels[home]?.strip.beginRenaming(group: group)
     }
 
-    private func showBarMenu(_ event: NSEvent, on display: DisplayID) {
+    private func newTab(in group: GroupID?, on display: DisplayID) -> Action { group.map { .newTabInGroup($0) } ?? .newTab(on: display) }
+
+    private func barMenu(newTabIn group: GroupID?, on display: DisplayID) -> BarMenuBuilder {
+        BarMenuBuilder(newTab: newTab(in: group, on: display), act: { [weak self] in self?.perform($0) })
+    }
+
+    private func topRowMenu(on display: DisplayID) -> BarMenuBuilder {
+        var builder = barMenu(newTabIn: nil, on: display)
+        builder.newGroup = { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) }
+        return builder
+    }
+
+    private func showNewMenu(under place: CGRect, on display: DisplayID) {
         guard let strip = panels[display]?.strip else { return }
-        let builder = BarMenuBuilder(display: display,
-                                     act: { [weak self] in self?.perform($0) },
-                                     newGroup: { [weak self] in self?.makeGroup(.newTabInNewGroup(on: display)) },
-                                     openSettings: { [weak self] in self?.showSettings(on: self?.screen(for: display)) })
+        let menu = topRowMenu(on: display).build()
+        whileMenuIsOpen(on: display) { menu.popUp(positioning: nil, at: CGPoint(x: place.minX, y: place.maxY), in: strip) }
+    }
+
+    private func showBarMenu(_ builder: BarMenuBuilder, _ event: NSEvent, on display: DisplayID) {
+        guard let strip = panels[display]?.strip else { return }
+        var builder = builder
+        builder.openSettings = { [weak self] in self?.showSettings(on: self?.screen(for: display)) }
         openMenu(builder.build(), event, for: strip, on: display)
     }
 

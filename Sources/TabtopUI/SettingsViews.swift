@@ -46,11 +46,6 @@ struct GeneralSettings: View {
                 SectionNote("For apps you assigned to a tab. When off, they open in their tab and you stay where you are.")
             }
             Section {
-                Toggle("Collapse a tab group when you leave it", isOn: model.setting(\.autoCollapsesGroups, SettingChange.autoCollapsesGroups))
-            } footer: {
-                SectionNote("Switching to a tab outside the group closes it up behind its label. Click the label to open it again.")
-            }
-            Section {
                 Toggle("Hide tab and group names in recordings and shared screens",
                        isOn: model.setting(\.hidesNamesFromViewers, SettingChange.hidesNamesFromViewers))
             } footer: {
@@ -168,10 +163,10 @@ struct ShortcutSettings: View {
                 Section {
                     Toggle("Flash keyboard shortcuts", isOn: model.setting(\.flashesShortcuts, SettingChange.flashesShortcuts))
                 } footer: {
-                    SectionNote("When you click a tab, its shortcut shows under it for a moment.")
+                    SectionNote("When you click a tab, its shortcut flashes in the middle of the screen.")
                 }
                 Section {
-                    SectionNote("Option and a number goes to a tab group, counted from the left. Keep Option down and press another number for a tab in it. "
+                    SectionNote("Option and a number goes to a tab group, counted from the left. "
                         + "Tabs outside groups take the numbers after the last group. While Option and a number is set here, it cannot type symbols such as ¡ or ™ in any app.")
                     ForEach(ShortcutAction.allCases, id: \.self) { action in
                         LabeledContent(action.title) {

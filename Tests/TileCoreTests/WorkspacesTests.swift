@@ -35,12 +35,10 @@ final class WorkspacesTests: XCTestCase {
 
     func testDuplicateCopiesOnlyTheLook() {
         var w = make(["1", "2"])
-        w.setColor(.rust, for: id(w, "1"))
         w.setIcon("star", for: id(w, "1"))
         w.assign(7, to: id(w, "1"))
         w.setAppRule("app", tab: id(w, "1"))
         let copy = w.addTab(after: id(w, "1"), copying: id(w, "1"))!
-        XCTAssertEqual(w.tab(copy)?.color, .rust)
         XCTAssertEqual(w.tab(copy)?.icon, "star")
         XCTAssertEqual(w.tab(copy)?.name, "1")
         XCTAssertTrue(w.windows(in: copy).isEmpty)
@@ -248,42 +246,47 @@ final class WorkspacesTests: XCTestCase {
 }
 
 final class StripLayoutTests: XCTestCase {
+    private func strip(_ count: Int, width: CGFloat = 2560) -> StripLayout {
+        StripLayout(width: width, entries: (0..<count).map { StripEntry(tabs: $0..<($0 + 1)) }, shown: nil)
+    }
+
     func testTabsShrinkAndNeverOverflow() {
         for width: CGFloat in [1280, 1512, 2560] {
             for count in [1, 5, 20, 40] {
-                let layout = StripLayout(width: width, count: count)
-                XCTAssertLessThanOrEqual(layout.plus.maxX, width)
-                XCTAssertGreaterThan(layout.tabWidth, 28, "\(count) tabs in \(width)")
+                let layout = strip(count, width: width)
+                XCTAssertLessThanOrEqual(layout.topPlus.maxX, width)
+                XCTAssertGreaterThan(layout.topTabWidth, 24, "\(count) tabs in \(width)")
             }
         }
-        XCTAssertEqual(StripLayout(width: 2560, count: 1).tabWidth, 220)
+        XCTAssertEqual(strip(1).topTabWidth, 220)
     }
 
     func testPlusSitsRightAfterTheLastTab() {
-        let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.plus.minX, layout.tab(2).maxX + 6)
+        let layout = strip(3)
+        XCTAssertEqual(layout.topPlus.minX, layout.entry(2).maxX + 6)
     }
 
     func testHits() {
-        let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(1).midX, y: 20), activeIndex: 0), .tab(1))
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.closeButton(2).midX, y: 20), activeIndex: 0), .close(2))
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.plus.midX, y: 20), activeIndex: 0), .plus)
-        XCTAssertEqual(layout.hit(CGPoint(x: 2000, y: 20), activeIndex: 0), .empty)
+        let layout = strip(3)
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.entry(1).midX, y: 11), activeIndex: 0), .tab(1))
+        XCTAssertEqual(layout.hit(CGPoint(x: TabLook(width: layout.topTabWidth).closeButton(in: layout.entry(2)).midX, y: 11), activeIndex: 0), .close(2))
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.topPlus.midX, y: 11), activeIndex: 0), .topPlus)
+        XCTAssertEqual(layout.hit(CGPoint(x: 2000, y: 11), activeIndex: 0), .emptyTop)
         XCTAssertEqual(layout.hit(CGPoint(x: 2, y: 20), activeIndex: 0), .desktop)
         XCTAssertEqual(layout.hit(CGPoint(x: 2555, y: 0), activeIndex: 0), .settings)
     }
 
     func testTinyTabsHaveNoCloseButtonToHitByAccident() {
-        let layout = StripLayout(width: 1280, count: 40)
-        XCTAssertEqual(layout.hit(CGPoint(x: layout.tab(5).maxX - 8, y: 20), activeIndex: 5), .tab(5))
+        let layout = strip(40, width: 1280)
+        XCTAssertEqual(layout.hit(CGPoint(x: layout.entry(5).maxX - 8, y: 11), activeIndex: 5), .tab(5))
     }
 
-    func testDropIndexStaysInRange() {
-        let layout = StripLayout(width: 2560, count: 3)
-        XCTAssertEqual(layout.spot(moving: 1, midX: -50), TabSpot(index: 0))
-        XCTAssertEqual(layout.spot(moving: 1, midX: 5000), TabSpot(index: 2))
-        XCTAssertEqual(layout.spot(moving: 0, midX: layout.tab(1).midX), TabSpot(index: 1))
+    func testDropPlaceStaysInRange() {
+        let group = TabGroup()
+        let layout = StripLayout(width: 1512, entries: [StripEntry(group: group, tabs: 0..<3)], shown: group.id)
+        XCTAssertEqual(layout.place(moving: 1, midX: -50), 0)
+        XCTAssertEqual(layout.place(moving: 1, midX: 5000), 2)
+        XCTAssertEqual(layout.place(moving: 0, midX: layout.slot(1).midX), 1)
     }
 }
 

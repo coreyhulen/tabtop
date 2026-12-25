@@ -11,10 +11,9 @@ public enum Commands {
     private static let app = Parameter.argument("app", .app, "An app: its name or bundle id.")
     private static let display = Parameter.argument("display", .display, "A display: its number, name or id, or current.")
     private static let select = Parameter.flag("select", "Also switch to the tab.")
-    private static let color = Parameter.argument("color", .color, "\(TabColor.allCases.map(\.name).joined(separator: ", ")) or #RRGGBB.")
     private static let icon = Parameter.argument("icon", .icon, "One emoji, a symbol name such as star.fill, or none.")
     private static let layouts = LayoutKind.allCases.map(\.word)
-    private static let tabColumns = ["number", "name", "windows", "layout", "groupName", "color", "icon", "isCurrent"]
+    private static let tabColumns = ["number", "name", "windows", "layout", "groupName", "icon", "isCurrent"]
     private static let windowColumns = ["id", "appName", "tabName", "state", "isVisible", "hasFocus", "title"]
     private static let layoutColumns = ["layout", "gap", "newWindows", "widths", "heights"]
 
@@ -59,14 +58,8 @@ public enum Commands {
         return Answer(result: call.rules, message: message)
     }
 
-    private static func remember(_ color: TabColor?, _ call: Call) throws {
-        if let color, color.custom != nil { try call.act(.rememberColor(color)) }
-    }
-
-    private static func style(_ group: GroupID, _ color: TabColor?, _ icon: String?, _ call: Call) throws {
+    private static func style(_ group: GroupID, _ icon: String?, _ call: Call) throws {
         if let name = call.text("name") { try call.act(.renameGroup(group, name)) }
-        if let color { try call.act(.colorGroup(group, color)) }
-        try remember(color, call)
         if call.has("icon") { try call.act(.iconGroup(group, icon)) }
     }
 
@@ -83,16 +76,14 @@ public enum Commands {
         command("tab new", "Make a tab. It stays in the background unless you add --select.", [
             .argument("name", .text, "Its name. Without one, it is named after its apps.", isRequired: false),
             .option("display", .display, "Where to put it."), .option("after", .tab, "The tab to put it after."),
-            .option("group", .group, "The group to add it to."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."), select,
-        ], actions: [.newTab, .renameTab, .colorTab, .iconTab, .rememberColor, .joinGroup, .selectTab]) { call in
+            .option("group", .group, "The group to add it to."), .option("icon", .icon, "Its icon."), select,
+        ], actions: [.newTab, .renameTab, .iconTab, .joinGroup, .selectTab]) { call in
             let display = call.has("display") ? try call.display() : nil
             let after = call.has("after") ? try call.normalTab("after") : nil
             let group = call.has("group") ? try call.group() : nil
-            let (color, icon) = (try call.color(), try call.icon())
+            let icon = try call.icon()
             guard let tab = try call.act(.newTab(on: display, after: after, selects: false)).tab else { throw ControlError.refused("The tab could not be made.") }
             if let name = call.text("name") { try call.act(.renameTab(tab, name)) }
-            if let color { try call.act(.colorTab(tab, color)) }
-            try remember(color, call)
             if let icon { try call.act(.iconTab(tab, icon)) }
             if let group, call.workspaces.group(of: tab)?.id != group { try call.act(.joinGroup(tab, group)) }
             if call.has("select") { try call.act(.selectTab(tab), asksForFocus: true) }
@@ -101,8 +92,8 @@ public enum Commands {
         command("tab select", "Switch to a tab.", [.argument("tab", .tab, "A tab: its number, name or id, or last or other.")], actions: [.selectTab]) {
             try goTo(try $0.tab(), $0)
         },
-        command("tab next", "Switch to the next tab.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: 1), $0) },
-        command("tab previous", "Switch to the previous tab.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: -1), $0) },
+        command("tab next", "Switch to the next tab, through the tabs of every group.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: 1), $0) },
+        command("tab previous", "Switch to the previous tab, through the tabs of every group.", actions: [.selectTab]) { try goTo($0.workspaces.tab(offsetFromActive: -1), $0) },
         command("tab close", "Close a tab. Its windows move to the nearest tab, and no app quits.", [tab], actions: [.closeTab]) { call in
             let tab = try call.normalTab()
             let label = call.label(tab)
@@ -112,7 +103,7 @@ public enum Commands {
         command("tab close-others", "Close every other tab on the display.", [tab], actions: [.closeOtherTabs]) {
             try onTab($0, { .closeOtherTabs($0) }, "Closed the tabs around")
         },
-        command("tab close-right", "Close the tabs to the right.", [tab], actions: [.closeTabsToRight]) {
+        command("tab close-right", "Close the tabs to the right in the same group, or the ones in no group.", [tab], actions: [.closeTabsToRight]) {
             try onTab($0, { .closeTabsToRight($0) }, "Closed the tabs to the right of")
         },
         command("tab reopen", "Reopen the tab closed last, and switch to it.", actions: [.reopenTab]) { call in
@@ -123,16 +114,9 @@ public enum Commands {
             try onTab(call, { .renameTab($0, call.text("name")!) }, "Renamed")
         },
         command("tab use-app-names", "Name a tab after its apps again.", [tab], actions: [.renameTab]) { try onTab($0, { .renameTab($0, "") }, "Renamed") },
-        command("tab color", "Set a tab's color.", [tab, .argument("color", .color, "A built-in color name, #RRGGBB or none.")],
-                actions: [.colorTab, .rememberColor]) { call in
-            let color = try call.color(allowsNone: true)
-            let answer = try onTab(call, { .colorTab($0, color) }, "Colored")
-            try remember(color, call)
-            return answer
-        },
         command("tab icon", "Set a tab's icon.", [tab, icon], actions: [.iconTab]) { call in try onTab(call, { .iconTab($0, try call.icon()) }, "Changed the icon of") },
-        command("tab move", "Move a tab along the strip.", [
-            tab, .argument("position", .text, "A position counted from 1, or left or right."), .option("group", .group, "Put it inside this group."),
+        command("tab move", "Move a tab along its row, or into a group.", [
+            tab, .argument("position", .text, "A position counted from 1, as in tab list, or left or right. It never joins or leaves a group unless you use --group."), .option("group", .group, "Put it inside this group."),
         ], actions: [.placeTab, .nudgeTab]) { call in
             try onTab(call, { tab in
                 switch call.text("position")! {
@@ -142,7 +126,7 @@ public enum Commands {
                 }
             }, "Moved")
         },
-        command("tab duplicate", "Make another tab with the same name, color and icon.", [tab, select], actions: [.newTab, .selectTab]) { call in
+        command("tab duplicate", "Make another tab with the same name and icon.", [tab, select], actions: [.newTab, .selectTab]) { call in
             let source = try call.normalTab()
             guard let copy = try call.act(.newTab(after: source, copying: source, selects: false)).tab else { throw ControlError.refused("The tab could not be made.") }
             if call.has("select") { try call.act(.selectTab(copy), asksForFocus: true) }
@@ -154,25 +138,25 @@ public enum Commands {
     ]
 
     private static let groups: [Command] = [
-        command("group list", "List the tab groups.", place: .appOrSaved, columns: ["name", "count", "color", "icon", "isCollapsed", "id"]) { call in
+        command("group list", "List the tab groups.", place: .appOrSaved, columns: ["name", "count", "icon", "isShown", "id"]) { call in
             Answer(result: .array(call.groups.map { call.json(group: $0.id) }), message: "")
         },
         command("group new", "Put a tab in a new group. It gets a random emoji unless you add --icon.", [
-            tab, .option("name", .text, "The group's name."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."),
-        ], actions: [.newGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor]) { call in
-            let (tab, color, icon) = (try call.normalTab(), try call.color(), try call.icon())
+            tab, .option("name", .text, "The group's name."), .option("icon", .icon, "Its icon."),
+        ], actions: [.newGroup, .renameGroup, .iconGroup]) { call in
+            let (tab, icon) = (try call.normalTab(), try call.icon())
             guard let group = try call.act(.newGroup(tab)).group else { throw ControlError.refused("The group could not be made.") }
-            try style(group, color, icon, call)
+            try style(group, icon, call)
             return Answer(result: call.json(group: group), message: "Made a group with tab \(call.label(tab)).")
         },
         command("group new-with-tab", "Make a tab in a new group. The group gets a random emoji unless you add --icon.", [
-            .option("name", .text, "The group's name."), .option("color", .color, "Its color."), .option("icon", .icon, "Its icon."),
+            .option("name", .text, "The group's name."), .option("icon", .icon, "Its icon."),
             .option("display", .display, "Where to put it."), select,
-        ], actions: [.newTabInNewGroup, .renameGroup, .colorGroup, .iconGroup, .rememberColor, .selectTab]) { call in
-            let (display, color, icon) = (call.has("display") ? try call.display() : nil, try call.color(), try call.icon())
+        ], actions: [.newTabInNewGroup, .renameGroup, .iconGroup, .selectTab]) { call in
+            let (display, icon) = (call.has("display") ? try call.display() : nil, try call.icon())
             let made = try call.act(.newTabInNewGroup(on: display, selects: false))
             guard let tab = made.tab, let group = made.group else { throw ControlError.refused("The group could not be made.") }
-            try style(group, color, icon, call)
+            try style(group, icon, call)
             if call.has("select") { try call.act(.selectTab(tab), asksForFocus: true) }
             return Answer(result: call.json(group: group), message: "Made a group with tab \(call.label(tab)).")
         },
@@ -189,12 +173,6 @@ public enum Commands {
         command("group rename", "Rename a group. An empty name removes it.", [group, .argument("name", .text, "The new name.")], actions: [.renameGroup]) { call in
             try onGroup(call, "Renamed the group.") { .renameGroup($0, call.text("name")!) }
         },
-        command("group color", "Set a group's color.", [group, color], actions: [.colorGroup, .rememberColor]) { call in
-            let color = try call.color()!
-            let answer = try onGroup(call, "Colored the group.") { .colorGroup($0, color) }
-            try remember(color, call)
-            return answer
-        },
         command("group icon", "Set a group's icon.", [group, icon], actions: [.iconGroup]) { call in
             try onGroup(call, "Changed the group's icon.") { .iconGroup($0, try call.icon()) }
         },
@@ -203,11 +181,7 @@ public enum Commands {
         ], actions: [.selectTab]) {
             try goTo($0.workspaces.tab(try $0.whole("number") ?? 1, in: try $0.group()), $0)
         },
-        command("group collapse", "Close a group's tabs up behind its label.", [group], actions: [.collapseGroup]) {
-            try onGroup($0, "Collapsed the group.") { .collapseGroup($0, true) }
-        },
-        command("group expand", "Show a group's tabs.", [group], actions: [.collapseGroup]) { try onGroup($0, "Expanded the group.") { .collapseGroup($0, false) } },
-        command("group move", "Move a group along the strip.", [group, .argument("position", .number, "Where its first tab goes, counted from 1.")],
+        command("group move", "Move a group along the top row.", [group, .argument("position", .number, "Where it goes among the groups and tabs of the top row, counted from 1.")],
                 actions: [.moveGroup]) { call in
             let position = try call.whole("position")!
             return try onGroup(call, "Moved the group.") { .moveGroup($0, to: position - 1) }
@@ -246,7 +220,7 @@ public enum Commands {
             return try onWindow(call, "Sent") { .dropWindow($0, .tab(tab)) }
         },
         command("window new-tab", "Send a window to a new tab.", [
-            window, .option("position", .number, "The new tab's position, counted from 1. The end if left out."),
+            window, .option("position", .number, "The new tab's position, counted from 1, as in tab list. A tab placed between two tabs of a group joins it. The end if left out."),
             .option("group", .group, "Put the tab inside this group."), .option("display", .display, "Where to put the tab."),
         ], actions: [.dropWindow]) { call in
             let display = try call.display()

@@ -10,15 +10,12 @@ struct LayoutTree: Equatable, Identifiable {
         let name: String
         let icon: String?
         let appIcon: NSImage?
-        let color: TabColor?
-        let layout: LayoutKind
     }
 
     struct GroupRow: Equatable {
         let id: GroupID
         let name: String
         let icon: String?
-        let color: TabColor
         var tabs: [TabRow]
     }
 
@@ -42,7 +39,7 @@ struct LayoutTree: Equatable, Identifiable {
             var entries: [Entry] = []
             for tab in strip.tabs {
                 let shown = look(tab)
-                let row = TabRow(id: tab.id, name: shown.name, icon: tab.icon, appIcon: shown.icon, color: tab.color, layout: workspaces.layout(of: tab.id).kind)
+                let row = TabRow(id: tab.id, name: shown.name, icon: tab.icon, appIcon: shown.icon)
                 guard let group = workspaces.group(of: tab.id) else {
                     entries.append(.tab(row))
                     continue
@@ -51,7 +48,7 @@ struct LayoutTree: Equatable, Identifiable {
                     last.tabs.append(row)
                     entries[entries.count - 1] = .group(last)
                 } else {
-                    entries.append(.group(GroupRow(id: group.id, name: GroupMenuBuilder.title(of: group, in: workspaces), icon: group.icon, color: group.color, tabs: [row])))
+                    entries.append(.group(GroupRow(id: group.id, name: GroupMenuBuilder.title(of: group, in: workspaces), icon: group.icon, tabs: [row])))
                 }
             }
             return LayoutTree(id: strip.display, name: displayName(strip.display), entries: entries)
@@ -97,8 +94,6 @@ struct LayoutSettings: View {
                 if let icon = group.icon.flatMap(ItemLook.image) { Image(nsImage: icon).renderingMode(icon.isTemplate ? .template : .original) }
                 Text(group.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             }
-            .foregroundStyle(Color(nsColor: group.color.chipTextColor)).padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Color(nsColor: group.color.nsColor), in: RoundedRectangle(cornerRadius: 6))
             .help(group.name)
         }
     }
@@ -119,12 +114,11 @@ struct LayoutTabRow: View {
         HStack(spacing: 8) {
             RowIcon(image: tab.icon.flatMap(ItemLook.image) ?? tab.appIcon)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(tab.name).lineLimit(1).truncationMode(.middle).help(tab.name)
-                    if let color = tab.color { Circle().fill(Color(nsColor: color.nsColor)).frame(width: 8, height: 8).accessibilityHidden(true) }
+                Text(tab.name).lineLimit(1).truncationMode(.middle).help(tab.name)
+                if !opens.isEmpty {
+                    Text(opens.joined(separator: ", "))
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(opens.joined(separator: "\n"))
                 }
-                Text(tab.layout.title + (opens.isEmpty ? "" : " · Opens here: " + opens.joined(separator: ", ")))
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(opens.joined(separator: "\n"))
             }
             Spacer(minLength: 8)
             Button("Edit Layout…") { model.act(.openLayoutEditor(tab.id)) }.accessibilityLabel("Edit the layout of \(tab.name)")

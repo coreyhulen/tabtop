@@ -7,7 +7,7 @@ import XCTest
 final class SetupFileTests: AITestCase {
     private func fill() {
         ok("tab", "rename", "1", "Web")
-        ok("tab", "new", "Email", "--color", "blue")
+        ok("tab", "new", "Email")
         ok("group", "new", "Email", "--name", "Talk")
         ok("app", "assign", "Mail", "Email")
         ok("app", "title-rule", "Chrome", "Docs", "Web")
@@ -19,6 +19,18 @@ final class SetupFileTests: AITestCase {
 
     private func text() throws -> String { try host.desk.config.encoded() }
     private var windows: Set<WindowID> { Set(host.desk.workspaces.windows.keys) }
+
+    func testAFileWithColorsFromAnOlderVersionLoads() throws {
+        fill()
+        let file = try text()
+        let older = file.replacingOccurrences(of: "\"name\" : \"Talk\"", with: "\"color\" : \"steel\", \"name\" : \"Talk\"")
+            .replacingOccurrences(of: "\"name\" : \"Email\"", with: "\"color\" : \"#FF8000\", \"name\" : \"Email\"")
+        XCTAssertTrue(older.contains("steel") && older.contains("#FF8000"))
+        let before = host.desk.config
+        ok("tab", "rename", "Email", "Changed")
+        ok("config", "import", older)
+        XCTAssertEqual(host.desk.config, before)
+    }
 
     func testOneMacToAnotherWithOtherDisplaysAndApps() throws {
         host.titles = [1: "Secret plan"]

@@ -23,16 +23,16 @@ final class ParserTests: XCTestCase {
     func testOptionsAndRepeats() throws {
         XCTAssertEqual(try parse("layout", "widths", "50", "25", "25", "--tab=2", "--json"),
                        Invocation(command: ["layout", "widths"], arguments: ["widths": ["50", "25", "25"], "tab": ["2"]], isJSON: true))
-        XCTAssertEqual(try parse("tab", "new", "--select", "--color", "red").arguments, ["select": [], "color": ["red"]])
+        XCTAssertEqual(try parse("tab", "new", "--select", "--icon", "star").arguments, ["select": [], "icon": ["star"]])
         XCTAssertEqual(try parse("tab", "new", "--", "--json").arguments, ["name": ["--json"]])
     }
 
     func testMistakesExplainThemselves() {
         XCTAssertTrue(message("tab", "rename").contains("name is missing"))
         XCTAssertTrue(message("tab", "rename", "1", "two", "words").contains("quotes"))
-        XCTAssertTrue(message("tab", "new", "--colour", "red").contains("no option --colour"))
-        XCTAssertTrue(message("tab", "new", "--color").contains("needs a value"))
-        XCTAssertTrue(message("tab", "new", "--color", "red", "--color", "blue").contains("twice"))
+        XCTAssertTrue(message("tab", "new", "--color", "red").contains("no option --color"))
+        XCTAssertTrue(message("tab", "new", "--icon").contains("needs a value"))
+        XCTAssertTrue(message("tab", "new", "--icon", "star", "--icon", "bolt").contains("twice"))
         XCTAssertTrue(message("tab", "fly").contains("There is no “tab fly” command"))
         XCTAssertTrue(message("fly").contains("There is no “fly” command"))
         XCTAssertTrue(message("layout", "set", "spiral").contains("wide-plus-two"))
@@ -84,14 +84,14 @@ final class ParserTests: XCTestCase {
 
 final class CoverageTests: ControlTestCase {
     private static let samples: [[String]] = [
-        ["tab", "new", "Work", "--color", "#123456", "--icon", "star.fill", "--group", "G", "--select"], ["tab", "next"], ["tab", "previous"], ["tab", "select", "2"],
+        ["tab", "new", "Work", "--icon", "star.fill", "--group", "G", "--select"], ["tab", "next"], ["tab", "previous"], ["tab", "select", "2"],
         ["tab", "close", "3"], ["tab", "close-others", "2"], ["tab", "close-right", "1"], ["tab", "rename", "2", "X"], ["tab", "use-app-names", "2"],
-        ["tab", "color", "2", "#abcdef"], ["tab", "icon", "2", "🎉"], ["tab", "move", "2", "1"], ["tab", "move", "2", "right"],
+        ["tab", "icon", "2", "🎉"], ["tab", "move", "2", "1"], ["tab", "move", "2", "right"],
         ["tab", "duplicate", "2", "--select"], ["tab", "send", "2", "2"],
-        ["group", "new", "3", "--name", "N", "--color", "#111111", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
-        ["group", "new-with-tab", "--name", "N", "--color", "#111111", "--icon", "star.fill", "--display", "2", "--select"],
-        ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "color", "G", "#222222"], ["group", "icon", "G", "🎉"],
-        ["group", "select", "G"], ["group", "select", "G", "--number", "1"], ["group", "collapse", "G"], ["group", "expand", "G"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
+        ["group", "new", "3", "--name", "N", "--icon", "star.fill"], ["group", "add", "3", "G"], ["group", "remove", "2"],
+        ["group", "new-with-tab", "--name", "N", "--icon", "star.fill", "--display", "2", "--select"],
+        ["group", "new-tab", "G", "--select"], ["group", "rename", "G", "H"], ["group", "icon", "G", "🎉"],
+        ["group", "select", "G"], ["group", "select", "G", "--number", "1"], ["group", "move", "G", "1"], ["group", "send", "G", "2"], ["group", "ungroup", "G"], ["group", "close", "G"],
         ["window", "focus", "1"], ["window", "focus", "left"], ["window", "swap", "left"], ["window", "send", "1", "2"], ["window", "new-tab", "1", "--position", "1"],
         ["window", "float", "1"], ["window", "tile", "1"], ["window", "tile", "1", "--slot", "2"], ["window", "maximize", "1"], ["window", "unmaximize", "1"],
         ["window", "fill", "1"], ["window", "unfill", "1"],
@@ -104,7 +104,7 @@ final class CoverageTests: ControlTestCase {
         ["app", "title-rule", "Mail", "Inbox", "2", "--area", "left"], ["app", "unassign", "Chrome"],
         ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
-        ["settings", "set", "auto-collapse-groups", "off"], ["settings", "set", "flash-shortcuts", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "include-pre-releases", "on"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
+        ["settings", "set", "flash-shortcuts", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "include-pre-releases", "on"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
         ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "layout"], ["settings", "close"],
         ["open-link", "accessibility"], ["update", "check"], ["update", "install"],
     ]
@@ -183,11 +183,11 @@ final class CoverageTests: ControlTestCase {
 
     func testGroupSelectGoesToTheFirstTabOfAGroupHoweverOftenItRuns() throws {
         prepare()
-        let group = try XCTUnwrap(host.desk.workspaces.groups(on: host.desk.workspaces.strips[0].display).first).id
+        let group = try XCTUnwrap(host.desk.workspaces.groups(on: host.desk.workspaces.strips[0].display).last).id
         for _ in 0..<2 {
             ok("group", "select", "G")
             XCTAssertEqual(host.desk.workspaces.strips[0].activeID, host.desk.workspaces.members(of: group).first)
-            XCTAssertEqual(host.desk.workspaces.group(group)?.isCollapsed, false)
+            XCTAssertEqual(ok("group", "list").array?.last?["isShown"], true)
         }
     }
 
@@ -210,18 +210,15 @@ final class CoverageTests: ControlTestCase {
 final class CommandTests: ControlTestCase {
     func testNewTabStaysInTheBackground() {
         let active = host.desk.workspaces.strips[0].activeID
-        let made = ok("tab", "new", "Work", "--color", "#123456", "--icon", "🎉")
+        let made = ok("tab", "new", "Work", "--icon", "🎉")
         XCTAssertEqual(made["name"], "Work")
-        XCTAssertEqual(made["color"], "#123456")
         XCTAssertEqual(made["icon"], "🎉")
         XCTAssertEqual(made["number"], 2)
         XCTAssertEqual(host.desk.workspaces.strips[0].activeID, active)
-        XCTAssertEqual(host.desk.workspaces.settings.recentColors.map(\.name), ["#123456"])
     }
 
     func testABadOptionMakesNoTab() {
         let before = host.desk.workspaces
-        XCTAssertEqual(code(run("tab", "new", "Work", "--color", "blurple")), "usage")
         XCTAssertEqual(code(run("tab", "new", "Work", "--icon", "no.such.icon")), "usage")
         XCTAssertEqual(code(run("tab", "new", "Work", "--group", "nope")), "not_found")
         XCTAssertEqual(host.desk.workspaces, before)
@@ -231,11 +228,11 @@ final class CommandTests: ControlTestCase {
     func testNamingATab() {
         ok("tab", "new", "1")
         ok("tab", "new", "current")
-        XCTAssertEqual(ok("tab", "color", "1", "red")["number"], 1)
-        XCTAssertEqual(ok("tab", "color", "name:1", "red")["number"], 2)
-        XCTAssertEqual(ok("tab", "color", "current", "red")["number"], 1)
-        XCTAssertEqual(ok("tab", "color", "last", "red")["number"], 3)
-        XCTAssertEqual(ok("tab", "color", "id:" + id(3).uuidString, "none")["color"], .null)
+        XCTAssertEqual(ok("tab", "icon", "1", "star.fill")["number"], 1)
+        XCTAssertEqual(ok("tab", "icon", "name:1", "star.fill")["number"], 2)
+        XCTAssertEqual(ok("tab", "icon", "current", "star.fill")["number"], 1)
+        XCTAssertEqual(ok("tab", "icon", "last", "star.fill")["number"], 3)
+        XCTAssertEqual(ok("tab", "icon", "id:" + id(3).uuidString, "none")["icon"], .null)
     }
 
     func testTheStartOfAnIDMayBeAllDigits() throws {
@@ -277,7 +274,7 @@ final class CommandTests: ControlTestCase {
     func testAppNamesCanBeUsedForTabs() {
         let name = ok("tab", "list").array![0]["name"]!.string!
         XCTAssertTrue(name.contains("Mail") && name.contains("Chrome"), name)
-        XCTAssertEqual(ok("tab", "color", name, "red")["number"], 1)
+        XCTAssertEqual(ok("tab", "icon", name, "star.fill")["number"], 1)
     }
 
     func testFinderTakesRulesLikeAnyApp() {
@@ -310,12 +307,38 @@ final class CommandTests: ControlTestCase {
     }
 
     func testSettingsRoundTrip() {
-        for (name, value) in [("switch-to-opened-apps", "off"), ("auto-collapse-groups", "off"), ("flash-shortcuts", "off"), ("check-for-updates", "off"), ("include-pre-releases", "on"), ("hide-names-from-viewers", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
+        for (name, value) in [("switch-to-opened-apps", "off"), ("flash-shortcuts", "off"), ("check-for-updates", "off"), ("include-pre-releases", "on"), ("hide-names-from-viewers", "off"), ("new-tab-layout", "grid"), ("new-tab-gap", "4"), ("open-at-login", "on"),
                               ("ai-access", "off"), ("ai-sees-titles", "on"), ("ai-changes-protected", "on")] {
             ok("settings", "set", name, value)
             XCTAssertEqual(ok("settings", "get", name), .string(value))
         }
-        XCTAssertEqual(ok("settings", "list").array!.count, 12)
+        XCTAssertEqual(ok("settings", "list").array!.count, 11)
+    }
+
+    func testScriptsThatStillSetAutoCollapseAreToldThatOnlyOneGroupShows() {
+        let before = host.desk.workspaces
+        let answer = run("settings", "set", "auto-collapse-groups", "on")
+        XCTAssertNil(answer.error)
+        XCTAssertEqual(answer.message, "auto-collapse-groups is no longer a setting, because only the tabs of one group show at a time. Nothing was changed.")
+        XCTAssertEqual(host.desk.workspaces, before)
+    }
+
+    func testMovingATabNeverChangesItsGroupUnlessOneIsNamed() throws {
+        for name in ["X", "Y", "Z"] { ok("tab", "new", name) }
+        ok("group", "new", "X", "--name", "Letters")
+        ok("group", "add", "Y", "Letters")
+        func names(_ group: String?) -> [String] { ok("tab", "list").array!.filter { $0["groupName"]?.string == group && $0["isOther"] != true }.compactMap { $0["name"]?.string } }
+        ok("tab", "move", "X", "99")
+        XCTAssertEqual(names("Letters"), ["Y", "X"])
+        ok("tab", "move", "Z", "1")
+        XCTAssertEqual(names(nil).first, "Z")
+        ok("tab", "move", "Z", "1", "--group", "Letters")
+        XCTAssertEqual(names("Letters"), ["Z", "Y", "X"])
+        let others = tabNames.filter { !["Z", "Y", "X"].contains($0) }
+        ok("group", "move", "Letters", "1")
+        XCTAssertEqual(tabNames, ["Z", "Y", "X"] + others)
+        ok("group", "move", "Letters", "2")
+        XCTAssertEqual(tabNames, [others[0], "Z", "Y", "X"] + others.dropFirst())
     }
 
     func testScriptsThatStillSetTheStripHeightAreToldItIsAlwaysCompact() {
@@ -372,12 +395,11 @@ final class CommandTests: ControlTestCase {
     func testNewGroupsGetAnEmojiUnlessAnIconIsGiven() {
         ["B", "C", "D"].forEach { ok("tab", "new", $0) }
         ok("group", "new", "B")
-        ok("group", "new", "C", "--icon", "none", "--color", "green")
+        ok("group", "new", "C", "--icon", "none")
         ok("group", "new", "D", "--icon", "star.fill")
         let looks = (2...4).map { host.desk.workspaces.group(of: id($0)) }
         XCTAssertTrue(GroupEmoji.all.contains(looks[0]?.icon ?? ""))
         XCTAssertNil(looks[1]?.icon)
-        XCTAssertEqual(looks[1]?.color, .olive)
         XCTAssertEqual(looks[2]?.icon, "star.fill")
     }
 
@@ -398,14 +420,19 @@ final class CommandTests: ControlTestCase {
         ["B", "C", "D"].forEach { ok("tab", "new", $0) }
         ok("group", "new", "B", "--name", "G")
         ok("group", "add", "C", "G")
-        ok("tab", "move", "D", "3")
+        ok("tab", "move", "D", "3", "--group", "G")
         XCTAssertEqual(tabNames.dropFirst(), ["B", "D", "C"])
         XCTAssertNotNil(host.desk.workspaces.tab(id(3))?.group)
-        ok("tab", "move", "D", "1")
-        XCTAssertNil(host.desk.workspaces.tab(id(1))?.group)
-        ok("tab", "move", "D", "99", "--group", "G")
+        ok("tab", "move", "D", "99")
         XCTAssertEqual(tabNames.dropFirst(), ["B", "C", "D"])
         XCTAssertNotNil(host.desk.workspaces.tab(id(4))?.group)
+        ok("group", "remove", "D")
+        XCTAssertNil(host.desk.workspaces.tab(id(4))?.group)
+        ok("tab", "move", "D", "3")
+        XCTAssertEqual(tabNames.dropFirst(), ["B", "C", "D"])
+        ok("tab", "move", "D", "1")
+        XCTAssertEqual(tabNames.prefix(1), ["D"])
+        XCTAssertNil(host.desk.workspaces.tab(id(1))?.group)
     }
 
     func testUnknownCommandsFromTheSocketAreRefused() {
@@ -481,7 +508,7 @@ final class WindowAreaCommandTests: ControlTestCase {
 final class ConfigCommandTests: ControlTestCase {
     private func fill() {
         ok("layout", "widths", "60", "20", "20")
-        ["B", "C", "D"].forEach { ok("tab", "new", $0, "--color", "#445566") }
+        ["B", "C", "D"].forEach { ok("tab", "new", $0) }
         ok("group", "new", "B", "--name", "G", "--icon", "🎉")
         ok("app", "assign", "Chrome", "B")
         ok("app", "assign-window", "Chrome", "C", "--area", "2")
@@ -509,7 +536,7 @@ final class ConfigCommandTests: ControlTestCase {
         let bad = [
             "", "{", "[]", "{\"version\":2}", "{\"version\":1,\"displays\":[]}", "{\"version\":1,\"displays\":[{\"id\":\"A\",\"tabs\":[]}]}",
             good.replacingOccurrences(of: "\"grid\"", with: "\"spiral\""), good.replacingOccurrences(of: "🎉", with: "no.such.icon"),
-            good.replacingOccurrences(of: "#445566", with: "#44"), good.replacingOccurrences(of: "\"titleContains\" : \"Inbox\"", with: "\"titleContains\" : \" \""),
+            good.replacingOccurrences(of: "\"titleContains\" : \"Inbox\"", with: "\"titleContains\" : \" \""),
             good.replacingOccurrences(of: "\"newTabGap\" : 12", with: "\"newTabGap\" : 1200"),
             good.replacingOccurrences(of: "\"app\" : \"com.apple.mail\"", with: "\"app\" : \"\""),
         ]

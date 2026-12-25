@@ -41,12 +41,7 @@ extension Desk {
     public mutating func arrange() { workspaces.allTabs.forEach { layOut($0) } }
 
     public func hasSameSetup(as other: Desk) -> Bool {
-        func setup(_ desk: Desk) -> Config {
-            var config = desk.config
-            for index in (config.groups ?? []).indices { config.groups![index].collapsed = nil }
-            return config
-        }
-        guard setup(self) == setup(other) else { return false }
+        guard config == other.config else { return false }
         let sorted = Set((workspaces.titleRules + other.workspaces.titleRules).map(\.bundleID))
         let shared = Set(records.filter { other.records[$0.key] != nil && !sorted.contains($0.value.info.bundleID) }.keys)
         guard shared.allSatisfy({ workspaces.windows[$0] == other.workspaces.windows[$0] && isFloating($0) == other.isFloating($0) && isMaximized($0) == other.isMaximized($0)

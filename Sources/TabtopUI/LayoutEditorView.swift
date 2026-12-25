@@ -758,9 +758,6 @@ struct LayoutEditorView: View {
             Menu { iconMenu } label: {
                 Label { Text("Icon") } icon: { model.tabNow.icon.flatMap(ItemLook.image).map(Image.init(nsImage:)) ?? Image(systemName: "photo") }
             }.fixedSize().help("The tab's icon").accessibilityLabel("Icon")
-            Menu { colorMenu } label: {
-                Label { Text("Color") } icon: { model.tabNow.color?.dot.map(Image.init(nsImage:)) ?? Image(systemName: "circle.dashed") }
-            }.fixedSize().help("The tab's color").accessibilityLabel("Color")
             TextField(model.automaticName.isEmpty ? "Named after its apps" : model.automaticName, text: Binding(get: { model.typedName ?? model.name }, set: model.typeName))
                 .focused($isNameFocused).onChange(of: isNameFocused) { if !isNameFocused { model.saveName() } }
                 .onSubmit {
@@ -779,21 +776,6 @@ struct LayoutEditorView: View {
         }
         Divider()
         Button("More Icons…", action: model.chooseIcon)
-    }
-
-    @ViewBuilder private var colorMenu: some View {
-        choice("None", nil, isOn: model.tabNow.color == nil) { model.setColor(nil) }
-        ForEach(TabColor.allCases, id: \.self, content: colorChoice)
-        if !model.recentColors.isEmpty {
-            Divider()
-            ForEach(model.recentColors, id: \.self, content: colorChoice)
-        }
-        Divider()
-        Button("Custom Color…", action: model.chooseColor)
-    }
-
-    private func colorChoice(_ color: TabColor) -> some View {
-        choice(color.title, color.dot, isOn: model.tabNow.color == color) { model.setColor(color) }
     }
 
     private func choice(_ title: String, _ image: NSImage?, isOn: Bool, _ pick: @escaping () -> Void) -> some View {

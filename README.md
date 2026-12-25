@@ -11,7 +11,7 @@ A Mac workspace manager whose workspaces look and act like Chrome tabs.
 
 *Tabtop drawn with made-up windows.*
 
-Tabtop puts a strip of tabs along the top of each display. Each tab holds a set of windows, arranged side by side. Click a
+Tabtop puts a strip along the top of each display, with your tab groups and single tabs in one row and the tabs of a group below. Each tab holds a set of windows, arranged side by side. Click a
 tab and its windows appear, and the others move out of the way.
 
 **This is early software. Use it at your own risk.** It has been used on very few Macs, so save your work before you try it.
@@ -20,7 +20,7 @@ It comes with no warranty, and its author is not responsible for anything it doe
 
 ## What it does
 
-- **Tabs that work as you expect.** Drag them, rename them, color them, group them, close and reopen them.
+- **Tabs that work as you expect.** Drag them, rename them, give them icons, group them, close and reopen them.
 - **Layouts.** Each tab arranges its windows in columns, a grid, rows, or not at all. Right-click a tab and choose Edit
   Layout to pick one and drag its windows into place. On the desktop, drag a border to resize, and drag a window onto
   another to swap them.
@@ -93,7 +93,7 @@ again after every rebuild.
 
 1. Your open windows start in Other, at the right end of the strip.
 2. Press + to make a tab. Pick an app there, or drag a window onto the tab.
-3. Right-click a tab and choose Edit Layout to pick a layout, assign apps, or give it a name and a color.
+3. Right-click a tab and choose Edit Layout to pick a layout, assign apps, or give it a name and an icon.
 4. The gear at the right end opens Settings.
 5. To stop, choose Quit from the menu bar icon. Every window goes back.
 
@@ -103,8 +103,7 @@ If Tabtop is ever forced to quit, open it again and it brings your windows back.
 
 | Keys | Action |
 | --- | --- |
-| Opt-1 to 9 | Go to a tab group, counted from the left |
-| Opt-1 to 9 again, with Opt still down | Go to that tab in the group |
+| Opt-1 to 9 | Go to a tab group, counted from the left, then to the tabs outside groups |
 | Ctrl-Cmd-9 | Other when it shows, else the last tab |
 | Ctrl-Opt-Cmd-Right / Left | Next / previous tab |
 | Ctrl-Cmd-T | New tab |
@@ -128,7 +127,7 @@ They act on the display that holds the focused window. Change them in Settings >
 
 Optional, for people who use Terminal or write scripts. Press Install Command in Settings > General. Then:
 
-    tabtop tab new "Email" --color steel --icon envelope.fill
+    tabtop tab new "Email" --icon envelope.fill
     tabtop app assign Mail Email
     tabtop layout set Email wide-plus-two
 

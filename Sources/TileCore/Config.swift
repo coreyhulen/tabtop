@@ -6,7 +6,6 @@ import Foundation
 public struct Config: Codable, Equatable {
     public struct Settings: Codable, Equatable {
         public var switchToOpenedApps: Bool
-        public var autoCollapseGroups: Bool?
         public var flashShortcuts: Bool?
         public var newTabLayout: String
         public var newTabGap: Double
@@ -15,15 +14,12 @@ public struct Config: Codable, Equatable {
     public struct Group: Codable, Equatable {
         public var id: String
         public var name: String?
-        public var color: String?
         public var icon: String?
-        public var collapsed: Bool?
     }
 
     public struct Tab: Codable, Equatable {
         public var id: String
         public var name: String?
-        public var color: String?
         public var icon: String?
         public var group: String?
         public var layout: String?
@@ -126,18 +122,18 @@ extension Desk {
         let settings = workspaces.settings
         var config = Config()
         config.settings = .init(switchToOpenedApps: settings.switchesToOpenedApps,
-                                autoCollapseGroups: settings.autoCollapsesGroups, flashShortcuts: settings.flashesShortcuts, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
+                                flashShortcuts: settings.flashesShortcuts, newTabLayout: settings.defaultLayout.word, newTabGap: settings.defaultGap)
         config.shortcuts = Dictionary(uniqueKeysWithValues: ShortcutAction.allCases.map { ($0.id, settings.shortcuts[$0]?.text ?? "none") })
         config.displays = workspaces.strips.map { strip in
             Config.Display(id: strip.display, tabs: strip.tabs.map { tab in
                 let layout = workspaces.layout(of: tab.id)
-                return Config.Tab(id: tab.id.uuidString, name: tab.hasOwnName ? tab.name : nil, color: tab.color?.name, icon: tab.icon,
+                return Config.Tab(id: tab.id.uuidString, name: tab.hasOwnName ? tab.name : nil, icon: tab.icon,
                                   group: tab.group?.uuidString, layout: layout.kind.word, gap: layout.gap,
                                   newWindows: layout.tilesNewWindows ? "tile" : "float", sizes: layout.shares.isEmpty ? nil : layout.shares)
             })
         }
         config.groups = workspaces.strips.flatMap { workspaces.groups(on: $0.display) }.map {
-            Config.Group(id: $0.id.uuidString, name: $0.name.isEmpty ? nil : $0.name, color: $0.color.name, icon: $0.icon, collapsed: $0.isCollapsed)
+            Config.Group(id: $0.id.uuidString, name: $0.name.isEmpty ? nil : $0.name, icon: $0.icon)
         }
         config.rules = workspaces.rules.map { row in
             var rule = Config.Rule(app: row.rule.bundleID, tab: row.tab?.uuidString, floats: row.floats)
@@ -160,10 +156,6 @@ extension Desk {
             guard Config.gaps.contains(value) else { throw fail("Gaps go from 0 to \(Int(Config.gaps.upperBound)) points.") }
             return value
         }
-        func color(_ text: String) throws -> TabColor {
-            guard let color = TabColor(text: text) else { throw fail("“\(text)” is not a color. Use a built-in name or #RRGGBB.") }
-            return color
-        }
         func name(_ text: String?) throws -> String {
             guard (text ?? "").count <= Config.longestName else { throw fail("A name is longer than \(Config.longestName) characters.") }
             return text ?? ""
@@ -172,7 +164,6 @@ extension Desk {
         var preferences = workspaces.settings
         if let settings = config.settings {
             preferences.switchesToOpenedApps = settings.switchToOpenedApps
-            preferences.autoCollapsesGroups = settings.autoCollapseGroups ?? preferences.autoCollapsesGroups
             preferences.flashesShortcuts = settings.flashShortcuts ?? preferences.flashesShortcuts
             preferences.defaultLayout = try layout(settings.newTabLayout)
             preferences.defaultGap = try gap(settings.newTabGap)
@@ -200,10 +191,9 @@ extension Desk {
                 guard groupIDs[group.id] == nil else { throw fail("Two groups have the id “\(group.id)”.") }
                 let id = UUID(uuidString: group.id) ?? UUID()
                 groupIDs[group.id] = id
-                var new = TabGroup(id: id, color: try group.color.map(color) ?? .steel)
+                var new = TabGroup(id: id)
                 new.name = try name(group.name)
                 new.icon = group.icon
-                new.isCollapsed = group.collapsed ?? false
                 newGroups.append(new)
             }
             guard !displays.isEmpty else { throw fail("“displays” is empty.") }
@@ -219,7 +209,7 @@ extension Desk {
                     guard !workspaces.isOther(id) else { throw fail("Other cannot be a normal tab.") }
                     tabIDs[wanted.id] = id
                     let named = try name(wanted.name)
-                    var tab = Tab(id: id, name: named.isEmpty ? Tab.defaultName : named, color: try wanted.color.map(color), icon: wanted.icon)
+                    var tab = Tab(id: id, name: named.isEmpty ? Tab.defaultName : named, icon: wanted.icon)
                     if let group = wanted.group {
                         guard let known = groupIDs[group] else { throw fail("The tab “\(named.isEmpty ? wanted.id : named)” is in a group that is not listed.") }
                         tab.group = known

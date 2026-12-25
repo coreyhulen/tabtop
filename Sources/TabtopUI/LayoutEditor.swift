@@ -32,9 +32,13 @@ final class LayoutEditor: NSPanel, NSWindowDelegate {
         }
     }
 
+    static func origin(near point: CGPoint, size: CGSize, in area: CGRect) -> CGPoint {
+        CGPoint(x: max(min(point.x, area.maxX - size.width), area.minX), y: max(min(point.y, area.maxY) - size.height, area.minY))
+    }
+
     static func frame(_ wanted: CGSize, under x: CGFloat, in area: CGRect) -> CGRect {
         let size = CGSize(width: min(wanted.width, area.width), height: min(wanted.height, area.height - 8))
-        let origin = ColorPicker.origin(near: CGPoint(x: (x - size.width / 2).rounded(), y: area.maxY - 4), size: size, in: area)
+        let origin = Self.origin(near: CGPoint(x: (x - size.width / 2).rounded(), y: area.maxY - 4), size: size, in: area)
         return CGRect(origin: origin, size: size)
     }
 

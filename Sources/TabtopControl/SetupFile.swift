@@ -84,13 +84,7 @@ public struct SetupFile {
                 return (after.appName(rule.app) + which, rule)
             }
         }
-        func groups(_ config: Config) -> [(String, Config.Group)] {
-            (config.groups ?? []).map { group in
-                var group = group
-                group.collapsed = nil
-                return (group.id, group)
-            }
-        }
+        func groups(_ config: Config) -> [(String, Config.Group)] { (config.groups ?? []).map { ($0.id, $0) } }
         func settings(_ call: Call) -> [(String, String)] { SettingChange.Kind.allCases.map { ($0.title, call.setting($0.word).value) } }
         func shortcuts(_ config: Config) -> [(String, String)] { ShortcutAction.allCases.map { ($0.title, config.shortcuts?[$0.id] ?? "none") }.filter { $0.1 != "none" } }
         func groupName(_ id: String, _ isNew: Bool) -> String { ((isNew ? new : old).groups?.first { $0.id == id }?.name) ?? "Unnamed" }

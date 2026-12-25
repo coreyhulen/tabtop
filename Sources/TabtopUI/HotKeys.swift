@@ -8,10 +8,10 @@ final class HotKeys {
     private var references: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
     private var registered: [ShortcutAction] = []
-    private let onAction: (ShortcutAction, Int) -> Void
+    private let onAction: (ShortcutAction) -> Void
     private(set) var failed: [Shortcut] = []
 
-    init(onAction: @escaping (ShortcutAction, Int) -> Void) {
+    init(onAction: @escaping (ShortcutAction) -> Void) {
         self.onAction = onAction
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let callback: EventHandlerUPP = { _, event, context in
@@ -20,7 +20,7 @@ final class HotKeys {
                                                  nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr else { return OSStatus(eventNotHandledErr) }
             let keys = Unmanaged<HotKeys>.fromOpaque(context).takeUnretainedValue()
             guard keys.registered.indices.contains(Int(id.id)) else { return OSStatus(eventNotHandledErr) }
-            keys.onAction(keys.registered[Int(id.id)], HotKeys.modifierTimeline().changes(before: GetEventTime(event)))
+            keys.onAction(keys.registered[Int(id.id)])
             return noErr
         }
         InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
@@ -46,12 +46,6 @@ final class HotKeys {
         let status = RegisterEventHotKey(UInt32(shortcut.keyCode), UInt32(shortcut.modifiers.rawValue), id,
                                          GetApplicationEventTarget(), 0, &reference)
         return status == noErr ? reference : nil
-    }
-
-    static func modifierTimeline() -> ModifierTimeline {
-        let elapsed = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
-        return ModifierTimeline(changes: Int(CGEventSource.counterForEventType(.combinedSessionState, eventType: .flagsChanged)),
-                                lastChange: GetCurrentEventTime() - elapsed)
     }
 
     static func accepts(_ shortcut: Shortcut) -> Bool {

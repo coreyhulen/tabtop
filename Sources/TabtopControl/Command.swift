@@ -48,7 +48,7 @@ public enum ControlError: Error, Equatable {
 
 public struct Parameter {
     public enum Kind: Equatable {
-        case tab, group, window, app, display, color, icon, side, area, text, number, length, document, file, switchedOn, choice([String])
+        case tab, group, window, app, display, icon, side, area, text, number, length, document, file, switchedOn, choice([String])
     }
     public enum Style { case argument, option, flag }
 

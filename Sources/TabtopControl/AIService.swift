@@ -52,7 +52,7 @@ struct AIState {
             })
         }
         func tab(_ id: TabID) -> JSONValue {
-            var fields = pick(["id", "number", "name", "color", "icon", "groupName", "isShown"], from: call.json(id))
+            var fields = pick(["id", "number", "name", "icon", "groupName", "isShown"], from: call.json(id))
             fields["group"] = fields.removeValue(forKey: "groupName")
             fields.merge(pick(["layout", "gap", "newWindows", "widths", "heights"], from: call.json(layoutOf: id))) { $1 }
             fields["windows"] = windows(in: id)
@@ -69,7 +69,7 @@ struct AIState {
                 if let other = call.workspaces.other(on: strip.display), call.workspaces.showsOther(on: strip.display) { fields["other"] = ["id": "other", "windows": windows(in: other.id)] }
                 return trimmed(fields)
             }),
-            "groups": .array(call.groups.map { trimmed(pick(["id", "name", "color", "icon", "isCollapsed", "tabs"], from: call.json(group: $0.id))) }),
+            "groups": .array(call.groups.map { trimmed(pick(["id", "name", "icon", "isShown", "tabs"], from: call.json(group: $0.id))) }),
         ]
         if parts.contains(.rules) { state["rules"] = .array((call.rules.array ?? []).map { rule in
             var fields = rule.fields ?? [:]

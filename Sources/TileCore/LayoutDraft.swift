@@ -17,7 +17,6 @@ public struct LayoutDraft: Equatable {
 
     public let tab: TabID
     public var name: String?
-    public var color: TabColor??
     public var icon: String??
     public var gap: CGFloat?
     public var tilesNewWindows: Bool?
@@ -216,7 +215,6 @@ public struct LayoutDraft: Equatable {
         if let display, display != next.workspaces.strip(holding: tab)?.display { act(.sendTab(tab, to: display)) }
 
         if let name, name.trimmingCharacters(in: .whitespacesAndNewlines) != (old.hasOwnName ? old.name : "") { act(.renameTab(tab, name)) }
-        if let color, color != old.color { act(.colorTab(tab, color)) }
         if let icon, icon != old.icon { act(.iconTab(tab, icon)) }
         if let gap, gap != layout.gap { act(.setGap(tab, gap)) }
         if let tilesNewWindows, tilesNewWindows != layout.tilesNewWindows { act(.tileNewWindows(tab, tilesNewWindows)) }

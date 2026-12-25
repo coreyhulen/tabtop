@@ -10,7 +10,7 @@ copy of Tabtop, it says by what and how to change that. To remove the command, d
 Examples:
 
     tabtop window frame 1234 --at top-right --width 40% --height 50%
-    tabtop tab new "Email" --color steel --icon envelope.fill
+    tabtop tab new "Email" --icon envelope.fill
     tabtop app assign Mail Email
     tabtop app assign "Google Chrome" Work --number 2 --area right
     tabtop layout set Email 33-67
@@ -21,7 +21,7 @@ Examples:
     tabtop watch
 
 - Name a tab by number (`3`, or `2:3` for tab 3 on display 2), name, id or the start of its id, or say `current`, `last`
-  or `other`. `id:` and `name:` settle a clash. Numbers count every tab, also those in closed groups. A name that fits
+  or `other`. `id:` and `name:` settle a clash. Numbers count every tab on the display from left to right, also those in groups that are not showing, as in `tab list`. A name that fits
   several tabs lists them and changes nothing.
 - Leave the tab, group or window out to use the current one.
 - Commands leave the keyboard focus where it is, except `select`, `next`, `previous`, `reopen`, `focus`, `open` and
@@ -41,7 +41,7 @@ Examples:
 - `window frame` measures from the top left corner of the tab area, below the strip. It refuses places where the title bar
   would be out of reach, and tiled windows.
 - `config export` leaves out the three AI switches, so that a config can never give AI apps more access.
-- `config import` checks the whole file first. A config with an unknown icon, color or tab changes nothing. Parts that
+- `config import` checks the whole file first. A config with an unknown icon or tab changes nothing. Parts that
   are left out stay as they are.
 
 The command reaches the app through a socket in Tabtop's folder that only your user can open. There is no network port.

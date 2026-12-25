@@ -90,8 +90,9 @@ final class PageImageTests: XCTestCase {
             desktop.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             desktop.windows = places.map { (CGRect(origin: $0.origin, size: $0.size ?? CGSize(width: 400, height: 300)), titles[$0.window]!, $0.window == 1) }
             let strip = StripView(frame: CGRect(x: 0, y: 0, width: screen.width, height: StripLayout.compactHeight))
-            strip.model = StripModel(items: desk.workspaces.strips[0].tabs.map { .init(tab: $0, apps: [], image: nil) }, groups: desk.workspaces.stripGroups(on: "A"), activeIndex: 1,
-                                     other: .init(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: [], image: nil))
+            strip.model = StripModel(desk.workspaces.strips[0], in: desk.workspaces) { .init(tab: $0, apps: [], image: nil) }
+            strip.model.activeIndex = 1
+            strip.model.other = .init(tab: Tab(name: "Other", icon: "tray.full.fill"), apps: [], image: nil)
             desktop.addSubview(strip)
             try write(desktop, "page-desktop-\(dark ? "dark" : "light")")
         }

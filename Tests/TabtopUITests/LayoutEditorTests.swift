@@ -49,14 +49,14 @@ final class LayoutEditorTests: XCTestCase {
             (name, Self.windows.first { $0.app == name }.map { NSWorkspace.shared.icon(forFile: $0.file) })
         }, tabName: { _ in "Notes / Safari" })!
         model.readTitles = { [weak model] ids in ids.forEach { model?.setTitle(Int($0) <= Self.windows.count ? Self.windows[Int($0) - 1].title : nil, of: $0) } }
-        model.onSave = { [weak model] draft, step in
+        model.onSave = { [weak model] draft in
             let before = real.desk
             let result = draft.applied(to: before)
             XCTAssertFalse(result.actions.isEmpty)
             real.desk = result.desk
             real.saves += 1
             _ = model?.update(to: real.desk)
-            model?.record(from: before, step: step)
+            model?.record(from: before)
         }
         model.onUndo = { [weak model] in
             guard let model, let desk = try? model.undone(on: real.desk) else { return XCTFail("It was not undone") }
@@ -463,7 +463,7 @@ final class LayoutEditorTests: XCTestCase {
         let start = real.desk
         XCTAssertFalse(model.canUndo)
         let steps: [() -> Void] = [
-            { model.choose(.thirds) }, { model.setColor(.allCases[1]) }, { model.setIcon("leaf.fill") }, { model.gap = 16 }, { model.tilesNewWindows.toggle() },
+            { model.choose(.thirds) }, { model.setIcon("leaf.fill") }, { model.gap = 16 }, { model.tilesNewWindows.toggle() },
             { model.put(1, .place(.swap(with: 3))) }, { model.put(2, .shelf) }, { model.pin(1, number: 2) }, { model.pin(3, title: "spring") },
             { model.toggleAlwaysOpensHere(1) }, { model.toggleFillScreen(1) }, { model.add("Music", to: .floating) }, { model.addAllWindows(of: "Maps") },
             { model.add("Mail", title: "Order", to: .floating) }, { model.choose(.even) },
@@ -492,7 +492,7 @@ final class LayoutEditorTests: XCTestCase {
         let model = model(on: real)
         model.choose(.even)
         model.gap = model.gap
-        model.setColor(nil)
+        model.setIcon(nil)
         model.typeName(" ")
         model.saveName()
         XCTAssertEqual(real.saves, 0)
@@ -508,7 +508,7 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertNil(model.typedName)
         XCTAssertEqual(model.name, "")
         model.typeName("Garden")
-        model.setColor(.allCases[1])
+        model.setIcon("leaf.fill")
         XCTAssertEqual(model.typedName, "Garden")
         model.saveName()
         XCTAssertEqual(real.desk.workspaces.tab(model.tab)?.name, "Garden")
@@ -520,26 +520,6 @@ final class LayoutEditorTests: XCTestCase {
         model.typeName("")
         model.saveName()
         XCTAssertFalse(model.tabNow.hasOwnName)
-    }
-
-    func testPickingACustomColorIsOneStep() {
-        let real = RealDesk(desk(2))
-        let model = model(on: real)
-        var pick: (TabColor) -> Void = { _ in }
-        model.pickColor = { pick = $1 }
-        func color(_ red: Double) -> TabColor { TabColor(custom: RGB(red: red, green: 0.2, blue: 0.3)) }
-        model.chooseColor()
-        for red in [0.1, 0.2, 0.3] {
-            pick(color(red))
-            XCTAssertEqual(model.tabNow.color, color(red))
-        }
-        model.chooseColor()
-        pick(color(0.9))
-        model.undo()
-        XCTAssertEqual(model.tabNow.color, color(0.3))
-        model.undo()
-        XCTAssertNil(model.tabNow.color)
-        XCTAssertFalse(model.canUndo)
     }
 
     func testUndoIsOffWhenSomethingElseChangedSince() throws {
@@ -701,7 +681,6 @@ final class LayoutEditorTests: XCTestCase {
         dragging.act(.addTitleRule("Mail", contains: "Order", to: dragging.tab))
         dragging.name = "Garden plan"
         dragging.setIcon("leaf.fill")
-        dragging.setColor(TabColor.allCases[3])
         dragging.drag(1, to: middle(dragging, 1))
         try picture(editor(dragging), "editor-drag-light")
         let free = model(desk(3, .free, screen: Self.laptop))
@@ -852,7 +831,6 @@ final class LayoutEditorTests: XCTestCase {
             model.toggleFloating(4)
             model.name = "Garden plan"
             model.setIcon("leaf.fill")
-            model.setColor(TabColor.allCases[4])
             model.drag(2, to: middle(model, 2))
             try picture(editor(model, dark: dark, in: Self.laptop), "page-editor-\(dark ? "dark" : "light")")
         }
