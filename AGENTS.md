@@ -55,6 +55,18 @@ It also copies two of them to `docs/images`. Commit those only when the look cha
 The app icon and the menu bar icon are drawn in `Sources/TabtopUI/TabtopIcon.swift`. After a change there, run `make icon` and
 commit `assets/Tabtop.icns` and `docs/images/icon.png`.
 
+## Skills
+
+Step-by-step guides for common work are in `.claude/skills`. Claude Code offers them as commands. Any other AI app can read the
+`SKILL.md` in each folder. This file has the rules, and wins where a skill says something else.
+
+- `create-plan`, `review-plan`, `create-code`: plan a change, check the plan, and build it. Plans go in `.scratch/plans`, which
+  Git ignores.
+- `add-tests`: find what is not tested, and how tests are written here.
+- `review-code`: review a branch or a pull request.
+- `security-review-all`: look for security holes in all of Tabtop.
+- `cleanup`: remove worktrees whose pull request is merged.
+
 ## Release
 
 Only the owner releases. The tag is the version, and no file holds it:
