@@ -119,8 +119,16 @@ final class ParityTests: XCTestCase {
     func testGuidesForAgentsAreThere() throws {
         XCTAssertEqual(try text("CLAUDE.md"), "@AGENTS.md\n")
         let guide = try text("AGENTS.md")
-        for path in guide.matches(of: #/`((?:Sources|Tests|scripts)\/[\w\/.-]+)`/#).map({ String($0.1) }) {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: Self.root.appendingPathComponent(path).path), "AGENTS.md names \(path), which is gone.")
+        let skills = try FileManager.default.contentsOfDirectory(atPath: Self.root.appendingPathComponent(".claude/skills").path).filter { !$0.hasPrefix(".") }
+        XCTAssertFalse(skills.isEmpty)
+        for skill in skills {
+            XCTAssertTrue(guide.contains("`\(skill)`"), "AGENTS.md does not list the skill \(skill).")
+            XCTAssertTrue(try text(".claude/skills/\(skill)/SKILL.md").hasPrefix("---\nname: \(skill)\ndescription: "), skill)
+        }
+        for page in ["AGENTS.md"] + skills.map({ ".claude/skills/\($0)/SKILL.md" }) {
+            for path in try text(page).matches(of: #/`((?:Sources|Tests|scripts)\/[\w\/.-]+)`/#).map({ String($0.1) }) {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: Self.root.appendingPathComponent(path).path), "\(page) names \(path), which is gone.")
+            }
         }
     }
 }
