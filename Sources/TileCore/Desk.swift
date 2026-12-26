@@ -36,7 +36,9 @@ public enum Placement: Equatable { case unknown, shown, parked }
 public struct WindowRecord: Equatable {
     public internal(set) var info: WindowInfo
     public internal(set) var original: CGRect
-    public internal(set) var home: CGRect
+    public internal(set) var home: CGRect {
+        didSet { if info.isDialog { home.size = info.frame.size } }
+    }
     public internal(set) var placement = Placement.unknown
     public internal(set) var version = 0
     public internal(set) var tile: CGRect?
@@ -58,7 +60,7 @@ public struct WindowRecord: Equatable {
     var isPresent: Bool { canMove && !isHidden }
     var isSizeUnsure = false
     var needsSize: Bool {
-        isSizeUnsure || abs(home.width - info.frame.width) > 0.5 || abs(home.height - info.frame.height) > 0.5
+        !info.isDialog && (isSizeUnsure || abs(home.width - info.frame.width) > 0.5 || abs(home.height - info.frame.height) > 0.5)
     }
 
     func parkingOrigin(_ displays: [CGRect]) -> CGPoint {
@@ -545,7 +547,7 @@ public struct Desk {
         if record.floatFrame != nil || workspaces.layout(of: tab).floating.contains(info.id) { record.floatFrame = allowed }
         journalChanged = true
         var outcome = Outcome()
-        if !Fit.close(allowed, info.frame) {
+        if !Fit.close(record.home, info.frame) {
             if corrections.allow(info.id, now: now) {
                 record.placement = .unknown
                 record.version += 1
@@ -1416,7 +1418,7 @@ public struct Desk {
     public func restoreOrders() -> [MoveOrder] {
         records.values.filter { !$0.info.isFullScreen }.sorted { $0.info.id < $1.info.id }.map {
             let frame = Fit.recovered($0.original, displays)
-            return MoveOrder(window: $0.info.id, version: $0.version, origin: frame.origin, size: frame.size)
+            return MoveOrder(window: $0.info.id, version: $0.version, origin: frame.origin, size: $0.info.isDialog ? nil : frame.size)
         }
     }
 

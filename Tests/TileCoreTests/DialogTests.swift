@@ -174,4 +174,20 @@ final class DialogTests: PlacementTestCase {
         XCTAssertEqual(desk.active(), first)
         check(desk, mac)
     }
+
+    func testADialogKeepsItsSizeOnASmallerDisplayAndOnQuit() {
+        var (mac, desk, _, _) = twoTabs([external, laptopRight])
+        let size = CGSize(width: 1800, height: 1200)
+        openDialog(9, "a", mac, &desk, frame: CGRect(origin: CGPoint(x: 100, y: 100), size: size))
+        desk.moveByHand(1, to: desk.active(on: "lap"))
+        mac.run(&desk, now: 11)
+        XCTAssertEqual(desk.workspaces.display(of: 9), "lap")
+        XCTAssertEqual(mac.frames[9]?.origin, laptopRight.usable.origin)
+        XCTAssertEqual(mac.frames[9]?.size, size)
+        _ = observe(&desk, mac, now: 12)
+        XCTAssertEqual(desk.records[9]?.home, mac.frames[9])
+        XCTAssertTrue(desk.plan(focusing: false, now: 12).isEmpty)
+        for order in desk.restoreOrders() { _ = mac.apply(order) }
+        XCTAssertEqual(mac.frames[9]?.size, size)
+    }
 }
