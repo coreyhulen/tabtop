@@ -2,7 +2,7 @@
 
 `tabtop` does everything the app can do, in the running app, at once. To install it, press Install Command in
 Settings > General, or run `dist/Tabtop.app/Contents/Helpers/tabtop install-cli`. Either one makes a single link in a
-folder on your PATH, and replaces nothing. Settings shows whether it is installed. If the name is taken, also by another
+folder on your PATH, and replaces nothing. Homebrew makes the link when it installs Tabtop. Settings shows whether it is installed. If the name is taken, also by another
 copy of Tabtop, it says by what and how to change that. To remove the command, delete the link. For zsh completion, add this to `~/.zshrc` after `compinit`:
 
     source <(tabtop completions zsh)

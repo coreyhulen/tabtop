@@ -1,0 +1,31 @@
+name: Homebrew
+
+on:
+  pull_request:
+    paths: [Casks/**, .github/workflows/homebrew.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install and uninstall
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      HOMEBREW_NO_ANALYTICS: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git switch -C main
+      - run: brew update
+      - run: brew tap coreyhulen/tabtop "$GITHUB_WORKSPACE"
+      - run: brew style coreyhulen/tabtop/tabtop
+      - run: brew install --cask coreyhulen/tabtop/tabtop
+      - run: spctl --assess --type execute --verbose /Applications/Tabtop.app
+      - run: test "$(readlink "$(brew --prefix)/bin/tabtop")" = /Applications/Tabtop.app/Contents/Helpers/tabtop
+      - run: tabtop --help
+      - run: brew uninstall --cask coreyhulen/tabtop/tabtop
+      - run: test ! -e /Applications/Tabtop.app
+      - run: test ! -L "$(brew --prefix)/bin/tabtop"
