@@ -46,7 +46,7 @@ The [guide](docs/guide.md) explains each of these.
 
 ## What you need
 
-- macOS 14 or later. It has only been run on macOS 15 on Apple silicon.
+- macOS 14 or later.
 - No other tile manager or window manager running. Tabtop waits until AeroSpace has quit.
 
 ## Install
@@ -190,7 +190,6 @@ first, and keeps a copy of the setup it replaces.
 - Some windows cannot be resized or refuse to get smaller, so a layout can be uneven.
 - After an app or the Mac restarts, rules for one of several windows of the same app are matched as well as possible, not
   exactly.
-- It uses one private macOS call to identify windows, so a macOS update could break it.
 
 ## Contributing
 
