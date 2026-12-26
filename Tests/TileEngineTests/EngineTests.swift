@@ -53,4 +53,15 @@ final class EngineTests: XCTestCase {
         }
         workers.forEach { $0.0.stop() }
     }
+
+    func testOnlyDialogsThatDoNotStayAboveEverythingStayWithTheirApp() {
+        let normal = Int(CGWindowLevelForKey(.normalWindow))
+        let modal = Int(CGWindowLevelForKey(.modalPanelWindow))
+        let floating = Int(CGWindowLevelForKey(.floatingWindow))
+        XCTAssertTrue(AppWorker.staysWithItsApp(isModal: false, hasCloseButton: true, level: normal))
+        XCTAssertTrue(AppWorker.staysWithItsApp(isModal: true, hasCloseButton: false, level: modal))
+        XCTAssertFalse(AppWorker.staysWithItsApp(isModal: false, hasCloseButton: false, level: normal))
+        XCTAssertFalse(AppWorker.staysWithItsApp(isModal: false, hasCloseButton: true, level: floating))
+        XCTAssertFalse(AppWorker.staysWithItsApp(isModal: true, hasCloseButton: true, level: nil))
+    }
 }

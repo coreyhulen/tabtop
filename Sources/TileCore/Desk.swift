@@ -13,19 +13,21 @@ public struct WindowInfo: Equatable {
     public var isResizable: Bool
     public var title: String?
     public let isUnread: Bool
+    public let isDialog: Bool
 
     public init(id: WindowID, pid: Int32, bundleID: String, frame: CGRect,
                 isMinimized: Bool = false, isFullScreen: Bool = false, isResizable: Bool = true,
-                title: String? = nil, isUnread: Bool = false) {
+                title: String? = nil, isUnread: Bool = false, isDialog: Bool = false) {
         self.id = id
         self.pid = pid
         self.bundleID = bundleID
         self.frame = frame
         self.isMinimized = isMinimized
         self.isFullScreen = isFullScreen
-        self.isResizable = isResizable
+        self.isResizable = isResizable && !isDialog
         self.title = title
         self.isUnread = isUnread
+        self.isDialog = isDialog
     }
 }
 
@@ -47,6 +49,7 @@ public struct WindowRecord: Equatable {
     var isHidden = false
     var placedByHand = false
     var areaTitle: String?
+    var owner: WindowID?
     var adoptedAt: TimeInterval
 
     var isFinder: Bool { info.bundleID == Workspaces.finder }
@@ -259,7 +262,8 @@ public struct Desk {
                                  byUser: Bool = false, sortsTitles: Bool = false, now: TimeInterval) -> Outcome {
         guard !displays.isEmpty else { return Outcome() }
         var outcome = Outcome()
-        let (fresh, isWaiting, hasSettled) = settled(windows, now: now)
+        for info in windows where !info.isDialog && isDialog(info.id) { forgetDialog(info.id) }
+        let (fresh, isWaiting, hasSettled) = settled(windows.filter { !$0.isDialog }, now: now)
         outcome.isWaiting = isWaiting
         let picked = arrival == .opened ? fresh.first.flatMap { pickedTab(for: $0.bundleID, now: now) } : nil
         fillSlots(with: picked == nil ? fresh : Array(fresh.dropFirst()), byEvidence: arrival == .existing || hasSettled)
@@ -272,6 +276,10 @@ public struct Desk {
                 outcome.merge(update(info, frameIsCurrent: versions[info.id] == records[info.id]?.version,
                                      byUser: byUser, now: now))
             }
+        }
+        for info in windows where info.isDialog && records[info.id] == nil {
+            guard let owner = ownerWindow(of: info) else { continue }
+            outcome.merge(adopt(info, arrival: arrival, isLeading: true, picked: nil, owner: owner, now: now))
         }
         if sortsTitles { for info in windows where records[info.id] != nil && !fresh.contains(info) { outcome.merge(sortByTitle(info)) } }
         return outcome
@@ -326,6 +334,28 @@ public struct Desk {
         expected.removeValue(forKey: bundleID).flatMap { $0.until > now && workspaces.tab($0.tab) != nil ? $0.tab : nil }
     }
 
+    public func isDialog(_ id: WindowID) -> Bool { records[id]?.info.isDialog == true }
+
+    private func ownerWindow(of dialog: WindowInfo) -> WindowID? {
+        let known = remembered[dialog.id].flatMap { $0.saved.pid == dialog.pid ? $0.tab : nil }
+        let windows = records.values.filter { $0.info.pid == dialog.pid && !$0.info.isDialog && !$0.info.isMinimized }.map(\.info.id).sorted()
+        let latest = workspaces.recent.filter(windows.contains) + windows
+        return latest.first { known != nil && workspaces.windows[$0] == known } ?? latest.first
+    }
+
+    private mutating func forgetDialog(_ id: WindowID) {
+        guard let record = records.removeValue(forKey: id) else { return }
+        recovered[id] = Journal.Entry(pid: record.info.pid, windowID: id, origin: record.original.origin, size: record.original.size)
+        workspaces.forget(id)
+    }
+
+    private mutating func keepDialogsWithTheirWindows() {
+        for (id, record) in records where !record.placedByHand {
+            guard let tab = record.owner.flatMap({ workspaces.windows[$0] }), workspaces.windows[id] != tab else { continue }
+            workspaces.assign(id, to: tab)
+        }
+    }
+
     private enum Home { case tab(TabID), current, other }
 
     private func home(for info: WindowInfo) -> Home {
@@ -340,7 +370,7 @@ public struct Desk {
             || !workspaces.windows(in: tab).isEmpty
     }
 
-    private mutating func adopt(_ info: WindowInfo, arrival: Arrival, isLeading: Bool, picked: TabID?, now: TimeInterval) -> Outcome {
+    private mutating func adopt(_ info: WindowInfo, arrival: Arrival, isLeading: Bool, picked: TabID?, owner: WindowID? = nil, now: TimeInterval) -> Outcome {
         let memory = remembered.removeValue(forKey: info.id).flatMap { $0.saved.pid == info.pid ? $0 : nil }
         let entry = recovered.removeValue(forKey: info.id).flatMap { $0.pid == info.pid ? $0 : nil }
         let wasParked = Parking.isParked(info.frame, displays: bounds)
@@ -361,6 +391,7 @@ public struct Desk {
         var record = WindowRecord(info: info, original: original, home: home,
                                   homesBySetup: memory?.saved.homes ?? [:], adoptedAt: now)
         record.placedByHand = memory?.saved.placedByHand ?? false
+        record.owner = owner
 
         let display = displayID(of: home).flatMap { workspaces.strip(on: $0)?.display } ?? workspaces.focusedStrip!.display
         let known = memory.flatMap { workspaces.tab($0.tab) == nil ? nil : $0.tab }
@@ -373,6 +404,8 @@ public struct Desk {
             record.placedByHand = workspaces.appRules[info.bundleID] != picked
         } else if let known, record.placedByHand || info.isUnread {
             tab = known
+        } else if let owner, let own = workspaces.windows[owner] {
+            tab = own
         } else {
             switch self.home(for: info) {
             case .tab(let rule): tab = rule
@@ -383,19 +416,19 @@ public struct Desk {
 
         switches = switches && (picked != nil || !workspaces.staysPut(info.bundleID, in: tab))
         let wasTiledInOther = tiledInOther.remove(info.id) != nil && workspaces.isOther(tab)
-        if workspaces.isOther(tab) { home = Fit.clearOfStrip(wasTiledInOther ? original : start, displays) }
+        if workspaces.isOther(tab) || info.isDialog { home = Fit.clearOfStrip(wasTiledInOther ? original : start, displays) }
         if !wasTiledInOther, let kept = memory?.saved.homes[setup], displayID(of: kept) == workspaces.strip(holding: tab)?.display {
             home = Fit.clearOfStrip(kept, displays)
         }
         if known == tab { record.settledTab = tab }
-        if let rule = workspaces.titleRule(for: info.bundleID, title: info.title), rule.tab == tab { record.areaTitle = rule.contains }
+        if !info.isDialog, let rule = workspaces.titleRule(for: info.bundleID, title: info.title), rule.tab == tab { record.areaTitle = rule.contains }
         record.home = home
         workspaces.assign(info.id, to: tab)
         records[info.id] = record
         journalChanged = true
         fitToTab(info.id)
 
-        if arrival == .opened && !workspaces.layout(of: tab).tilesNewWindows && areas(in: tab)[info.id] == nil {
+        if arrival == .opened && !info.isDialog && !workspaces.layout(of: tab).tilesNewWindows && areas(in: tab)[info.id] == nil {
             editLayout(of: tab) { $0.floating.insert(info.id) }
         }
         if !wasParked && Fit.close(records[info.id]!.home, info.frame) { records[info.id]!.placement = .shown }
@@ -624,7 +657,7 @@ public struct Desk {
     }
 
     private mutating func sortByTitle(_ info: WindowInfo) -> Outcome {
-        guard let rule = workspaces.titleRule(for: info.bundleID, title: info.title) else { return Outcome() }
+        guard !isDialog(info.id), let rule = workspaces.titleRule(for: info.bundleID, title: info.title) else { return Outcome() }
         guard workspaces.windows[info.id] != rule.tab else { return Outcome(needsPlan: claimArea(of: rule, for: info.id)) }
         let wasFocused = focused == info.id
         workspaces.freeSlot(of: info.id)
@@ -676,7 +709,7 @@ public struct Desk {
     }
 
     public func alwaysFloats(_ id: WindowID) -> Bool {
-        guard let info = records[id]?.info else { return false }
+        guard let info = records[id]?.info, !info.isDialog else { return false }
         return workspaces.floats(workspaces.rule(for: info.bundleID, title: info.title, window: id))
     }
 
@@ -701,7 +734,7 @@ public struct Desk {
     }
 
     public func rule(of id: WindowID) -> AppRule? {
-        records[id].map { workspaces.rule(for: $0.info.bundleID, title: $0.info.title, window: id) }
+        isDialog(id) ? nil : records[id].map { workspaces.rule(for: $0.info.bundleID, title: $0.info.title, window: id) }
     }
 
     mutating func setTab(_ tab: TabID?, for rule: AppRule) {
@@ -884,7 +917,7 @@ public struct Desk {
 
     public func lastUsed(_ bundleID: String, in tab: TabID? = nil) -> WindowID? {
         let candidates = records.values.filter {
-            $0.info.bundleID == bundleID && !$0.info.isMinimized && (tab == nil || workspaces.windows[$0.info.id] == tab)
+            $0.info.bundleID == bundleID && !$0.info.isDialog && !$0.info.isMinimized && (tab == nil || workspaces.windows[$0.info.id] == tab)
         }.map(\.info.id)
         return workspaces.recent.first(where: candidates.contains) ?? candidates.min()
     }
@@ -1145,7 +1178,7 @@ public struct Desk {
     }
 
     private mutating func applyLateTitle(_ info: WindowInfo, now: TimeInterval) -> Outcome {
-        guard let record = records[info.id], !record.placedByHand, let title = info.title,
+        guard let record = records[info.id], !record.info.isDialog, !record.placedByHand, let title = info.title,
               now - record.adoptedAt < Self.titleGracePeriod,
               let rule = workspaces.titleRule(for: info.bundleID, title: title), record.areaTitle != rule.contains || workspaces.windows[info.id] != rule.tab
         else { return Outcome() }
@@ -1273,6 +1306,7 @@ public struct Desk {
 
     public mutating func plan(focusing: Bool, now: TimeInterval) -> Plan {
         workspaces.dropVisitors()
+        keepDialogsWithTheirWindows()
         let focusing = leaveEmptyOthers() || focusing
         workspaces.allTabs.forEach { layOut($0) }
         for (id, record) in records where record.tile == nil {

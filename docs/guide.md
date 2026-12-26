@@ -12,7 +12,7 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
   tab, and the extra ones when you pick a layout with fewer areas. A window with a chosen area stays in the layout.
   Pick a larger layout, and the windows that had no room go back in.
 - Tiling a floating window in a full layout, or dropping it on an area, floats the one that was there.
-- Dialogs and windows that cannot be resized are never tiled.
+- Dialogs and windows that cannot be resized are never tiled. A dialog belongs to [its app's tab](#dialogs).
 - A window that refuses to get smaller keeps its size, and the others share what is left.
 
 ## A tab's right-click menu
@@ -95,6 +95,18 @@ A floating window takes no space in the layout. The tiled windows stay in their 
 it opens, when you float it, and once each time its tab is shown. After that it behaves like any other window, so
 clicking a tiled window can cover it. To bring it back, pick it under "Bring to Front" in the tab's right-click menu.
 If it belongs to the same app as the window you used last, it stays behind that window when the tab is shown.
+
+## Dialogs
+
+A dialog, such as an alert or a window for saving a file, belongs to the tab of the window you last used in the same app. It hides and
+comes back with that tab, and goes along when you move the window to another tab.
+
+- If it opens while you are in another tab, Tabtop switches to its tab. For an app that is set not to switch, you stay where you are and
+  the dialog waits in its tab, so you may not notice it.
+- Tabtop never tiles or resizes a dialog. Rules do not apply to it, and the layout editor does not show it.
+- Drag a dialog to another tab to keep it there until it closes.
+- Windows that an app keeps above all others, such as picture in picture, stay on screen in every tab. So do small popups without
+  a close button, and dialogs of an app that has no other window or only minimized ones.
 
 ## Filling the screen
 

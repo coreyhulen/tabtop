@@ -11,6 +11,7 @@ final class FakeMac {
     var focused: WindowID?
     var smallest: [WindowID: CGSize] = [:]
     var fixedSize: Set<WindowID> = []
+    var dialogs: Set<WindowID> = []
     var refusesSizes: Set<WindowID> = []
     var moves = 0
     var sizeStep: [WindowID: CGFloat] = [:]
@@ -36,7 +37,7 @@ final class FakeMac {
     func infos() -> [WindowInfo] {
         frames.keys.sorted().map {
             WindowInfo(id: $0, pid: owners[$0]!.pid, bundleID: owners[$0]!.bundle, frame: frames[$0]!,
-                       isMinimized: minimized.contains($0), isResizable: !fixedSize.contains($0), title: titles[$0])
+                       isMinimized: minimized.contains($0), isResizable: !fixedSize.contains($0), title: titles[$0], isDialog: dialogs.contains($0))
         }
     }
 
