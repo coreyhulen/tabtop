@@ -446,8 +446,8 @@ final class WindowManager {
         session.failedReads = 0
         guard displaySettle == nil, knownDisplays() == desk.displays else { return displaysMayHaveChanged() }
 
-        let known = snapshot.filter { $0.isStandard || desk.records[$0.window.id] != nil }
-        let isNew = known.contains { desk.records[$0.window.id] == nil }
+        let known = snapshot.filter { $0.isStandard || $0.isDialog || desk.records[$0.window.id] != nil }
+        let unseen = known.filter { desk.records[$0.window.id] == nil }
         for item in known { session.windows[item.window.id] = item.window }
         for item in known where !session.watched.contains(item.window.id) || readsTitles != session.watchesTitles {
             session.watched.insert(item.window.id)
@@ -458,9 +458,11 @@ final class WindowManager {
         let isPressed = NSEvent.pressedMouseButtons != 0
         var outcome = desk.observe(known.map {
             WindowInfo(id: $0.window.id, pid: session.worker.pid, bundleID: session.bundleID, frame: $0.window.frame,
-                       isMinimized: $0.isMinimized, isFullScreen: $0.isFullScreen, isResizable: $0.isResizable ?? true, title: $0.title)
+                       isMinimized: $0.isMinimized, isFullScreen: $0.isFullScreen, isResizable: $0.isResizable ?? true, title: $0.title,
+                       isDialog: !$0.isStandard && ($0.isDialog || desk.isDialog($0.window.id)))
         }, arrival: arrival, versions: isPressed ? [:] : versions, byUser: session.movedByUser && !isPressed,
         sortsTitles: readsTitles && session.sortsTitles, now: now)
+        let isNew = unseen.contains { $0.isStandard || desk.records[$0.window.id] != nil }
         if !isPressed { session.movedByUser = false }
         if readsTitles { session.sortsTitles = false }
 

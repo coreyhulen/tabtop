@@ -105,7 +105,7 @@ extension Desk {
     public func preview(of tab: TabID) -> LayoutPreview? {
         guard workspaces.tab(tab) != nil, !workspaces.isOther(tab), let area = tabArea(of: tab) else { return nil }
         let layout = workspaces.layout(of: tab)
-        let ids = workspaces.windows(in: tab).filter { records[$0] != nil }
+        let ids = workspaces.windows(in: tab).filter { records[$0] != nil && !isDialog($0) }
         let areas = areas(of: layout, in: tab)
         let waiting = areas.contains { $0.windows.isEmpty } ? rulesWaitingForAWindow(in: tab).filter { !$0.floats && $0.area != nil } : []
         var tiles: [LayoutPreview.Tile] = []

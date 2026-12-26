@@ -234,6 +234,10 @@ extension Desk {
 
     private func needWindow(_ id: WindowID) throws { try need(records[id] != nil, "Tabtop does not manage that window.") }
 
+    private func needNoDialog(_ id: WindowID) throws {
+        try need(!isDialog(id), "That is a dialog. It stays in the tab of its app's window, so it takes no rules.")
+    }
+
     private func needRule(_ rule: AppRule) throws {
         try need(workspaces.rules.contains { $0.rule == rule } || rule == .all(rule.bundleID), "There is no such rule.")
     }
@@ -392,6 +396,7 @@ extension Desk {
             assignApp(bundleID, to: nil)
         case .assignWindow(let window, let tab, let number):
             try needWindow(window)
+            try needNoDialog(window)
             try needTab(tab)
             try need(number.map(Config.windowNumbers.contains) ?? true, "Window numbers go from 1 to \(Config.windowNumbers.upperBound).")
             assignWindow(window, to: tab, number: number)
@@ -425,6 +430,7 @@ extension Desk {
             setFloats(rule, value)
         case .alwaysFloatWindow(let window, let value):
             try needWindow(window)
+            try needNoDialog(window)
             try need(workspaces.windows[window].map(workspaces.isOther) == false, "Windows in Other take no rules. Send it to a tab first.")
             alwaysFloat(window, value)
         case .switchToApp(let bundleID, let value):

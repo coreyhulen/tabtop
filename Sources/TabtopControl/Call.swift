@@ -151,7 +151,7 @@ public struct Call {
             return id
         }
         let app = try self.app(name)
-        let matches = desk.records.values.filter { $0.info.bundleID == app }.map(\.info.id).sorted()
+        let matches = desk.records.values.filter { $0.info.bundleID == app && !$0.info.isDialog }.map(\.info.id).sorted()
         if matches.count == 1 { return matches[0] }
         guard !matches.isEmpty else { throw ControlError.notFound("\(host.appName(app)) has no window that Tabtop manages.") }
         throw ControlError.ambiguous("\(host.appName(app)) has several windows. Nothing was changed. Use a window id.",

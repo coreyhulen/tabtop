@@ -76,6 +76,8 @@ public final class Engine {
         }
     }
 
+    static func level(of id: CGWindowID) -> Int? { descriptions(of: [id]).first?[kCGWindowLayer as String] as? Int }
+
     private static func descriptions(of ids: Set<CGWindowID>) -> [[String: Any]] {
         var pointers = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
         let list = CFArrayCreate(nil, &pointers, pointers.count, nil)

@@ -92,7 +92,7 @@ final class LayoutEditorModel: ObservableObject {
     }
 
     var tabNow: Tab { desk.workspaces.tab(tab)! }
-    var windows: [WindowID] { desk.workspaces.windows(in: tab).filter { desk.records[$0] != nil } }
+    var windows: [WindowID] { desk.workspaces.windows(in: tab).filter { desk.records[$0] != nil && !desk.isDialog($0) } }
 
     @discardableResult
     func update(to new: Desk) -> Bool {
@@ -601,7 +601,7 @@ final class LayoutEditorModel: ObservableObject {
 
     private func siblings(of window: WindowID) -> [WindowID] {
         guard let app = desk.records[window]?.info.bundleID else { return [] }
-        return desk.records.values.filter { $0.info.bundleID == app }.map(\.info.id).sorted()
+        return desk.records.values.filter { $0.info.bundleID == app && !$0.info.isDialog }.map(\.info.id).sorted()
     }
 
     func launchNumber(of window: WindowID) -> Int {

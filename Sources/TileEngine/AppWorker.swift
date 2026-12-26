@@ -14,6 +14,7 @@ public struct ManagedWindow {
 public struct WindowSnapshot {
     public let window: ManagedWindow
     public let isStandard: Bool
+    public let isDialog: Bool
     public let isMinimized: Bool
     public let isFullScreen: Bool
     public let isResizable: Bool?
@@ -76,13 +77,25 @@ public final class AppWorker {
         return AX.windows(element)?.compactMap { window in
             guard let id = AX.windowID(window), let values = AX.values(window, names),
                   let origin = AX.point(values[3]), let size = AX.size(values[4]) else { return nil }
+            let subrole = values[0] as? String
             return WindowSnapshot(window: ManagedWindow(id: id, frame: CGRect(origin: origin, size: size), element: window),
-                                  isStandard: values[0] as? String == kAXStandardWindowSubrole,
+                                  isStandard: subrole == kAXStandardWindowSubrole,
+                                  isDialog: subrole == kAXDialogSubrole && !known.contains(id) && isOwnDialog(window, id),
                                   isMinimized: values[1] as? Bool ?? false,
                                   isFullScreen: values[2] as? Bool ?? false,
                                   isResizable: known.contains(id) ? nil : AX.isSettable(window, kAXSizeAttribute),
                                   title: readingTitles ? values[5] as? String : nil)
         }
+    }
+
+    private func isOwnDialog(_ window: AXUIElement, _ id: CGWindowID) -> Bool {
+        Self.staysWithItsApp(isModal: AX.bool(window, kAXModalAttribute), hasCloseButton: AX.child(window, kAXCloseButtonAttribute) != nil,
+                             level: Engine.level(of: id))
+    }
+
+    static func staysWithItsApp(isModal: Bool, hasCloseButton: Bool, level: Int?) -> Bool {
+        guard isModal || hasCloseButton, let level else { return false }
+        return [CGWindowLevelKey.normalWindow, .modalPanelWindow].contains { Int(CGWindowLevelForKey($0)) == level }
     }
 
     public func focusedWindowID() -> CGWindowID? {
