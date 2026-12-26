@@ -4,6 +4,10 @@
 
 A tile manager for Mac whose workspaces look and act like Chrome tabs.
 
+<a href="https://github.com/coreyhulen/tabtop/releases/latest/download/Tabtop.zip"><img src="assets/download.svg" alt="Download for Mac" width="220"></a>
+
+Free, for macOS 14 or later. [Other ways to install](#install).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/desktop-dark.png">
   <img src="docs/images/desktop-light.png" alt="A strip of tabs along the top of a Mac display, with three windows arranged below it" width="1180">
@@ -51,13 +55,33 @@ The [guide](docs/guide.md) explains each of these.
 
 ## Install
 
+Pick one. All three give you the latest [release](https://github.com/coreyhulen/tabtop/releases), signed and checked by Apple,
+and never a pre-release. To update, use Settings > About.
+
+### Download
+
+1. [Download Tabtop](https://github.com/coreyhulen/tabtop/releases/latest/download/Tabtop.zip). If your browser leaves a file
+   named `Tabtop.zip`, open it.
+2. Drag Tabtop to your Applications folder.
+3. Open it from there. macOS asks once whether to open an app from the internet.
+
+### Homebrew
+
+If you use [Homebrew](https://brew.sh), run this in Terminal:
+
+    brew tap coreyhulen/tabtop https://github.com/coreyhulen/tabtop
+    brew install --cask coreyhulen/tabtop/tabtop
+
+This also installs the `tabtop` command. `brew upgrade` leaves Tabtop alone, because it updates itself.
+
+### Script
+
 In Terminal:
 
     curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash
 
-This downloads the latest [release](https://github.com/coreyhulen/tabtop/releases), checks its signature and puts Tabtop in
-your Applications folder. To update, use Settings > About, or run it again. It never takes a pre-release. It never asks
-for your password, and stops if Tabtop is running.
+This checks the signature and puts Tabtop in your Applications folder. It never asks for your password, and stops if Tabtop
+is running.
 
 ## Build it yourself
 
@@ -129,7 +153,8 @@ They act on the display that holds the focused window. Change them in Settings >
 
 ## Command line
 
-Optional, for people who use Terminal or write scripts. Press Install Command in Settings > General. Then:
+Optional, for people who use Terminal or write scripts. Press Install Command in Settings > General, unless you
+used Homebrew, which already installed it. Then:
 
     tabtop tab new "Email" --icon envelope.fill
     tabtop app assign Mail Email
@@ -174,7 +199,13 @@ first, and keeps a copy of the setup it replaces.
 
 1. Turn off Open Tabtop at login in Settings > General, if you turned it on.
 2. Quit Tabtop, so that your windows go back.
-3. Run this in Terminal. It removes Tabtop and the link to its command, and keeps your saved tabs and settings:
+3. Run one of these in Terminal. It removes Tabtop and the link to its command, and keeps your saved tabs and settings.
+
+   If you used Homebrew:
+
+       brew uninstall --cask coreyhulen/tabtop/tabtop
+
+   Otherwise:
 
        curl -fsSL https://raw.githubusercontent.com/coreyhulen/tabtop/main/scripts/install.sh | bash -s -- uninstall
 

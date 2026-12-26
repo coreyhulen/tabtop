@@ -21,6 +21,9 @@ Pre-releases are ordered by their word, then their number: `alpha.2`, `beta.1`, 
 
 A build made here takes its version from the newest tag before it, or 0.0.0 if there is none.
 
+The download button, Homebrew and the install script all take `Tabtop.zip` from the latest release, so a release needs no
+change to them. Homebrew reads `Casks/tabtop.rb` from `main`.
+
 ## Set up once
 
 The certificate and the key belong to team 285A9XA3DF. They are secrets of a GitHub environment, not of the repository, so

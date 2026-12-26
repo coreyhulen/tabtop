@@ -6,6 +6,7 @@ theme: jekyll-theme-primer
 exclude:
   - Sources
   - Tests
+  - Casks
   - scripts
   - dist
   - Package.swift
