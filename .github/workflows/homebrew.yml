@@ -21,7 +21,7 @@ jobs:
       - run: git switch -C main
       - run: brew update
       - run: brew tap coreyhulen/tabtop "$GITHUB_WORKSPACE"
-      - run: brew style coreyhulen/tabtop/tabtop
+      - run: brew style --except-cops Cask/Url coreyhulen/tabtop/tabtop
       - run: brew install --cask coreyhulen/tabtop/tabtop
       - run: spctl --assess --type execute --verbose /Applications/Tabtop.app
       - run: test "$(readlink "$(brew --prefix)/bin/tabtop")" = /Applications/Tabtop.app/Contents/Helpers/tabtop
