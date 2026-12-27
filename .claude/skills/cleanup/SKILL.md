@@ -47,6 +47,10 @@ each one's `.scratch` holds, because it is ignored by Git and exists nowhere els
 find <main>/.worktrees/<folder>/.scratch -type f 2>/dev/null
 ```
 
+The survey looks for each worktree in the setup files of the AI apps that Tabtop has steps for. It cannot know every app or every
+place a setup is kept. Where it says "it has a built Tabtop", ask whether any AI app, script or link uses that copy, and remove the
+worktree only after the owner says that none does. Never print the setup files, since they can hold keys, and never change them.
+
 Offer to copy anything worth keeping, such as a plan, into the main checkout's `.scratch`. For any other status, say what is in
 the way and leave it to the owner. Never discard, stash or commit someone's changes to make a worktree `READY`.
 
