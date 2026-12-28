@@ -87,7 +87,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
     private static let groupLine: CGFloat = 2
     private var drag: Drag?
     var isDragging: Bool { drag?.isMoving == true }
-    private var pressedClose: TabID?
     private var pendingHoldCheck: DispatchWorkItem?
     private var editor: NSTextField?
     private var edited: Item?
@@ -133,7 +132,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         }
     }
 
-    private func hit(_ point: CGPoint) -> StripLayout.Hit { layout.hit(point, activeIndex: model.activeIndex) }
+    private func hit(_ point: CGPoint) -> StripLayout.Hit { layout.hit(point) }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
@@ -150,7 +149,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
         switch hit(point) {
-        case .tab(let index), .close(let index): return model.items[index].tip
+        case .tab(let index): return model.items[index].tip
         case .group(let index): return tip(for: model.entries[index])
         case .other: return model.other?.tip ?? ""
         case .desktop: return model.showsDesktop ? "Bring Windows Back" : "Show Desktop"
@@ -182,7 +181,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         barColor.setFill()
         bounds.fill()
         let layout = layout
-        let hit = hoverPoint.map { layout.hit($0, activeIndex: model.activeIndex) }
+        let hit = hoverPoint.map { layout.hit($0) }
         var opening: StripLayout.Opening?
         var joined: GroupID?
         if case .newTab(_, let spot?) = model.dropTarget {
@@ -201,7 +200,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         drawTabs(tabs, hit)
         for (place, index) in arranged.row.enumerated() {
             let next = arranged.row.indices.contains(place + 1) ? arranged.row[place + 1] : nil
-            if ![index, next].contains(where: { $0 != nil && ($0 == model.activeIndex || $0 == liftedTab || isHovered($0!, hit)) }) && index != opening?.left {
+            if ![index, next].contains(where: { $0 != nil && ($0 == model.activeIndex || $0 == liftedTab || hit == .tab($0!)) }) && index != opening?.left {
                 drawSeparator(at: arranged.slot(place).maxX, arranged.slot(place).midY)
             }
         }
@@ -265,7 +264,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         func standsOut(_ index: Int) -> Bool {
             guard arranged.entries[index].group == nil else { return index == selected || index == lifted || hit == .group(index) }
             let tab = arranged.entries[index].tabs.lowerBound
-            return tab == model.activeIndex || tab == liftedTab || isHovered(tab, hit)
+            return tab == model.activeIndex || tab == liftedTab || hit == .tab(tab)
         }
         for index in arranged.entries.indices where index != openingPlace {
             let hasNext = arranged.entries.indices.contains(index + 1)
@@ -397,8 +396,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         NSBezierPath(ovalIn: CGRect(x: frame.midX - size / 2, y: frame.midY - size / 2, width: size, height: size)).fill()
     }
 
-    private func isHovered(_ index: Int, _ hit: StripLayout.Hit?) -> Bool { hit == .tab(index) || hit == .close(index) }
-
     private func arrangement(_ layout: StripLayout) -> StripLayout {
         guard let lifted = liftedTab, let drag, drag.path.topPlace == nil, case .spot = drag.path.target else { return layout }
         return layout.moving(lifted, to: layout.place(moving: lifted, midX: drag.pointer.x - drag.grabOffset + drag.tabWidth / 2))
@@ -408,24 +405,20 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         let look = TabLook(width: frame.width)
         let item = model.items[index]
         let isActive = index == model.activeIndex
-        let hovered = isHovered(index, hit)
+        let hovered = hit == .tab(index)
         drawBackground(in: frame, isActive: isActive || isLifted, isHovered: hovered)
         if model.dropTarget == .tab(item.tab.id) { drawDropTarget(frame.insetBy(dx: 2, dy: 1)) }
-        let showsClose = look.showsClose(isActive: isActive, isHovered: hovered)
         let showsName = look.showsName
         let iconSize: CGFloat = 14
         let iconX = showsName ? frame.minX + look.iconInset : frame.midX - iconSize / 2
         drawIcon(item, in: CGRect(x: iconX, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize), isActive: isActive)
         if showsName && edited != .tab(item.tab.id) {
-            let place = nameFrame(in: frame, showsClose: showsClose)
+            let place = nameFrame(in: frame)
             let font = nameFont(isActive: isActive)
             let name = item.tab.hasOwnName ? item.tab.name : TabName.fitting(item.apps) {
                 ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) <= place.width
             }
             drawName(name, in: place, isActive: isActive)
-        }
-        if showsClose {
-            drawClose(look.closeButton(in: frame), isHovered: hit == .close(index), isActive: isActive)
         }
     }
 
@@ -457,10 +450,10 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         return shape
     }
 
-    private func nameFrame(in frame: CGRect, showsClose: Bool) -> CGRect {
+    private func nameFrame(in frame: CGRect) -> CGRect {
         let look = TabLook(width: frame.width)
         let left = frame.minX + look.iconInset + 19
-        let right = frame.maxX - (showsClose ? look.closeInset + 2 : 8)
+        let right = frame.maxX - 8
         return CGRect(x: left, y: frame.midY - 7.5, width: max(right - left, 0), height: 15)
     }
 
@@ -509,14 +502,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         return true
     }
 
-    private func drawClose(_ frame: CGRect, isHovered: Bool, isActive: Bool) {
-        if isHovered {
-            quietTextColor.withAlphaComponent(0.25).setFill()
-            NSBezierPath(ovalIn: frame).fill()
-        }
-        drawSymbol("xmark", in: frame, size: 7.5, weight: .bold, color: isActive ? textColor : quietTextColor)
-    }
-
     private func drawButton(_ symbol: String, in frame: CGRect, size: CGFloat, isHovered: Bool, isOn: Bool = false) {
         if isHovered || isOn {
             (isOn ? NSColor.controlAccentColor : quietTextColor.withAlphaComponent(0.2)).setFill()
@@ -541,7 +526,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         endRenaming(saving: true)
         if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
         let point = point(event)
-        switch layout.hit(point, activeIndex: model.activeIndex) {
+        switch layout.hit(point) {
         case .plus: onAction(.newTab(in: layout.shown))
         case .topPlus: onAction(.newMenu(under: layout.topPlus))
         case .other: if let other = model.other { onAction(.select(other.tab.id)) }
@@ -550,7 +535,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
         case .emptyTop, .empty: break
         case .group(let index):
             drag = Drag(item: .group(model.entries[index].group!.id), grabOffset: point.x - layout.entry(index).minX, startX: point.x, pointer: point)
-        case .close(let index): pressedClose = model.items[index].tab.id
         case .tab(let index):
             let id = model.items[index].tab.id
             if event.clickCount == 2 { return beginRenaming(id) }
@@ -578,9 +562,6 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     override func mouseUp(with event: NSEvent) {
         let point = point(event)
-        if let id = pressedClose, case .close(let index) = layout.hit(point, activeIndex: model.activeIndex),
-           model.items[index].tab.id == id { onAction(.close(id)) }
-        pressedClose = nil
         if let drag {
             let layout = layout
             self.drag = nil
@@ -592,7 +573,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
                 guard let index = index(ofGroup: id) else { break }
                 if drag.isMoving {
                     onAction(.moveGroup(id, layout.place(movingEntry: index, minX: drag.pointer.x - drag.grabOffset)))
-                } else if event.clickCount < 2, layout.hit(point, activeIndex: nil) == .group(index) {
+                } else if event.clickCount < 2, layout.hit(point) == .group(index) {
                     onAction(.clickGroup(id))
                 }
             }
@@ -604,16 +585,16 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     override func otherMouseUp(with event: NSEvent) {
         guard event.buttonNumber == 2 else { return }
-        switch layout.hit(point(event), activeIndex: model.activeIndex) {
-        case .tab(let index), .close(let index): onAction(.close(model.items[index].tab.id))
+        switch layout.hit(point(event)) {
+        case .tab(let index): onAction(.close(model.items[index].tab.id))
         case .group, .topPlus, .plus, .other, .desktop, .settings, .emptyTop, .empty: break
         }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         endRenaming(saving: true)
-        switch layout.hit(point(event), activeIndex: model.activeIndex) {
-        case .tab(let index), .close(let index): onAction(.tabMenu(model.items[index].tab.id, event))
+        switch layout.hit(point(event)) {
+        case .tab(let index): onAction(.tabMenu(model.items[index].tab.id, event))
         case .group(let index): onAction(.groupMenu(model.entries[index].group!.id, event))
         case .other: break
         case .topPlus, .desktop, .settings, .emptyTop: onAction(.topRowMenu(event))
@@ -628,7 +609,7 @@ final class StripView: NSView, NSTextFieldDelegate, NSViewToolTipOwner {
 
     func beginRenaming(_ id: TabID) {
         guard let index = index(of: id), let tab = layout.tab(index) else { return }
-        var frame = TabLook(width: tab.width).showsName ? nameFrame(in: tab, showsClose: false) : tab
+        var frame = TabLook(width: tab.width).showsName ? nameFrame(in: tab) : tab
         frame.size.width = max(frame.width, 110)
         let item = model.items[index].tab
         edit(.tab(id), item.hasOwnName ? item.name : "", placeholder: TabName.full(model.items[index].apps), in: frame)
