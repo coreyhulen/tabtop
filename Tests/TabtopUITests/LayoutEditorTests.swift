@@ -411,6 +411,20 @@ final class LayoutEditorTests: XCTestCase {
         }
     }
 
+    func testColumnsAddedInATabWithoutWindowsKeepTheOrderTheyWereAddedIn() {
+        let real = RealDesk(desk(0))
+        let model = model(on: real)
+        model.add("Music", to: .area(1))
+        model.add("Music", to: .column)
+        model.add("Mail", title: "Order", to: .column)
+        model.add("Calendar", to: .column)
+        XCTAssertEqual(model.preview.emptyAreas.map(\.waiting),
+                       [.window("Music", number: 1), .window("Music", number: 2), .title("Mail", contains: "Order"), .window("Calendar", number: 1)])
+        XCTAssertEqual(real.saves, 4)
+        model.undo()
+        XCTAssertEqual(shown(model), ["Music?", "Music?", "Mail?"])
+    }
+
     func testTheSameAppIsAddedAgainWhileItsWindowIsHere() {
         let real = RealDesk(desk(1))
         let model = model(on: real)

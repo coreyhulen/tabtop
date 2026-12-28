@@ -378,6 +378,12 @@ final class LayoutEditorModel: ObservableObject {
         }
     }
 
+    private func addColumn(for rule: AppRule) {
+        guard preview.kind == .even, preview.canAddColumn, preview.tiles.isEmpty, let added = self.rule(rule) else { return setArea(preview.kind.capacity, for: rule) }
+        guard preview.area(waitingFor: rule) == nil else { return }
+        reserveColumn(preview.emptyAreas.count + 1, for: added)
+    }
+
     func chooseArea(_ area: Int?, for rule: Rule) {
         guard let area, canMove(rule), preview.area(waitingFor: rule.rule) != nil else { return setArea(area, for: rule.rule) }
         reserve(area, for: rule)
@@ -577,7 +583,7 @@ final class LayoutEditorModel: ObservableObject {
     private func settle(_ rule: AppRule, in spot: Spot) {
         switch spot {
         case .area(let area): setArea(area, for: rule)
-        case .column: setArea(preview.kind.capacity, for: rule)
+        case .column: addColumn(for: rule)
         case .floating: if preview.isTiled { setFloats(rule, true) }
         }
         if let window = windows.first(where: { desk.rule(of: $0) == rule }), choices.contains(window) { selected = window }
