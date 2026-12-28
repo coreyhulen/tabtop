@@ -425,6 +425,21 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(shown(model), ["Music?", "Music?", "Mail?"])
     }
 
+    func testChoosingTheColumnAnAppIsInKeepsTheOrder() {
+        let model = model(desk(1))
+        model.add("Mail", to: .column)
+        model.add("Music", to: .column)
+        model.put(1, .shelf)
+        XCTAssertEqual(model.rules.map(\.area), [4, 4])
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        model.chooseArea(2, for: model.rules.first { $0.app == "Music" }!)
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        XCTAssertEqual(model.rules.map(\.area), [1, 2])
+        model.chooseArea(4, for: model.rules.first { $0.app == "Music" }!)
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        XCTAssertEqual(model.rules.map(\.area), [1, 4])
+    }
+
     func testTheSameAppIsAddedAgainWhileItsWindowIsHere() {
         let real = RealDesk(desk(1))
         let model = model(on: real)

@@ -360,12 +360,14 @@ final class LayoutEditorModel: ObservableObject {
     private func reserveColumn(_ column: Int, for rule: Rule) {
         var columns = preview.emptyAreas.compactMap(\.waiting)
         var replaced: AppRule?
+        var area = column
         if let old = columns.firstIndex(of: rule.rule) {
             let place = min(column, columns.count) - 1
-            guard old != place else { return setArea(column, for: rule.rule) }
+            if old != place { area = place + 1 }
             columns.swapAt(old, place)
         } else if columns.count < preview.kind.capacity {
-            columns.insert(rule.rule, at: min(column - 1, columns.count))
+            area = min(column, columns.count + 1)
+            columns.insert(rule.rule, at: area - 1)
         } else {
             replaced = columns[column - 1]
             columns[column - 1] = rule.rule
@@ -374,7 +376,7 @@ final class LayoutEditorModel: ObservableObject {
             if rule.floats { setFloats(rule.rule, false) }
             if let replaced { setArea(nil, for: replaced) }
             for (index, other) in columns.enumerated() where other != rule.rule && self.rule(other)?.area != index + 1 { setArea(index + 1, for: other) }
-            setArea(columns.firstIndex(of: rule.rule)! + 1, for: rule.rule)
+            setArea(area, for: rule.rule)
         }
     }
 
