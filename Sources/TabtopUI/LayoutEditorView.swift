@@ -9,6 +9,13 @@ private extension View {
             .onChanged { model.drag(window, to: $0.location) }
             .onEnded { model.endDrag(at: $0.location) }, including: isOn ? .all : .subviews)
     }
+
+    func dragsRule(_ rule: LayoutEditorModel.Rule, in model: LayoutEditorModel) -> some View {
+        opacity(model.drag?.rule == rule.rule ? 0.35 : 1)
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(LayoutBoard.space))
+                .onChanged { model.drag(rule, to: $0.location) }
+                .onEnded { model.endDrag(at: $0.location) }, including: model.canMove(rule) ? .all : .subviews)
+    }
 }
 
 private extension Side {
@@ -483,8 +490,14 @@ struct LayoutBoard: View {
 
     @ViewBuilder private var lifted: some View {
         if let drag = model.drag {
-            MiniWindow(model: model, window: drag.window, size: CGSize(width: 124, height: 76), isFocused: isFocused, hasPin: false).shadow(radius: 5, y: 2)
-                .position(x: drag.point.x, y: drag.point.y).allowsHitTesting(false).accessibilityHidden(true)
+            Group {
+                if let window = drag.window {
+                    MiniWindow(model: model, window: window, size: CGSize(width: 124, height: 76), isFocused: isFocused, hasPin: false)
+                } else if let rule = drag.rule.flatMap(model.rule) {
+                    LiftedRule(model: model, rule: rule)
+                }
+            }
+            .shadow(radius: 5, y: 2).position(x: drag.point.x, y: drag.point.y).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 }
@@ -517,7 +530,7 @@ struct RuleMenu: View {
 
     var body: some View {
         if rule.takesArea, model.preview.isTiled {
-            Picker("Area", selection: Binding(get: { model.preview.kind.shownArea(rule.area) }, set: { model.setArea($0, for: rule.rule) })) {
+            Picker("Area", selection: Binding(get: { model.preview.kind.shownArea(rule.area) }, set: { model.chooseArea($0, for: rule) })) {
                 Text("Any").tag(Int?.none)
                 ForEach(model.preview.kind.areaChoices(keeping: rule.area), id: \.area) { Text($0.title).tag(Int?.some($0.area)) }
             }.disabled(rule.floats)
@@ -538,6 +551,22 @@ struct RuleIcon: View {
 
     var body: some View {
         (model.look(rule.rule.bundleID).icon.map(Image.init(nsImage:)) ?? Image(systemName: "macwindow")).resizable().scaledToFit().frame(width: side, height: side)
+    }
+}
+
+struct LiftedRule: View {
+    @ObservedObject var model: LayoutEditorModel
+    let rule: LayoutEditorModel.Rule
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5)
+        VStack(spacing: 4) {
+            RuleIcon(model: model, rule: rule, side: 32).opacity(0.6)
+            Text(rule.app).font(.system(size: 12, weight: .medium)).lineLimit(1).padding(.horizontal, 6)
+        }
+        .frame(width: 124, height: 76)
+        .background(Color(nsColor: .controlBackgroundColor), in: shape)
+        .overlay { shape.strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
     }
 }
 
@@ -568,7 +597,7 @@ struct WaitingItem: View {
         }
         .padding(.horizontal, 5).frame(height: 36).frame(maxWidth: .infinity, alignment: .leading)
         .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.primary.opacity(0.15)) }
-        .contentShape(Rectangle()).help(rule.label).contextMenu { RuleMenu(model: model, rule: rule) }
+        .contentShape(Rectangle()).dragsRule(rule, in: model).help(rule.label).contextMenu { RuleMenu(model: model, rule: rule) }
     }
 }
 
@@ -601,7 +630,7 @@ struct EmptyAreaCard: View {
                 if size.height >= 110 { Text("Not open yet").font(.system(size: 10)).foregroundStyle(.secondary) }
             }
             .lineLimit(1).padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle()).help(rule.label).contextMenu { RuleMenu(model: model, rule: rule) }
+            .contentShape(Rectangle()).dragsRule(rule, in: model).help(rule.label).contextMenu { RuleMenu(model: model, rule: rule) }
         } else {
             AddApp(model: model, spot: .area(empty.area), title: "Add")
         }
@@ -733,7 +762,7 @@ struct LayoutEditorView: View {
                         LayoutBoard(model: model, isFocused: $isBoardFocused)
                         HStack(spacing: 12) {
                             Text(model.summary).font(.callout.monospacedDigit()).lineLimit(1)
-                            if model.preview.kind == .even, model.preview.room > 0, !model.preview.tiles.isEmpty {
+                            if model.preview.canAddColumn {
                                 AddApp(model: model, spot: .column, title: "Add Column").controlSize(.small)
                             }
                         }.foregroundStyle(.secondary).frame(minHeight: 20)

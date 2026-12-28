@@ -20,10 +20,14 @@ extension NSImage {
 }
 
 final class LayoutEditorModel: ObservableObject {
+    enum Item: Equatable { case window(WindowID), rule(AppRule) }
+
     struct Drag: Equatable {
-        let window: WindowID
+        let item: Item
         var point: CGPoint
         var target: Target?
+        var window: WindowID? { if case .window(let window) = item { return window } else { return nil } }
+        var rule: AppRule? { if case .rule(let rule) = item { return rule } else { return nil } }
     }
 
     enum Target: Equatable { case place(LayoutDraft.Drop), shelf }
@@ -128,7 +132,8 @@ final class LayoutEditorModel: ObservableObject {
         desk = next
         if shown != preview { preview = shown }
         if selected.map({ !choices.contains($0) }) ?? true { selected = choices.first }
-        if let drag, !choices.contains(drag.window) { self.drag = nil }
+        if let window = drag?.window, !choices.contains(window) { drag = nil }
+        if let dragged = drag?.rule, rule(dragged).map(canMove) != true { drag = nil }
         if let pinning, !windows.contains(pinning) { self.pinning = nil }
         askForTitles()
     }
@@ -284,27 +289,98 @@ final class LayoutEditorModel: ObservableObject {
     func isFloating(_ window: WindowID) -> Bool { preview.isTiled && preview.floating.contains(window) }
     func select(_ window: WindowID) { if choices.contains(window) { selected = window } }
 
-    private func target(of window: WindowID, at point: CGPoint) -> Target? {
+    func canMove(_ rule: Rule) -> Bool { preview.isTiled && rule.takesArea && !windows.contains { pin(of: $0) == rule.rule } }
+
+    private func target(at point: CGPoint, canFloat: Bool, drop: (CGPoint) -> LayoutDraft.Drop?) -> Target? {
         let isOnShelf = point.x > canvas.width + Self.shelfGap / 2
-        if isOnShelf { return isFloating(window) ? nil : .shelf }
+        if isOnShelf { return canFloat ? .shelf : nil }
         guard CGRect(origin: .zero, size: canvas).insetBy(dx: -20, dy: -20).contains(point) else { return nil }
-        return LayoutDraft.drop(window, at: onScreen(point), in: preview).map(Target.place)
+        return drop(onScreen(point)).map(Target.place)
     }
 
     func drag(_ window: WindowID, to point: CGPoint) {
         guard canMove(window), !ignoresDrag else { return }
         if selected != window { selected = window }
-        let new = Drag(window: window, point: point, target: target(of: window, at: point))
+        let target = target(at: point, canFloat: !isFloating(window)) { LayoutDraft.drop(window, at: $0, in: preview) }
+        let new = Drag(item: .window(window), point: point, target: target)
+        if drag != new { drag = new }
+    }
+
+    func drag(_ rule: Rule, to point: CGPoint) {
+        guard canMove(rule), !ignoresDrag else { return }
+        let target = target(at: point, canFloat: preview.area(waitingFor: rule.rule) != nil) { LayoutDraft.drop(rule.rule, at: $0, in: preview) }
+        let new = Drag(item: .rule(rule.rule), point: point, target: target)
         if drag != new { drag = new }
     }
 
     func endDrag(at point: CGPoint) {
         ignoresDrag = false
-        guard let window = drag?.window else { return }
-        drag(window, to: point)
-        let target = drag?.target
-        drag = nil
-        if let target { put(window, target) }
+        guard let item = drag?.item else { return }
+        switch item {
+        case .window(let window):
+            drag(window, to: point)
+            let target = drag?.target
+            drag = nil
+            if let target { put(window, target) }
+        case .rule(let dragged):
+            guard let rule = self.rule(dragged) else { return drag = nil }
+            drag(rule, to: point)
+            let target = drag?.target
+            drag = nil
+            if let target { put(rule, target) }
+        }
+    }
+
+    func put(_ rule: Rule, _ target: Target) {
+        guard canMove(rule) else { return }
+        switch target {
+        case .shelf:
+            setFloats(rule.rule, true)
+            say("\(rule.app) floats when it opens.")
+        case .place(.replace(let slot)), .place(.insert(let slot)): reserve(slot + 1, for: rule)
+        case .place: return
+        }
+    }
+
+    private func reserve(_ area: Int, for rule: Rule) {
+        let shown = preview
+        guard shown.kind.keepsAreas || !shown.tiles.isEmpty else { return reserveColumn(area, for: rule) }
+        let old = shown.area(waitingFor: rule.rule)
+        let isTaken = shown.kind.keepsAreas && shown.tiles.contains { $0.area == area }
+        let other = shown.emptyAreas.first { $0.area == area }?.waiting.flatMap { $0 == rule.rule ? nil : self.rule($0) }
+        guard rule.floats || rule.area != area || isTaken || other != nil else { return }
+        asOneStep {
+            if rule.floats { setFloats(rule.rule, false) }
+            if isTaken { change { $0.makeRoom(in: area - 1, movingTo: old.map { $0 - 1 }, from: shown) } }
+            if let other { setArea(old, for: other.rule) }
+            setArea(area, for: rule.rule)
+        }
+    }
+
+    private func reserveColumn(_ column: Int, for rule: Rule) {
+        var columns = preview.emptyAreas.compactMap(\.waiting)
+        var replaced: AppRule?
+        if let old = columns.firstIndex(of: rule.rule) {
+            let place = min(column, columns.count) - 1
+            guard old != place else { return setArea(column, for: rule.rule) }
+            columns.swapAt(old, place)
+        } else if columns.count < preview.kind.capacity {
+            columns.insert(rule.rule, at: min(column - 1, columns.count))
+        } else {
+            replaced = columns[column - 1]
+            columns[column - 1] = rule.rule
+        }
+        asOneStep {
+            if rule.floats { setFloats(rule.rule, false) }
+            if let replaced { setArea(nil, for: replaced) }
+            for (index, other) in columns.enumerated() where other != rule.rule && self.rule(other)?.area != index + 1 { setArea(index + 1, for: other) }
+            setArea(columns.firstIndex(of: rule.rule)! + 1, for: rule.rule)
+        }
+    }
+
+    func chooseArea(_ area: Int?, for rule: Rule) {
+        guard let area, canMove(rule), preview.area(waitingFor: rule.rule) != nil else { return setArea(area, for: rule.rule) }
+        reserve(area, for: rule)
     }
 
     func put(_ window: WindowID, _ target: Target) {
@@ -336,7 +412,25 @@ final class LayoutEditorModel: ObservableObject {
 
     private func tile(_ slot: Int) -> LayoutPreview.Tile { preview.tiles.first { $0.slot == slot }! }
 
+    private func highlight(for rule: AppRule, _ drop: LayoutDraft.Drop) -> (frame: CGRect, word: String)? {
+        let isInAnArea = preview.area(waitingFor: rule) != nil
+        switch drop {
+        case .insert(let slot):
+            let width = canvas.width / CGFloat(preview.tiles.count + 1)
+            return (CGRect(x: width * CGFloat(slot), y: 0, width: width, height: canvas.height), "Opens here")
+        case .replace(let slot):
+            if let empty = preview.emptyAreas.first(where: { $0.area == slot + 1 }) {
+                let makesRoom = preview.canAddColumn && !isInAnArea
+                if makesRoom { return (onCanvas(empty.frame), "Opens here") }
+                return (onCanvas(empty.frame), empty.waiting != nil ? isInAnArea ? "Swap" : "Replace" : isInAnArea ? "Move" : "Opens here")
+            }
+            return (onCanvas(tile(slot).frame), !preview.kind.keepsAreas ? "Opens here" : isInAnArea ? "Swap" : "Replace")
+        case .swap, .stack: return nil
+        }
+    }
+
     var highlight: (frame: CGRect, word: String)? {
+        if let rule = drag?.rule, case .place(let drop)? = drag?.target { return highlight(for: rule, drop) }
         guard let window = drag?.window else { return nil }
         guard case .place(let drop)? = drag?.target else { return nil }
         switch drop {

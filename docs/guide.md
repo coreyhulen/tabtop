@@ -59,8 +59,12 @@ If something else changed the setup since, such as a command, it does nothing, b
   faded, until it opens. If the app is already in this tab, its windows here are pinned first and the new area waits for the next one.
 - The screen looks the same. Each window stays in its own area, also when it is the only one, and an empty area stays free for
   floating windows until a window opens in it. A new window takes an area that does not wait for an app first.
-- Even columns have no empty areas, so the windows you have fill the tab. "Add Column" under the copy adds one.
+- Even columns have no empty areas, so the windows you have fill the tab. "Add Column" under the copy adds one,
+  also for another window of an app that is there already. While the tab has no windows, the copy shows a column for each app it waits for.
 - Drop a window on an empty area to put it there. That works on the screen too.
+- An app that is not open yet moves the same way. Drag its faded icon to another area, and it opens there. If a window or another app
+  is in that area, the two trade places. Drag it to Floating to make it float when it opens, and back to give it an area. In even
+  columns with windows it is listed under "Also open here". Drag it from there onto the copy to choose its column.
 - Drag a window to Floating to take it out of the layout, and back to put it in. Dropped on another window, it replaces that one, which
   goes to Floating. In even columns it gets its own column while there is room. Dragging never stacks windows.
 - Floating always has an Add button too. It takes an app's next window, all of its windows, or windows with a title, and they float.
