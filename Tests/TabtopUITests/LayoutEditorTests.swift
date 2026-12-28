@@ -291,6 +291,207 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(shown(model), ["Music?", "1"])
     }
 
+    private func middle(_ model: LayoutEditorModel, area: Int) -> CGPoint {
+        let frame = model.onCanvas(model.preview.emptyAreas.first { $0.area == area }?.frame ?? model.preview.tiles.first { $0.area == area }!.frame)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    private func drop(_ app: String, at point: CGPoint, in model: LayoutEditorModel) -> String? {
+        model.drag(model.rules.first { $0.app == app }!, to: point)
+        let word = model.highlight?.word
+        model.endDrag(at: point)
+        XCTAssertNil(model.drag)
+        return word
+    }
+
+    func testAnAppThatIsNotOpenIsDraggedToAnotherArea() {
+        let real = RealDesk(desk(1, .thirds))
+        let model = model(on: real)
+        model.add("Music", to: .area(3))
+        XCTAssertEqual(drop("Music", at: middle(model, area: 2), in: model), "Move")
+        XCTAssertEqual(shown(model), ["1", "Music?", ""])
+        XCTAssertEqual(real.saves, 2)
+        XCTAssertNil(drop("Music", at: middle(model, area: 2), in: model))
+        XCTAssertEqual(real.saves, 2)
+
+        XCTAssertEqual(drop("Music", at: middle(model, area: 1), in: model), "Swap")
+        XCTAssertEqual(shown(model), ["Music?", "1", ""])
+        XCTAssertEqual(real.saves, 3)
+        model.undo()
+        XCTAssertEqual(shown(model), ["1", "Music?", ""])
+
+        model.add("Mail", title: "Order", to: .area(3))
+        XCTAssertEqual(drop("Mail", at: middle(model, area: 2), in: model), "Swap")
+        XCTAssertEqual(shown(model), ["1", "Mail?", "Music?"])
+
+        var after = real.desk
+        _ = after.observe([info(5)], arrival: .opened, versions: [:], now: 9)
+        after.arrange()
+        XCTAssertEqual(shown(self.model(after)), ["1", "Mail?", "6"])
+    }
+
+    func testAnAppThatIsNotOpenTradesPlacesWithAPinnedWindowAndAStack() {
+        let model = model(desk(2, .thirds))
+        model.pin(1, number: 1)
+        model.add("Music", to: .area(3))
+        XCTAssertEqual(drop("Music", at: middle(model, area: 1), in: model), "Swap")
+        XCTAssertEqual(shown(model), ["Music?", "2", "1"])
+        XCTAssertEqual(model.rules.first { $0.app == "Notes" }?.area, 3)
+        model.put(1, .place(.stack(on: 1)))
+        XCTAssertEqual(shown(model).first, "Music?")
+        let stack = shown(model)[1]
+        XCTAssertEqual(drop("Music", at: middle(model, area: 2), in: model), "Swap")
+        XCTAssertEqual(shown(model), [stack, "Music?", ""])
+    }
+
+    func testAnAppThatIsNotOpenIsDraggedToFloatingAndBack() {
+        let model = model(desk(2, .halves))
+        model.put(2, .shelf)
+        model.add("Music", to: .area(2))
+        let shelf = CGPoint(x: model.canvas.width + 60, y: 40)
+        _ = drop("Music", at: shelf, in: model)
+        XCTAssertEqual(shown(model), ["1", ""])
+        XCTAssertEqual(model.floatingRules.map(\.app), ["Music"])
+        XCTAssertNil(drop("Music", at: shelf, in: model))
+        XCTAssertEqual(drop("Music", at: middle(model, area: 2), in: model), "Opens here")
+        XCTAssertEqual(shown(model), ["1", "Music?"])
+        XCTAssertTrue(model.floatingRules.isEmpty)
+        _ = drop("Music", at: shelf, in: model)
+        XCTAssertEqual(drop("Music", at: middle(model, area: 1), in: model), "Replace")
+        XCTAssertEqual(shown(model), ["Music?", ""])
+        XCTAssertEqual(Set(model.preview.floating), [1, 2])
+    }
+
+    func testAnAppAddedAsAColumnIsDraggedToTheColumnItOpensIn() {
+        let real = RealDesk(desk(2))
+        let model = model(on: real)
+        model.add("Music", to: .column)
+        XCTAssertEqual(model.otherRules.map(\.label), ["Music, 1st window · Right"])
+        let first = model.onCanvas(model.preview.tiles[0].frame)
+        XCTAssertEqual(drop("Music", at: CGPoint(x: first.maxX - 5, y: first.midY), in: model), "Opens here")
+        XCTAssertEqual(model.otherRules.map(\.label), ["Music, 1st window · Second"])
+        XCTAssertEqual(real.saves, 2)
+        _ = drop("Music", at: CGPoint(x: first.maxX - 5, y: first.midY), in: model)
+        XCTAssertEqual(real.saves, 2)
+        var after = real.desk
+        _ = after.observe([info(5)], arrival: .opened, versions: [:], now: 9)
+        after.arrange()
+        XCTAssertEqual(shown(self.model(after)), ["1", "6", "2"])
+    }
+
+    func testAppsThatAreNotOpenTradePlacesInATabWithoutWindows() {
+        let model = model(desk(0))
+        model.add("Music", to: .area(1))
+        model.add("Mail", to: .column)
+        XCTAssertEqual(shown(model), ["Music?", "Mail?"])
+        XCTAssertTrue(model.otherRules.isEmpty)
+        XCTAssertEqual(drop("Mail", at: middle(model, area: 1), in: model), "Swap")
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        _ = drop("Music", at: CGPoint(x: model.canvas.width + 60, y: 40), in: model)
+        XCTAssertEqual(shown(model), ["Mail?"])
+        XCTAssertEqual(drop("Music", at: middle(model, area: 1), in: model), "Opens here")
+        XCTAssertEqual(shown(model), ["Music?", "Mail?"])
+    }
+
+    func testTheSameAppIsAddedAgainWhileItIsNotOpen() {
+        for kind in [LayoutKind.even, .grid] {
+            let real = RealDesk(desk(0, kind))
+            let model = model(on: real)
+            model.add("Music", to: .area(1))
+            for number in 2...4 {
+                XCTAssertEqual(model.preview.canAddColumn, kind == .even)
+                model.add("Music", to: kind == .even ? .column : .area(number))
+                XCTAssertEqual(real.saves, number)
+            }
+            XCTAssertFalse(model.preview.canAddColumn)
+            XCTAssertEqual(model.preview.emptyAreas.map(\.waiting), (1...4).map { .window("Music", number: $0) }, "\(kind)")
+            XCTAssertTrue(model.otherRules.isEmpty)
+            model.undo()
+            XCTAssertEqual(real.desk.workspaces.slots(for: "Music").map(\.number), [1, 2, 3])
+        }
+    }
+
+    func testColumnsAddedInATabWithoutWindowsKeepTheOrderTheyWereAddedIn() {
+        let real = RealDesk(desk(0))
+        let model = model(on: real)
+        model.add("Music", to: .area(1))
+        model.add("Music", to: .column)
+        model.add("Mail", title: "Order", to: .column)
+        model.add("Calendar", to: .column)
+        XCTAssertEqual(model.preview.emptyAreas.map(\.waiting),
+                       [.window("Music", number: 1), .window("Music", number: 2), .title("Mail", contains: "Order"), .window("Calendar", number: 1)])
+        XCTAssertEqual(real.saves, 4)
+        model.undo()
+        XCTAssertEqual(shown(model), ["Music?", "Music?", "Mail?"])
+    }
+
+    func testChoosingTheColumnAnAppIsInKeepsTheOrder() {
+        let model = model(desk(1))
+        model.add("Mail", to: .column)
+        model.add("Music", to: .column)
+        model.put(1, .shelf)
+        XCTAssertEqual(model.rules.map(\.area), [4, 4])
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        model.chooseArea(2, for: model.rules.first { $0.app == "Music" }!)
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        XCTAssertEqual(model.rules.map(\.area), [1, 2])
+        model.chooseArea(4, for: model.rules.first { $0.app == "Music" }!)
+        XCTAssertEqual(shown(model), ["Mail?", "Music?"])
+        XCTAssertEqual(model.rules.map(\.area), [1, 4])
+    }
+
+    func testTheSameAppIsAddedAgainWhileItsWindowIsHere() {
+        let real = RealDesk(desk(1))
+        let model = model(on: real)
+        model.add("Notes", to: .column)
+        XCTAssertEqual(model.pinType(1), "1st window")
+        XCTAssertEqual(model.otherRules.map(\.label), ["Notes, 2nd window · Right"])
+        var after = real.desk
+        _ = after.observe([WindowInfo(id: 9, pid: 1, bundleID: "Notes", frame: CGRect(x: 0, y: 100, width: 700, height: 500))], arrival: .opened, versions: [:], now: 9)
+        after.arrange()
+        XCTAssertEqual(shown(self.model(after)), ["1", "9"])
+    }
+
+    func testTheAreaMenuOfAnAppThatIsNotOpenTradesPlacesToo() {
+        let model = model(desk(1, .halves))
+        model.add("Music", to: .area(2))
+        model.chooseArea(1, for: model.rules[0])
+        XCTAssertEqual(shown(model), ["Music?", "1"])
+        model.chooseArea(nil, for: model.rules[0])
+        XCTAssertEqual(shown(model), ["", "1"])
+        XCTAssertEqual(model.otherRules.map(\.app), ["Music"])
+    }
+
+    func testARuleForAllWindowsAndAnAppThatOpensMeanwhileAreNotDragged() {
+        let real = RealDesk(desk(1, .thirds))
+        let model = model(on: real)
+        model.addAllWindows(of: "Maps")
+        model.drag(model.rules[0], to: middle(model, area: 2))
+        XCTAssertNil(model.drag)
+        model.add("Music", to: .area(3))
+        model.drag(model.rules.first { $0.app == "Music" }!, to: middle(model, area: 2))
+        XCTAssertNotNil(model.drag)
+        _ = real.desk.observe([info(5)], arrival: .opened, versions: [:], now: 9)
+        real.desk.arrange()
+        _ = model.update(to: real.desk)
+        XCTAssertNil(model.drag)
+        XCTAssertEqual(shown(model), ["1", "", "6"])
+    }
+
+    func testDraggingAnAppThatIsNotOpenIsDrawn() throws {
+        for dark in [false, true] {
+            let model = model(desk(1, .thirds))
+            model.add("Music", to: .area(3))
+            model.drag(model.rules[0], to: middle(model, area: 2))
+            try picture(editor(model, dark: dark), "editor-drag-not-open-\(dark ? "dark" : "light")")
+            let columns = self.model(desk(0))
+            columns.add("Music", to: .area(1))
+            columns.add("Music", to: .column)
+            columns.add("Mail", to: .column)
+            try picture(editor(columns, dark: dark), "editor-columns-not-open-\(dark ? "dark" : "light")")
+        }
+    }
+
     func testTheKeyboardReachesEmptyAreas() {
         let model = model(desk(1, .halves))
         model.move(.right)

@@ -160,14 +160,34 @@ public struct LayoutDraft: Equatable {
         crowdedOut.removeAll { $0 == window }
     }
 
+    public mutating func makeRoom(in slot: Int, movingTo other: Int?, from preview: LayoutPreview) {
+        var new = preview.seating
+        guard preview.kind.keepsAreas, new.indices.contains(slot), slot != other else { return }
+        if let other {
+            guard new.indices.contains(other) else { return }
+            new.swapAt(slot, other)
+        } else {
+            for window in new[slot] {
+                floats[window] = true
+                crowdedOut.removeAll { $0 == window }
+            }
+            new[slot] = []
+        }
+        places = new
+    }
+
+    public static func drop(_ rule: AppRule, at point: CGPoint, in preview: LayoutPreview) -> Drop? {
+        guard preview.isTiled else { return nil }
+        if let empty = preview.emptyArea(at: point) { return empty.waiting == rule ? nil : .replace(empty.area - 1) }
+        guard let tile = preview.nearestTile(to: point) else { return nil }
+        guard preview.room > 0, !preview.kind.keepsAreas else { return .replace(tile.slot) }
+        return .insert(at: point.x < tile.frame.midX ? tile.slot : tile.slot + 1)
+    }
+
     public static func drop(_ window: WindowID, at point: CGPoint, in preview: LayoutPreview) -> Drop? {
         guard preview.isTiled else { return nil }
         if preview.kind.keepsAreas, let empty = preview.emptyArea(at: point) { return .replace(empty.area - 1) }
-        guard !preview.tiles.isEmpty else { return .insert(at: 0) }
-        func distance(_ frame: CGRect) -> CGFloat {
-            hypot(max(frame.minX - point.x, point.x - frame.maxX, 0), max(frame.minY - point.y, point.y - frame.maxY, 0))
-        }
-        let tile = preview.tiles.min { distance($0.frame) < distance($1.frame) }!
+        guard let tile = preview.nearestTile(to: point) else { return .insert(at: 0) }
         let inside = tile.frame.insetBy(dx: tile.frame.width * 0.2, dy: tile.frame.height * 0.2)
         let own = preview.tile(of: window)
         if own == tile, tile.windows.count == 1 { return nil }

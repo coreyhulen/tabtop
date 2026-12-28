@@ -58,13 +58,25 @@ public struct LayoutPreview: Equatable {
         return TabLayout.neighbor(of: tile.frame, on: side, among: Dictionary(uniqueKeysWithValues: others)).flatMap(self.tile(of:))
     }
 
-    public func emptyArea(at point: CGPoint) -> EmptyArea? {
-        func distance(_ frame: CGRect) -> CGFloat {
-            hypot(max(frame.minX - point.x, point.x - frame.maxX, 0), max(frame.minY - point.y, point.y - frame.maxY, 0))
-        }
-        guard let nearest = emptyAreas.min(by: { distance($0.frame) < distance($1.frame) }) else { return nil }
-        return tiles.contains { distance($0.frame) <= distance(nearest.frame) } ? nil : nearest
+    private static func distance(_ point: CGPoint, _ frame: CGRect) -> CGFloat {
+        hypot(max(frame.minX - point.x, point.x - frame.maxX, 0), max(frame.minY - point.y, point.y - frame.maxY, 0))
     }
+
+    func nearestTile(to point: CGPoint) -> Tile? {
+        tiles.min { Self.distance(point, $0.frame) < Self.distance(point, $1.frame) }
+    }
+
+    public func emptyArea(at point: CGPoint) -> EmptyArea? {
+        guard let nearest = emptyAreas.min(by: { Self.distance(point, $0.frame) < Self.distance(point, $1.frame) }) else { return nil }
+        return tiles.contains { Self.distance(point, $0.frame) <= Self.distance(point, nearest.frame) } ? nil : nearest
+    }
+
+    public var canAddColumn: Bool {
+        let waiting = emptyAreas.filter { $0.waiting != nil }.count
+        return kind == .even && tiles.count + waiting > 0 && tiles.count + waiting < kind.capacity
+    }
+
+    public func area(waitingFor rule: AppRule) -> Int? { emptyAreas.first { $0.waiting == rule }?.area }
 
     public func emptyArea(from tile: Tile, on side: Side) -> EmptyArea? {
         let frames = Dictionary(uniqueKeysWithValues: emptyAreas.map { (WindowID($0.area), $0.frame) }
@@ -89,6 +101,7 @@ public struct LayoutPreview: Equatable {
     }
 
     public var borders: [Border] {
+        guard kind.keepsAreas || !tiles.isEmpty else { return [] }
         let inner = area.insetBy(dx: gap, dy: gap)
         return (0..<columnCount).flatMap { column -> [Border] in
             let own = rows(in: column)
@@ -115,11 +128,20 @@ extension Desk {
                 let (windows, frame) = areas[place]
                 if windows.isEmpty {
                     emptyAreas.append(.init(area: place + 1, column: column, row: row, frame: frame,
-                                            waiting: waiting.first { min($0.area!, areas.count) == place + 1 }?.rule))
+                                            waiting: waiting.filter { min($0.area!, areas.count) == place + 1 }.min { $0.area! < $1.area! }?.rule))
                 } else {
                     tiles.append(.init(slot: place, area: place + 1, column: column, row: row, frame: frame, windows: windows,
                                        front: workspaces.recent.first(where: windows.contains) ?? windows[0]))
                 }
+            }
+        }
+        if layout.kind == .even, tiles.isEmpty, waiting.count > 1 {
+            let rules = waiting.enumerated().sorted { ($0.element.area!, $0.offset) < ($1.element.area!, $1.offset) }.prefix(layout.kind.capacity).map(\.element.rule)
+            let inner = area.insetBy(dx: layout.gap, dy: layout.gap)
+            let width = (inner.width - layout.gap * CGFloat(rules.count - 1)) / CGFloat(rules.count)
+            emptyAreas = rules.enumerated().map { index, rule in
+                let frame = CGRect(x: inner.minX + CGFloat(index) * (width + layout.gap), y: inner.minY, width: width, height: inner.height)
+                return .init(area: index + 1, column: index, row: 0, frame: frame, waiting: rule)
             }
         }
         let tiled = Set(tiles.flatMap(\.windows))
