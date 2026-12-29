@@ -18,8 +18,19 @@ final class ShortcutFlashTests: XCTestCase {
         let frame = ShortcutFlash.frame(view.fittingSize, in: screen)
         XCTAssertEqual(frame.midX, screen.midX, accuracy: 1)
         XCTAssertEqual(frame.midY, screen.midY, accuracy: 1)
-        XCTAssertGreaterThan(frame.height, 100)
+        XCTAssertEqual(frame.height, 256)
         XCTAssertTrue(screen.contains(frame))
+    }
+
+    func testALongShortcutShrinksToFitANarrowScreen() {
+        let narrow = CGRect(x: -30_000, y: -30_000, width: 1080, height: 1920)
+        let flash = ShortcutFlash()
+        flash.flash(shortcut("ctrl+opt+shift+cmd+forwarddelete"), in: narrow)
+        XCTAssertTrue(narrow.contains(flash.frame))
+        XCTAssertLessThan(flash.frame.height, 256)
+        flash.flash(shortcut("opt+1"), in: narrow)
+        XCTAssertEqual(flash.frame.height, 256)
+        flash.end()
     }
 
     func testItIsGoneInHalfASecond() {
