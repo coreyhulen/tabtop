@@ -23,17 +23,8 @@ public struct TabLook: Equatable {
 
     static let roomy: CGFloat = 100
 
-    public func showsClose(isActive: Bool, isHovered: Bool) -> Bool {
-        width >= Self.roomy || width >= 64 && isHovered || width >= 80 && isActive
-    }
-
     public var showsName: Bool { width >= 64 }
     public var iconInset: CGFloat { width >= Self.roomy ? 10 : 7 }
-    public var closeInset: CGFloat { width >= Self.roomy ? 23 : 19 }
-
-    public func closeButton(in frame: CGRect) -> CGRect {
-        CGRect(x: frame.maxX - closeInset, y: frame.midY - 8, width: 16, height: 16)
-    }
 
     public var gapReach: CGFloat { min(max(width * 0.25, 8), 24, width / 3) }
     var gapStickiness: CGFloat { min(4, max(width / 2 - gapReach - 1, 0)) }
@@ -56,7 +47,7 @@ public struct StripLayout: Equatable {
     static let chipShare: CGFloat = 0.4
     static let chipEdge: CGFloat = 8
 
-    public enum Hit: Equatable { case tab(Int), close(Int), group(Int), plus, topPlus, other, desktop, settings, emptyTop, empty }
+    public enum Hit: Equatable { case tab(Int), group(Int), plus, topPlus, other, desktop, settings, emptyTop, empty }
 
     public let width: CGFloat
     public let height = compactHeight
@@ -165,30 +156,23 @@ public struct StripLayout: Equatable {
 
     private func entry(at x: CGFloat) -> Int? { frames.firstIndex { covers($0, x) } }
 
-    public func hit(_ point: CGPoint, activeIndex: Int?) -> Hit {
-        Self.isInTopRow(point) ? hitInTopRow(point.x, activeIndex) : hitInSecondRow(point.x, activeIndex)
+    public func hit(_ point: CGPoint) -> Hit {
+        Self.isInTopRow(point) ? hitInTopRow(point.x) : hitInSecondRow(point.x)
     }
 
-    private func hitInTopRow(_ x: CGFloat, _ activeIndex: Int?) -> Hit {
+    private func hitInTopRow(_ x: CGFloat) -> Hit {
         if x < desktopArea.maxX { return .desktop }
         if x >= settingsArea.minX { return .settings }
         if let other, covers(other, x) { return .other }
         if let index = entry(at: x) {
-            return entries[index].group == nil ? hit(entries[index].tabs.lowerBound, in: frames[index], x, activeIndex) : .group(index)
+            return entries[index].group == nil ? .tab(entries[index].tabs.lowerBound) : .group(index)
         }
         return covers(topPlus.insetBy(dx: -5, dy: 0), x) ? .topPlus : .emptyTop
     }
 
-    private func hitInSecondRow(_ x: CGFloat, _ activeIndex: Int?) -> Hit {
+    private func hitInSecondRow(_ x: CGFloat) -> Hit {
         if let plus, covers(plus.insetBy(dx: -5, dy: 0), x) { return .plus }
-        guard let place = row.indices.first(where: { covers(slot($0), x) }) else { return .empty }
-        return hit(row[place], in: slot(place), x, activeIndex)
-    }
-
-    private func hit(_ tab: Int, in frame: CGRect, _ x: CGFloat, _ activeIndex: Int?) -> Hit {
-        let look = TabLook(width: frame.width)
-        let isOnClose = covers(look.closeButton(in: frame).insetBy(dx: -2, dy: 0), x)
-        return isOnClose && look.showsClose(isActive: tab == activeIndex, isHovered: true) ? .close(tab) : .tab(tab)
+        return row.indices.first { covers(slot($0), x) }.map { .tab(row[$0]) } ?? .empty
     }
 
     public func gap(at point: CGPoint, keeping current: TabSpot? = nil) -> TabSpot? {

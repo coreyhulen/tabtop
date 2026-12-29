@@ -172,7 +172,7 @@ struct TabMenuBuilder {
     private var workspaces: Workspaces { desk.workspaces }
 
     func build() -> NSMenu {
-        .make("", [ActionItem("Edit Layout…", editLayout), bringToFront(), .separator()] + groupItems())
+        .make("", [ActionItem("Edit Layout…", editLayout), bringToFront(), .separator()] + groupItems() + [.separator(), closeItem()])
     }
 
     private func bringToFront() -> NSMenuItem {
@@ -180,6 +180,10 @@ struct TabMenuBuilder {
         item.submenu = LateMenu("Bring to Front") { windows().map { window in ActionItem(window.label) { act(.focusWindow(window.id)) } } }
         item.isEnabled = !workspaces.windows(in: tab.id).filter { desk.records[$0] != nil }.isEmpty
         return item
+    }
+
+    private func closeItem() -> NSMenuItem {
+        ActionItem("Close Tab", enabled: workspaces.canClose(tab.id)) { act(.closeTab(tab.id)) }
     }
 
     private func groupItems() -> [NSMenuItem] {

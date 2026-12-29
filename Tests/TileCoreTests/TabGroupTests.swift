@@ -451,8 +451,8 @@ final class GroupedStripTests: DeskTestCase {
                     }
                     XCTAssertEqual(secondRow.isEmpty, groups == 0, name)
                     XCTAssertLessThanOrEqual(topRow.map(\.maxY).max()!, secondRow.map(\.minY).min() ?? .infinity, name)
-                    XCTAssertEqual(layout.hit(CGPoint(x: width - 1, y: 1), activeIndex: 0), .settings, name)
-                    XCTAssertEqual(layout.hit(CGPoint(x: 1, y: 1), activeIndex: 0), .desktop, name)
+                    XCTAssertEqual(layout.hit(CGPoint(x: width - 1, y: 1)), .settings, name)
+                    XCTAssertEqual(layout.hit(CGPoint(x: 1, y: 1)), .desktop, name)
                 }
             }
         }
@@ -479,22 +479,22 @@ final class GroupedStripTests: DeskTestCase {
         let layout = mixed()
         for (entry, hit) in [StripLayout.Hit.tab(0), .group(1), .tab(3), .group(3), .tab(7)].enumerated() {
             for y in [0, StripLayout.rowHeight - 0.5] {
-                XCTAssertEqual(layout.hit(CGPoint(x: layout.entry(entry).midX, y: y), activeIndex: 2), hit)
+                XCTAssertEqual(layout.hit(CGPoint(x: layout.entry(entry).midX, y: y)), hit)
             }
         }
         for place in 0..<2 {
             for y in [StripLayout.rowHeight, StripLayout.compactHeight - 0.5] {
-                XCTAssertEqual(layout.hit(CGPoint(x: layout.slot(place).midX, y: y), activeIndex: 2), .tab(place + 1))
+                XCTAssertEqual(layout.hit(CGPoint(x: layout.slot(place).midX, y: y)), .tab(place + 1))
             }
         }
-        XCTAssertEqual(layout.hit(top(layout.entry(2).maxX - 15), activeIndex: 2), .close(3))
-        XCTAssertEqual(layout.hit(top(layout.topPlus.midX), activeIndex: 2), .topPlus)
-        XCTAssertEqual(layout.hit(top(layout.topPlus.maxX + 40), activeIndex: 2), .emptyTop)
-        XCTAssertEqual(layout.hit(top(layout.other!.midX), activeIndex: 2), .other)
-        XCTAssertEqual(layout.hit(bottom(layout.plus!.midX), activeIndex: 2), .plus)
-        XCTAssertEqual(layout.hit(bottom(1200), activeIndex: 2), .empty)
-        XCTAssertEqual(layout.hit(bottom(layout.other!.midX), activeIndex: 2), .empty)
-        XCTAssertEqual(strip([], loose: 2).hit(bottom(40), activeIndex: 0), .empty)
+        XCTAssertEqual(layout.hit(top(layout.entry(2).maxX - 15)), .tab(3))
+        XCTAssertEqual(layout.hit(top(layout.topPlus.midX)), .topPlus)
+        XCTAssertEqual(layout.hit(top(layout.topPlus.maxX + 40)), .emptyTop)
+        XCTAssertEqual(layout.hit(top(layout.other!.midX)), .other)
+        XCTAssertEqual(layout.hit(bottom(layout.plus!.midX)), .plus)
+        XCTAssertEqual(layout.hit(bottom(1200)), .empty)
+        XCTAssertEqual(layout.hit(bottom(layout.other!.midX)), .empty)
+        XCTAssertEqual(strip([], loose: 2).hit(bottom(40)), .empty)
     }
 
     func testGapsInTheTopRowAreOutsideGroupsAndGapsBelowAreInTheShownGroup() {

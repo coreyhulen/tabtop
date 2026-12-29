@@ -17,13 +17,13 @@ Each tab has its own layout, even columns unless you change it. Free leaves wind
 
 ## A tab's right-click menu
 
-It has Edit Layout, "Bring to Front" with the tab's windows, and the items for tab groups. For the rest:
+It has Edit Layout, "Bring to Front" with the tab's windows, the items for tab groups, and Close Tab. For the rest:
 
 - New tab: the + in the top row has a menu with New Tab, which makes a tab outside groups, and New Tab Group. The + in the second row
   makes a tab in the group shown there. Ctrl-Cmd-T
   adds to the group you are in, or outside groups if you are in none or in Other.
-- Close a tab: its x, a middle-click, or Ctrl-Cmd-W. `tabtop tab close-others` and `tabtop tab close-right` close several.
-  The second one closes only tabs in the same group, or only tabs outside groups.
+- Close a tab: Close Tab in this menu, a middle-click, or Ctrl-Cmd-W. A tab has no x, so that a stray click does not close it.
+  `tabtop tab close-others` and `tabtop tab close-right` close several. The second one closes only tabs in the same group, or only tabs outside groups.
 - Move to another display, fill the screen, and keep a window or app in a tab: the layout editor.
 - Duplicate a tab: `tabtop tab duplicate`.
 

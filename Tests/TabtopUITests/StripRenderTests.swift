@@ -53,8 +53,7 @@ final class StripRenderTests: XCTestCase {
                     view.model = model(count)
                     if count == 5 {
                         let frame = layout(of: view.model, width: CGFloat(width)).entry(3)
-                        let close = TabLook(width: frame.width).closeButton(in: frame)
-                        view.hoverPoint = CGPoint(x: close.midX, y: close.midY)
+                        view.hoverPoint = CGPoint(x: frame.midX, y: frame.midY)
                     }
                     let bitmap = try render(view, dark: dark, to: "\(width)-\(count)-\(dark ? "dark" : "light")")
                     let layout = layout(of: view.model, width: CGFloat(width))
@@ -296,6 +295,25 @@ final class StripRenderTests: XCTestCase {
         XCTAssertEqual(actions, ["click 0", "select 6", "group menu", "top row menu", "second row menu true", "move 1", "select 0", "place 1 true", "new tab below", "new menu true"])
     }
 
+    func testAClickAnywhereOnATabSelectsItAndNeverClosesIt() throws {
+        for count in [3, 12, 40] {
+            let view = strip(model(count))
+            let tab = layout(of: view.model).entry(2)
+            let id = view.model.items[2].tab.id
+            var places = 0
+            view.onAction = { action in
+                guard case .select(id) = action else { return XCTFail("\(count) tabs: \(action)") }
+                places += 1
+            }
+            let clicks = Array(stride(from: tab.minX + 1, to: tab.maxX, by: 3))
+            for x in clicks {
+                view.mouseDown(with: try mouse(.leftMouseDown, top(x), in: view))
+                try release(view, at: top(x))
+            }
+            XCTAssertEqual(places, clicks.count)
+        }
+    }
+
     func testOtherActiveRenders() throws {
         for dark in [false, true] {
             let view = StripView(frame: CGRect(x: 0, y: 0, width: 1512, height: Int(StripLayout.compactHeight)))
@@ -437,22 +455,36 @@ final class TabMenuTests: XCTestCase {
         XCTAssertNil(desk.workspaces.group(of: tab))
     }
 
-    func testTheMenuHoldsOnlyTheEditorBringToFrontAndTheGroupItemsThatApply() throws {
+    func testTheMenuHoldsTheEditorBringToFrontTheGroupItemsThatApplyAndCloseTab() throws {
         var edited = 0
         var desk = desk(windows: 2)
         let alone = menu(desk, editLayout: { edited += 1 })
-        XCTAssertEqual(alone.items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group"])
+        XCTAssertEqual(alone.items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "", "Close Tab"])
         press(alone.items[0])
         XCTAssertEqual(edited, 1)
         let first = desk.workspaces.strips[0].tabs[0].id
         try desk.perform(.newGroup(first))
-        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Remove from Group"])
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Remove from Group", "", "Close Tab"])
         let other = desk.workspaces.addTab(on: "A")!
         try desk.perform(.newGroup(other))
-        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Add Tab to Group", "Remove from Group"])
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "Add Tab to Group", "Remove from Group", "", "Close Tab"])
         try desk.perform(.leaveGroup(first))
         try desk.perform(.closeGroup(try XCTUnwrap(desk.workspaces.group(of: other)?.id)))
-        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group"])
+        XCTAssertEqual(menu(desk).items.map(\.title), ["Edit Layout…", "Bring to Front", "", "Add Tab to New Group", "", "Close Tab"])
+    }
+
+    func testCloseTabClosesTheTabAndIsOffForTheOnlyOne() throws {
+        var desk = desk()
+        let first = desk.workspaces.strips[0].tabs[0].id
+        XCTAssertEqual(menu(desk).item(withTitle: "Close Tab")?.isEnabled, false)
+        let second = try XCTUnwrap(desk.workspaces.addTab(on: "A"))
+        var actions: [Action] = []
+        let close = try XCTUnwrap(menu(desk, act: { actions.append($0) }).item(withTitle: "Close Tab"))
+        XCTAssertTrue(close.isEnabled)
+        press(close)
+        XCTAssertEqual(actions, [.closeTab(first)])
+        try actions.forEach { try desk.perform($0) }
+        XCTAssertEqual(desk.workspaces.strips[0].tabs.map(\.id), [second])
     }
 
     func testTitlesAreReadOnlyWhenTheirMenuOpens() {

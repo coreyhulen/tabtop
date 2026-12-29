@@ -105,8 +105,8 @@ extension Desk {
         guard let strip = workspaces.strip(on: display.id) else { return nil }
         let layout = stripLayout(on: display, peeking: peek)
         if let spot = layout.gap(at: point, keeping: gap) { return .newTab(display.id, at: spot) }
-        switch layout.hit(point, activeIndex: strip.activeIndex) {
-        case .tab(let index), .close(let index): return landing(window, on: strip.tabs[index].id, strip)
+        switch layout.hit(point) {
+        case .tab(let index): return landing(window, on: strip.tabs[index].id, strip)
         case .group(let index):
             guard let tab = workspaces.lastUsedTab(in: layout.entries[index].group!.id), tab != strip.activeID else { return nil }
             return landing(window, on: tab, strip)
