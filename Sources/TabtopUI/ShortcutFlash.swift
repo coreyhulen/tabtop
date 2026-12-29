@@ -37,6 +37,7 @@ final class ShortcutFlash: NSPanel {
     func flash(_ shortcut: Shortcut, in screen: CGRect, for time: Double = visibleTime) {
         pendingEnd?.cancel()
         keys.shortcut = shortcut
+        keys.fit(in: screen.width)
         setFrame(Self.frame(keys.fittingSize, in: screen), display: true)
         alphaValue = reducesMotion() ? 1 : 0
         orderFrontRegardless()
@@ -76,31 +77,42 @@ final class ShortcutKeysView: NSView {
         let frame: CGRect
     }
 
-    private static let margin: CGFloat = 24
-    private static let keySize: CGFloat = 80
-    private static let gap: CGFloat = 12
+    private static let margin: CGFloat = 48
+    private static let keySize: CGFloat = 160
+    private static let gap: CGFloat = 24
+    private static let widestShare: CGFloat = 0.9
 
     var shortcut: Shortcut? { didSet { needsDisplay = true } }
+    private var scale: CGFloat = 1 { didSet { needsDisplay = true } }
 
     override var isFlipped: Bool { true }
 
     private var pieces: [Piece] {
         var x = Self.margin
         return (shortcut?.keys ?? []).map { key in
-            let text = NSAttributedString(string: key, attributes: [.font: NSFont.systemFont(ofSize: 46, weight: .semibold), .foregroundColor: NSColor.white])
-            let width = max(text.size().width.rounded(.up) + 36, Self.keySize)
+            let text = NSAttributedString(string: key, attributes: [.font: NSFont.systemFont(ofSize: 92, weight: .semibold), .foregroundColor: NSColor.white])
+            let width = max(text.size().width.rounded(.up) + 72, Self.keySize)
             defer { x += width + Self.gap }
             return Piece(text: text, frame: CGRect(x: x, y: Self.margin, width: width, height: Self.keySize))
         }
     }
 
-    override var fittingSize: NSSize {
+    private var fullSize: CGSize {
         CGSize(width: (pieces.last?.frame.maxX ?? Self.margin) + Self.margin, height: Self.keySize + Self.margin * 2)
     }
 
+    override var fittingSize: NSSize { CGSize(width: fullSize.width * scale, height: fullSize.height * scale) }
+
+    func fit(in width: CGFloat) { scale = min(1, width * Self.widestShare / fullSize.width) }
+
     override func draw(_ dirtyRect: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let transform = NSAffineTransform()
+        transform.scale(by: scale)
+        transform.concat()
         NSColor(white: 0, alpha: 0.5).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 28, yRadius: 28).fill()
+        NSBezierPath(roundedRect: CGRect(origin: .zero, size: fullSize), xRadius: 56, yRadius: 56).fill()
         for piece in pieces {
             drawKey(piece.frame)
             let size = piece.text.size()
@@ -109,10 +121,10 @@ final class ShortcutKeysView: NSView {
     }
 
     private func drawKey(_ frame: CGRect) {
-        let shape = NSBezierPath(roundedRect: frame.insetBy(dx: 1, dy: 1), xRadius: 16, yRadius: 16)
+        let shape = NSBezierPath(roundedRect: frame.insetBy(dx: 2, dy: 2), xRadius: 32, yRadius: 32)
         NSColor(white: 1, alpha: 0.12).setFill()
         shape.fill()
-        shape.lineWidth = 2
+        shape.lineWidth = 4
         NSColor(white: 1, alpha: 0.5).setStroke()
         shape.stroke()
     }
