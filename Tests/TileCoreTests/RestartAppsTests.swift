@@ -4,10 +4,11 @@ import XCTest
 @testable import TileCore
 
 final class RestartAppsTests: PlacementTestCase {
-    private func choose(_ app: String, _ value: Bool = true, _ desk: inout Desk) throws { try desk.perform(.openAfterRestart(app, value)) }
+    private func choose(_ app: String, _ desk: inout Desk, _ value: Bool = true) throws { try desk.perform(.openAfterRestart(app, value)) }
 
     func testOnlyAppsWithATabAreChosenAndTheyFollowTheOrderOfTheTabs() throws {
-        var (_, desk, first, second) = twoTabs()
+        let (_, start, first, second) = twoTabs()
+        var desk = start
         XCTAssertThrowsError(try choose("mail", &desk))
         XCTAssertThrowsError(try desk.perform(.openChosenApps))
         try desk.perform(.floatRule(.all("mail"), true))
@@ -19,7 +20,7 @@ final class RestartAppsTests: PlacementTestCase {
         for app in ["mail", "web", "notes"] { try choose(app, &desk) }
         XCTAssertEqual(desk.workspaces.appsToOpenAfterRestart, ["notes", "web", "mail"])
         XCTAssertTrue(desk.workspaces.rules.allSatisfy(\.opensAfterRestart))
-        try choose("web", false, &desk)
+        try choose("web", &desk, false)
         XCTAssertEqual(desk.workspaces.appsToOpenAfterRestart, ["notes", "mail"])
         try desk.perform(.removeRule(.title("notes", contains: "Plan")))
         XCTAssertEqual(desk.workspaces.appsToOpenAfterRestart, ["mail"])
@@ -27,7 +28,8 @@ final class RestartAppsTests: PlacementTestCase {
     }
 
     func testTheChoiceIsSavedAndTabsSavedBeforeItExistedLoad() throws {
-        var (mac, desk, _, second) = twoTabs()
+        let (mac, start, _, second) = twoTabs()
+        var desk = start
         try desk.perform(.assignApp("mail", to: second))
         try choose("mail", &desk)
         XCTAssertEqual(try restart(mac, desk).workspaces.appsToOpenAfterRestart, ["mail"])
@@ -42,7 +44,8 @@ final class RestartAppsTests: PlacementTestCase {
 
     func testAppsThatOpenAgainGoToTheirTabsWithoutSwitchingToThem() throws {
         for opensQuietly in [true, false] {
-            var (mac, desk, first, second) = twoTabs()
+            let (mac, start, first, second) = twoTabs()
+            var desk = start
             try desk.perform(.assignApp("mail", to: second))
             try choose("mail", &desk)
             if opensQuietly { try desk.perform(.openChosenApps) }
@@ -60,7 +63,8 @@ final class RestartAppsTests: PlacementTestCase {
     }
 
     func testOpeningAnAppByHandAfterItWasOpenAlreadyStillSwitches() throws {
-        var (mac, desk, first, second) = twoTabs()
+        let (mac, start, first, second) = twoTabs()
+        var desk = start
         try desk.perform(.assignApp("b", to: second))
         try choose("b", &desk)
         try desk.perform(.openChosenApps)
