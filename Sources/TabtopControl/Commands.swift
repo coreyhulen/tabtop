@@ -423,7 +423,7 @@ public enum Commands {
             try call.act(.openAfterRestart(app, call.isOn("value")))
             return Answer(result: call.rules, message: "\(call.host.appName(app)) \(call.isOn("value") ? "opens" : "does not open") after a restart.")
         },
-        command("app open-chosen", "Open the apps that are set to open after a restart, each in its tab. Apps that are open already stay as they are.", actions: [.openChosenApps]) { call in
+        command("app open-chosen", "Open the apps that are set to open after a restart, each in its tab, with a new window for each numbered window that does not come back. Apps that are open already stay as they are.", actions: [.openChosenApps]) { call in
             try call.act(.openChosenApps())
             return Answer(result: .null, message: "Opening the apps you chose.")
         },

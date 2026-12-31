@@ -92,7 +92,7 @@ Choose where apps open.
 - `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
 - `tabtop app switch <app> <value>`: Switch to an app's tab when it opens. Off makes it stay put.
 - `tabtop app open-after-restart <app> <value>`: Offer to open an app in its tab after the Mac restarts. The app needs a tab first.
-- `tabtop app open-chosen`: Open the apps that are set to open after a restart, each in its tab. Apps that are open already stay as they are.
+- `tabtop app open-chosen`: Open the apps that are set to open after a restart, each in its tab, with a new window for each numbered window that does not come back. Apps that are open already stay as they are.
 - `tabtop app open <app>`: Open an app in the current tab, as the picker in an empty tab does.
 - `tabtop app installed [search]`: List the apps on this Mac that can be opened or assigned.
 

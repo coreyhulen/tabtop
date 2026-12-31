@@ -297,6 +297,12 @@ public struct Desk {
 
     private func isOpeningQuietly(_ pid: Int32, now: TimeInterval) -> Bool { quietLaunches[pid].map { now < $0 } ?? false }
 
+    public func missingWindows(pid: Int32, now: TimeInterval) -> Int {
+        guard isOpeningQuietly(pid, now: now), settling[pid] == nil,
+              let window = records.values.first(where: { $0.info.pid == pid && !$0.info.isDialog }) else { return 0 }
+        return workspaces.slots(for: window.info.bundleID).filter { $0.window == nil }.count
+    }
+
     public mutating func appLaunched(pid: Int32, bundleID: String, now: TimeInterval) {
         if quietApps.remove(bundleID) != nil { quietLaunches[pid] = now + Self.quietLaunchPeriod }
         guard !workspaces.slots(for: bundleID).isEmpty, ids(pid: pid).isEmpty else { return }

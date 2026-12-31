@@ -167,7 +167,11 @@ in its tab and its area of the layout, and you stay in the tab you are in.
 - It leaves out apps that are open already, such as those macOS opened again, and apps that are no longer installed.
 - Choose Not Now and it does not ask again until the next restart. `tabtop app open-chosen` opens them at any time.
 - Turn on "Open Tabtop at login" in Settings > General. Without it, Tabtop asks when you open it.
-- The choice is for the whole app. Which windows and documents come back is up to the app.
+- The choice is for the whole app. The app decides which of its windows and documents come back.
+- When fewer windows come back than you gave a number, Tabtop opens new ones for the rest, each in its tab and area. They are
+  new, empty windows. It waits until no window has appeared for 5 seconds, so that a slow app is not given too many.
+- It uses the app's own New Window menu item. An app without one, or in a language other than English, gets no new windows. Neither
+  does an app that opens no window at all. A window you chose by title is not opened, and one in full screen may not be counted.
 - An app needs a tab for this. If you choose it for a window without a pin, the window is pinned to the tab too.
 - Quitting and opening Tabtop, updating it, or logging out does not count as a restart.
 

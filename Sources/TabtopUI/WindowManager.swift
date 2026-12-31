@@ -21,6 +21,8 @@ final class Session {
     var sortsTitles = false
     var activatedAt: TimeInterval = 0
     var titleRead: DispatchWorkItem?
+    var refill: WindowRefill?
+    var refillCheck: DispatchWorkItem?
     lazy var icon = app.icon
 
     init(_ app: NSRunningApplication) {
@@ -107,7 +109,7 @@ final class WindowManager {
             if left.entries.isEmpty { try Journal.remove(at: Journal.defaultURL) } else { try left.save(to: Journal.defaultURL) }
         } catch { log.error("Could not update saved positions: \(error.localizedDescription, privacy: .public)") }
         log.info("Put back \(restored.count) windows, \(left.entries.count) left")
-        sessions.values.forEach { $0.observer?.stop(); $0.settle?.cancel(); $0.worker.stop() }
+        sessions.values.forEach { $0.observer?.stop(); $0.settle?.cancel(); $0.refillCheck?.cancel(); $0.worker.stop() }
         sessions = [:]
     }
 
@@ -199,6 +201,7 @@ final class WindowManager {
         session.observer?.stop()
         session.settle?.cancel()
         session.titleRead?.cancel()
+        session.refillCheck?.cancel()
         session.worker.stop()
         handle(desk.remove(desk.ids(pid: pid), now: now), trigger: "app quit")
     }
@@ -486,6 +489,38 @@ final class WindowManager {
             }
         }
         if isNew && !outcome.isWaiting { checkFocus(session) }
+        if unseen.contains(where: { $0.isStandard && desk.records[$0.window.id] != nil }) { windowArrived(in: session) }
+    }
+
+    private func windowArrived(in session: Session) {
+        if session.refill == nil {
+            session.refill = WindowRefill(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now)
+        } else {
+            session.refill?.windowArrived(now: now)
+        }
+        openMissingWindows(of: session)
+    }
+
+    private func openMissingWindows(of session: Session) {
+        session.refillCheck?.cancel()
+        guard isCurrent(session), let step = session.refill?.next(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now) else { return }
+        switch step {
+        case .done: break
+        case .wait(let delay):
+            let check = DispatchWorkItem { [weak self, weak session] in
+                if let self, let session { self.openMissingWindows(of: session) }
+            }
+            session.refillCheck = check
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
+        case .open:
+            session.worker.submit { [weak self] in
+                let opened = session.worker.openNewWindow()
+                DispatchQueue.main.async {
+                    if !opened { session.refill?.stop() }
+                    self?.openMissingWindows(of: session)
+                }
+            }
+        }
     }
 
     private func adoptFullScreenWindows(of session: Session, except seen: Set<WindowID>) -> Outcome {
