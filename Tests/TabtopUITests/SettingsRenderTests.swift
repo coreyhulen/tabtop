@@ -256,6 +256,31 @@ final class SettingsTests: XCTestCase {
         }
     }
 
+    func testTheChromePagesSwitchFitsOffAndOn() throws {
+        for isOn in [false, true] {
+            let box = box()
+            try box.desk.perform(.change(.reopensChromePages(isOn)))
+            let model = model(box)
+            XCTAssertTrue(model.showsChromePages)
+            for dark in [false, true] {
+                let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { SettingsWindow.smallest }, save: { _ in })) {}
+                settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                settings.place(in: CGRect(x: 0, y: 0, width: 1512, height: 912))
+                settings.select(.layout)
+                settle()
+                let view = try XCTUnwrap(settings.window.contentView)
+                let scroll = try XCTUnwrap(scrollView(in: view))
+                let document = try XCTUnwrap(scroll.documentView)
+                for part in 0...1 {
+                    document.scroll(CGPoint(x: 0, y: min(CGFloat(part) * scroll.contentView.bounds.height * 0.8, max(0, document.frame.height - scroll.contentView.bounds.height))))
+                    settle()
+                    XCTAssertEqual(problems(in: view, of: view), [])
+                    try picture(view.superview!, "chrome-pages-\(isOn ? "on" : "off")-\(dark ? "dark" : "light")-\(part)")
+                }
+            }
+        }
+    }
+
     func testEveryAIGuideFitsTheSmallestWindow() throws { try checkEveryAIGuide(SettingsWindow.smallest) }
 
     func testEveryAIGuideFitsTheUsualWindow() throws { try checkEveryAIGuide(SettingsWindow.size) }

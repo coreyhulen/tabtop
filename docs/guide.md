@@ -191,7 +191,7 @@ It is off unless you turn it on.
   the same, with the same page in front at the same place, are left as they were remembered.
 - Only web pages come back, up to 100 for each window, without their history, tab groups, pins or what you typed in them.
 - The web addresses are saved in `chrome-pages.json` in Tabtop's folder, which only your user can read. An address can hold private things,
-  such as a sign-in link. Incognito windows are never read or saved. Turning the switch off deletes the file. AI apps and exported
+  such as a sign-in link. The pages of Incognito windows are never read or saved. Turning the switch off deletes the file. AI apps and exported
   setups never get the addresses, and an AI app can turn this on only if you let it change protected things.
 
 ### A place for each window of an app

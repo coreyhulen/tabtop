@@ -56,13 +56,10 @@ enum ChromeScript {
         process.standardError = FileHandle.nullDevice
         _ = fcntl(sent.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do { try process.run() } catch { return nil }
-        let limit = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 60, execute: limit)
         if let input { try? sent.fileHandleForWriting.write(contentsOf: input) }
         try? sent.fileHandleForWriting.close()
         let output = try? received.fileHandleForReading.readToEnd()
         process.waitUntilExit()
-        limit.cancel()
         return process.terminationStatus == 0 ? output ?? Data() : nil
     }
 }
