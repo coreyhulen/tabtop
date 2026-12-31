@@ -152,6 +152,29 @@ The first rule that fits decides:
 Other works as if Tabtop were not there. Its windows have no layout, no menu and no floating. Tabtop only hides
 and shows them, and moves a window down when its title bar is under the strip.
 
+### Opening apps after a restart
+
+Tabs come back by themselves after your Mac restarts, but the apps in them do not. Choose the ones you want back:
+
+- In the layout editor, click a window's pin and turn on "Open after a restart". Or right-click a window, or an app that is
+  not open yet, and choose "Open After a Restart". A small power sign marks it.
+- Settings > Layout lists every app that has a tab, each with a switch, under "Open After a Restart".
+- `tabtop app open-after-restart Mail on` does the same.
+
+When Tabtop starts for the first time since your Mac restarted, it waits a few seconds and then asks once whether to open them. Each app opens
+in its tab and its area of the layout, and you stay in the tab you are in.
+
+- It leaves out apps that are open already, such as those macOS opened again, and apps that are no longer installed.
+- Choose Not Now and it does not ask again until the next restart. `tabtop app open-chosen` opens them at any time.
+- Turn on "Open Tabtop at login" in Settings > General. Without it, Tabtop asks when you open it.
+- The choice is for the whole app. The app decides which of its windows and documents come back.
+- When fewer windows come back than you gave a number, Tabtop opens new ones for the rest, each in its tab and area. They are
+  new, empty windows. It waits until no window has appeared for 5 seconds, so that a slow app is not given too many.
+- It uses the app's own New Window menu item. An app without one, or in a language other than English, gets no new windows. Neither
+  does an app that opens no window at all. A window you chose by title is not opened, and one in full screen may not be counted.
+- An app needs a tab for this. If you choose it for a window without a pin, the window is pinned to the tab too.
+- Quitting and opening Tabtop, updating it, or logging out does not count as a restart.
+
 ### A place for each window of an app
 
 Windows of an app are counted in the order they open, and each number can have its own tab and its own area of that

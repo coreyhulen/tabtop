@@ -39,6 +39,7 @@ final class LayoutEditorModel: ObservableObject {
         let kind: String
         let label: String
         let switches: Bool
+        let opensAfterRestart: Bool
         let floats: Bool
         let area: Int?
         var id: AppRule { rule }
@@ -528,7 +529,8 @@ final class LayoutEditorModel: ObservableObject {
             let app = apps.first { $0.bundleID == row.rule.bundleID }?.name ?? look(row.rule.bundleID).name
             let place = row.area.map { " · \(preview.kind.areaTitle($0))" } ?? ""
             let kind = Self.kind(of: row.rule)
-            return Rule(rule: row.rule, app: app, kind: kind + place, label: "\(app), \(kind)\(place)", switches: row.switches, floats: row.floats, area: row.area)
+            return Rule(rule: row.rule, app: app, kind: kind + place, label: "\(app), \(kind)\(place)", switches: row.switches,
+                        opensAfterRestart: row.opensAfterRestart, floats: row.floats, area: row.area)
         }
     }
 
@@ -727,22 +729,37 @@ final class LayoutEditorModel: ObservableObject {
         return !text.isEmpty && (exactTitles[window]?.range(of: text, options: .caseInsensitive) != nil || exactTitles[window] == nil)
     }
 
-    func pin(_ window: WindowID, number: Int) {
+    func opensAfterRestart(_ window: WindowID) -> Bool { desk.records[window].map { desk.workspaces.opensAfterRestart($0.info.bundleID) } ?? false }
+
+    func setOpensAfterRestart(_ window: WindowID, _ value: Bool) {
+        guard let app = desk.records[window]?.info.bundleID, opensAfterRestart(window) != value else { return }
+        asOneStep {
+            if value, !desk.workspaces.rules.contains(where: { $0.rule.bundleID == app && $0.tab != nil }) { act(.assignWindow(window, to: tab)) }
+            act(.openAfterRestart(app, value))
+        }
+        say(value ? "\(look(app).name) opens here after a restart." : "\(look(app).name) does not open after a restart.")
+    }
+
+    func pin(_ window: WindowID, number: Int, opensAfterRestart: Bool? = nil) {
         guard let app = desk.records[window]?.info.bundleID else { return }
         let area = area(of: window)
         pinning = nil
         asOneStep {
             act(.assignWindow(window, to: tab, number: number))
             if let area { setArea(area, for: .window(app, number: number)) }
+            if let opensAfterRestart { setOpensAfterRestart(window, opensAfterRestart) }
         }
         say("Pinned. The \(Self.ordinal(number)) window \(appName(window)) opens goes here.")
     }
 
-    func pin(_ window: WindowID, title: String) {
+    func pin(_ window: WindowID, title: String, opensAfterRestart: Bool? = nil) {
         guard let app = desk.records[window]?.info.bundleID, canPin(window, title: title) else { return }
         let area = area(of: window)
         pinning = nil
-        change { $0.pin(window, app, title: title, area: area) }
+        asOneStep {
+            change { $0.pin(window, app, title: title, area: area) }
+            if let opensAfterRestart { setOpensAfterRestart(window, opensAfterRestart) }
+        }
         say("Pinned. \(appName(window)) windows with this title open here.")
     }
 

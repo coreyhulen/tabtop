@@ -45,11 +45,11 @@ public enum Action: Equatable {
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
     case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID, number: Int? = nil), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
     case addTitleRule(String, contains: String, to: TabID), moveRule(AppRule, to: TabID), unassignApp(String), removeRule(AppRule)
-    case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool)
+    case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool), openAfterRestart(String, Bool)
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case applyConfig(Config)
-    case openAtLogin(Bool), openApp(String), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
+    case openAtLogin(Bool), openApp(String), openChosenApps(only: [String]? = nil), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
     case checkForUpdates, installUpdate
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
@@ -60,9 +60,9 @@ public enum Action: Equatable {
         case focusWindow, dropWindow, floatWindow, maximizeWindow, fillScreen, placeWindow, orderWindows, focusSide, swapSide
         case setLayout, evenOut, setGap, tileNewWindows, setColumns, setRows, applyDefaults
         case assignApp, assignWindow, addWindowRule, setRuleArea, addTitleRule, moveRule, unassignApp, removeRule
-        case floatRule, alwaysFloatWindow, switchToApp, showDesktop
+        case floatRule, alwaysFloatWindow, switchToApp, openAfterRestart, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, applyConfig
-        case openAtLogin, openApp, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, undoLayoutEdit, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
+        case openAtLogin, openApp, openChosenApps, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, undoLayoutEdit, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
     }
 
     public var kind: Kind {
@@ -116,6 +116,7 @@ public enum Action: Equatable {
         case .floatRule: return .floatRule
         case .alwaysFloatWindow: return .alwaysFloatWindow
         case .switchToApp: return .switchToApp
+        case .openAfterRestart: return .openAfterRestart
         case .showDesktop: return .showDesktop
         case .change: return .change
         case .setShortcut: return .setShortcut
@@ -124,6 +125,7 @@ public enum Action: Equatable {
         case .applyConfig: return .applyConfig
         case .openAtLogin: return .openAtLogin
         case .openApp: return .openApp
+        case .openChosenApps: return .openChosenApps
         case .openSettings: return .openSettings
         case .closeSettings: return .closeSettings
         case .openLayoutEditor: return .openLayoutEditor
@@ -435,6 +437,12 @@ extension Desk {
             alwaysFloat(window, value)
         case .switchToApp(let bundleID, let value):
             workspaces.setStayPut(bundleID, !value)
+        case .openAfterRestart(let bundleID, let value):
+            try need(!value || workspaces.rules.contains { $0.rule.bundleID == bundleID && $0.tab != nil }, "Choose a tab for that app first, so that Tabtop knows where it opens.")
+            workspaces.setOpensAfterRestart(bundleID, value)
+        case .openChosenApps(let closed):
+            try need(!workspaces.appsToOpenAfterRestart.isEmpty, "No app is set to open after a restart.")
+            openQuietly(workspaces.appsToOpenAfterRestart.filter { closed?.contains($0) ?? true })
         case .showDesktop(let display, let value):
             try needDisplay(display)
             workspaces.setDesktop(value, on: display)

@@ -73,7 +73,7 @@ enum AITools {
         operations("edit_app_rules", "Choose where apps open", """
             Change the rules that decide which tab an app's windows open in, which area of its layout they take, and whether they float. \
             To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too.
-            """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app unassign", "window always-float"],
+            """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app open-after-restart", "app unassign", "window always-float"],
                    removesThings: true, shows: [.rules]),
         operations("show_desktop", "Show or hide the desktop", "Show the desktop on a display, or go back to its tab.", ["desktop show", "desktop hide", "desktop toggle"]),
         changeSettings,
@@ -101,7 +101,7 @@ enum AITools {
         operations("open_things", "Open apps, Settings, the layout editor and links", """
             Open an app in the current tab, Tabtop's own Settings window, the layout editor for a tab, or a page Tabtop links to. Only do this when the person asks. \
             Accessibility and login-items open System Settings, where only the person can change anything.
-            """, ["app open", "settings open", "settings close", "layout edit", "layout close-editor", "open-link"]),
+            """, ["app open", "app open-chosen", "settings open", "settings close", "layout edit", "layout close-editor", "open-link"]),
         single("install_command", "Install the tabtop command", "Make a link to the tabtop command in a folder where Terminal looks for commands. It replaces nothing.", "install-cli",
                protected: "which commands are installed"),
         single("check_for_updates", "Check for a new Tabtop", "Ask GitHub for the latest version. look_up with updates shows the answer.", "update check", protected: "whether Tabtop goes online"),

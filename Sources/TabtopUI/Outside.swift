@@ -14,8 +14,10 @@ enum Outside {
         NSWorkspace.shared.open(URL(string: link.address)!)
     }
 
-    static func launch(_ url: URL) {
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+    static func launch(_ url: URL, activates: Bool = true) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = activates
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
             if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
         }
     }

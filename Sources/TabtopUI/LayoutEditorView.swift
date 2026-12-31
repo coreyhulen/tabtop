@@ -129,7 +129,10 @@ struct WindowItem: View {
         let pin = model.pinType(window)
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
-                WindowLabel(model: model, window: window)
+                HStack(spacing: 4) {
+                    WindowLabel(model: model, window: window)
+                    if model.opensAfterRestart(window) { RestartMark() }
+                }
                 if let pin { Text(pin).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 21) }
             }
             Spacer(minLength: 0)
@@ -202,7 +205,10 @@ struct MiniWindow: View {
 
 private extension MiniWindow {
     @ViewBuilder func name(hasTwoLines: Bool) -> some View {
-        let app = Text(model.appName(window)).font(.system(size: 12, weight: .medium))
+        let app = HStack(spacing: 4) {
+            Text(model.appName(window)).font(.system(size: 12, weight: .medium))
+            if model.opensAfterRestart(window) { RestartMark() }
+        }
         let pin = hasPin ? model.pinType(window).map { Text($0).font(.system(size: 11)).foregroundStyle(.secondary) } : nil
         Group {
             if let pin, hasTwoLines {
@@ -219,6 +225,12 @@ private extension MiniWindow {
                 app
             }
         }.lineLimit(1).truncationMode(.tail).padding(.horizontal, 6)
+    }
+}
+
+struct RestartMark: View {
+    var body: some View {
+        Image(systemName: "power").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).help("Opens after a restart").accessibilityLabel("Opens after a restart")
     }
 }
 
@@ -268,6 +280,7 @@ struct PinChooser: View {
     @State private var kind = Kind.launch
     @State private var number: Int
     @State private var title: String
+    @State private var opensAfterRestart: Bool
 
     init(model: LayoutEditorModel, window: WindowID, byTitle: Bool = false) {
         self.model = model
@@ -275,6 +288,7 @@ struct PinChooser: View {
         _kind = State(initialValue: byTitle ? .title : .launch)
         _number = State(initialValue: model.launchNumber(of: window))
         _title = State(initialValue: model.fullTitle(window))
+        _opensAfterRestart = State(initialValue: model.opensAfterRestart(window))
     }
 
     var body: some View {
@@ -294,6 +308,8 @@ struct PinChooser: View {
                 Text("Windows whose title contains this text. It has to fit this window too.").font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Toggle("Open \(model.appName(window).shortened(to: 20)) after a restart", isOn: $opensAfterRestart)
+                .help("When your Mac restarts, Tabtop asks once and then opens it in this tab")
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { model.pinning = nil }.keyboardShortcut(.cancelAction)
@@ -308,7 +324,11 @@ struct PinChooser: View {
     }
 
     private func pin() {
-        if kind == .title { model.pin(window, title: title) } else { model.pin(window, number: number) }
+        if kind == .title {
+            model.pin(window, title: title, opensAfterRestart: opensAfterRestart)
+        } else {
+            model.pin(window, number: number, opensAfterRestart: opensAfterRestart)
+        }
     }
 }
 
@@ -327,7 +347,7 @@ struct WindowControls: ViewModifier {
             .help(isAway ? "\(model.label(window)). Minimized, hidden or full screen, so it takes no area now." : model.label(window))
             .contextMenu { menu }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window) + (model.pinType(window).map { " Pinned: \($0)." } ?? ""))
+            .accessibilityLabel(model.label(window)).accessibilityValue(model.place(of: window) + (model.pinType(window).map { " Pinned: \($0)." } ?? "") + (model.opensAfterRestart(window) ? " Opens after a restart." : ""))
             .accessibilityAddTraits(model.selected == window ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.select(window) }
             .accessibilityActions {
@@ -358,6 +378,7 @@ struct WindowControls: ViewModifier {
             MoveRuleMenu(model: model, rule: rule)
             SwitchToggle(model: model, rule: rule)
         }
+        Toggle("Open \(model.appName(window)) After a Restart", isOn: Binding(get: { model.opensAfterRestart(window) }, set: { model.setOpensAfterRestart(window, $0) }))
         Divider()
         Toggle("Always Float This Window", isOn: Binding(get: { model.alwaysFloats(window) }, set: { _ in model.toggleAlwaysFloat(window) }))
         Toggle("Always Float All \(model.appName(window)) Windows", isOn: Binding(get: { model.alwaysFloatsAll(window) }, set: { _ in model.toggleAlwaysFloatAll(window) }))
@@ -537,6 +558,7 @@ struct RuleMenu: View {
             Divider()
         }
         SwitchToggle(model: model, rule: rule)
+        Toggle("Open \(rule.app) After a Restart", isOn: Binding(get: { rule.opensAfterRestart }, set: { model.act(.openAfterRestart(rule.rule.bundleID, $0)) }))
         Toggle("Always Float", isOn: Binding(get: { rule.floats }, set: { _ in model.toggleFloats(rule) }))
         MoveRuleMenu(model: model, rule: rule)
         Divider()
@@ -589,7 +611,10 @@ struct WaitingItem: View {
         HStack(spacing: 4) {
             RuleIcon(model: model, rule: rule, side: 16).opacity(0.6)
             VStack(alignment: .leading, spacing: 0) {
-                Text(rule.app).font(.system(size: 11))
+                HStack(spacing: 4) {
+                    Text(rule.app).font(.system(size: 11))
+                    if rule.opensAfterRestart { RestartMark() }
+                }
                 Text(rule.kind).font(.system(size: 10)).foregroundStyle(.secondary)
             }.lineLimit(1)
             Spacer(minLength: 0)
@@ -624,7 +649,10 @@ struct EmptyAreaCard: View {
                     RemoveRuleButton(model: model, rule: rule, width: min(30, max(18, side * 0.55)))
                 }
                 if size.height >= 70 {
-                    Text(rule.app).font(.system(size: 12, weight: .medium))
+                    HStack(spacing: 4) {
+                        Text(rule.app).font(.system(size: 12, weight: .medium))
+                        if rule.opensAfterRestart { RestartMark() }
+                    }
                     Text(model.pinKind(rule.rule)).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 if size.height >= 110 { Text("Not open yet").font(.system(size: 10)).foregroundStyle(.secondary) }

@@ -309,7 +309,7 @@ public struct Call {
                 "app": .string(row.rule.bundleID), "appName": .string(host.appName(row.rule.bundleID)), "kind": .string(kind), "number": number,
                 "area": row.area.map { JSONValue($0) } ?? .null, "areaName": JSONValue(areaName(row)),
                 "titleContains": title, "tab": JSONValue(row.tab?.uuidString), "tabName": row.tab.map { .string(name(of: $0)) } ?? .null,
-                "alwaysFloats": .bool(row.floats), "switches": .bool(row.switches),
+                "alwaysFloats": .bool(row.floats), "switches": .bool(row.switches), "opensAfterRestart": .bool(row.opensAfterRestart),
             ])
         })
     }

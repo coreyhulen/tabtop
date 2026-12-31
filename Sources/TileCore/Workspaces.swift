@@ -98,13 +98,14 @@ public struct Workspaces: Codable, Equatable {
     private var floatingApps: Set<String>?
     private var floatPlaces: [FloatPlace]?
     private var groups: [GroupID: TabGroup]?
+    private var restartApps: Set<String>?
     public private(set) var desktops: Set<DisplayID> = []
     private var visitors: Set<WindowID> = []
 
     private enum CodingKeys: String, CodingKey {
         case strips, focusedDisplay, windows, recent, appRules, titleRules, stayPut, closed
         case layouts, others, beforeOther, displaced, othersToShow, slots, salt, joined, hasEvenDefault
-        case savedSettings, floatingApps, floatPlaces, groups
+        case savedSettings, floatingApps, floatPlaces, groups, restartApps
     }
 
     public static let finder = "com.apple.finder"
@@ -640,6 +641,20 @@ public struct Workspaces: Codable, Equatable {
         if value { stayPut.insert(bundleID) } else { stayPut.remove(bundleID) }
     }
 
+    public func opensAfterRestart(_ bundleID: String) -> Bool { restartApps?.contains(bundleID) ?? false }
+
+    public var appsToOpenAfterRestart: [String] {
+        allTabs.flatMap(assignedApps).filter(opensAfterRestart).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    mutating func setOpensAfterRestart(_ bundleID: String, _ value: Bool) {
+        var apps = restartApps ?? []
+        if value { apps.insert(bundleID) } else { apps.remove(bundleID) }
+        restartApps = apps
+    }
+
+    mutating func replaceRestartApps(_ apps: Set<String>) { restartApps = apps }
+
     mutating func addTitleRule(bundleID: String, contains text: String, tab: TabID) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isOther(tab) else { return }
@@ -714,7 +729,8 @@ public struct Workspaces: Codable, Equatable {
         let apps = Set(appRules.keys).union(floatingApps ?? []).union(slottedApps).union(titleRules.map(\.bundleID))
         return apps.sorted().flatMap { bundleID -> [RuleRow] in
             func row(_ rule: AppRule, _ tab: TabID?, area: Int? = nil) -> RuleRow {
-                RuleRow(rule: rule, tab: tab, floats: floats(rule), switches: !stayPut.contains(bundleID), area: area)
+                RuleRow(rule: rule, tab: tab, floats: floats(rule), switches: !stayPut.contains(bundleID),
+                        opensAfterRestart: opensAfterRestart(bundleID), area: area)
             }
             let every = appRules[bundleID] != nil || floats(.all(bundleID)) ? [row(.all(bundleID), appRules[bundleID])] : []
             return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab, area: $0.area) }
