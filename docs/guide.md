@@ -127,8 +127,9 @@ Shortcuts work in both.
 
 ## Dragging windows
 
-- Onto a tab: moves the window there. You stay where you are. It changes no rule.
-- Between two tabs: makes a tab for it there. A line shows the place.
+- Onto a tab: moves the window there, into an empty area of its layout, even if it was floating before. It floats when every area
+  is taken or a rule says "Always Float". You stay where you are. It changes no rule.
+- Between two tabs: makes a tab for it there, and the window goes into its layout in the same way. A line shows the place.
 - Onto the + in either row, or the empty part to the right of it: makes a tab for it at the end of that row.
 - Onto a group in the top row: moves the window to the tab you last used in it. Hold it there for a third of a second and the
   second row shows that group's tabs, so you can drop the window on one of them or between two.

@@ -365,7 +365,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testDroppingOnATabMovesTheWindowAndStaysHere() {
-        for (window, floats) in [(WindowID(1), false), (3, true)] {
+        for window in [WindowID(1), 3] {
             let drag = target(window, strip { $0.entry(1).midX })
             XCTAssertEqual(drag.target, .tab(second))
             mac.frames[window]!.origin = CGPoint(x: 900, y: 60)
@@ -373,7 +373,7 @@ final class WindowDragTests: DeskTestCase {
             mac.run(&desk, now: 6)
             XCTAssertEqual(desk.active(), tab)
             XCTAssertEqual(desk.workspaces.windows[window], second)
-            XCTAssertEqual(desk.isFloating(window), floats)
+            XCTAssertFalse(desk.isFloating(window))
             XCTAssertNil(desk.workspaces.appRules[desk.records[window]!.info.bundleID])
             check(desk, mac)
         }
@@ -392,7 +392,7 @@ final class WindowDragTests: DeskTestCase {
     }
 
     func testTheEmptyStripRightOfPlusMakesATabAtTheEndAndStaysHere() {
-        for (window, floats) in [(WindowID(1), false), (3, true)] {
+        for window in [WindowID(1), 3] {
             for wait in [0, 0.5] {
                 XCTAssertEqual(target(window, strip { $0.topPlus.maxX + 6 }, after: wait).target, end())
                 XCTAssertEqual(target(window, strip { $0.settingsArea.minX - 1 }, after: wait).target, end())
@@ -403,7 +403,7 @@ final class WindowDragTests: DeskTestCase {
             XCTAssertEqual(desk.active(), tab)
             XCTAssertEqual(desk.workspaces.windows[window], desk.workspaces.strip(on: "ext")!.tabs.last!.id)
             XCTAssertEqual(desk.workspaces.windows(in: desk.workspaces.windows[window]!), [window])
-            XCTAssertEqual(desk.isFloating(window), floats)
+            XCTAssertFalse(desk.isFloating(window))
             check(desk, mac)
         }
         XCTAssertEqual(desk.workspaces.strip(on: "ext")!.tabs.count, 4)
@@ -431,8 +431,46 @@ final class WindowDragTests: DeskTestCase {
         XCTAssertEqual(tabs.count, 3)
         XCTAssertEqual([tabs[0], tabs[2]], [tab, second])
         XCTAssertEqual(desk.workspaces.windows[3], tabs[1])
-        XCTAssertTrue(desk.isFloating(3))
+        XCTAssertFalse(desk.isFloating(3))
+        XCTAssertEqual(desk.records[3]?.tile, external.usable)
         XCTAssertEqual(desk.active(), tab)
+        check(desk, mac)
+    }
+
+    func testAFloatingWindowDroppedOnANewTabTakesAnEmptyArea() {
+        desk.changeSettings { $0.defaultLayout = .grid }
+        XCTAssertTrue(desk.isFloating(3))
+        XCTAssertTrue(desk.drop(3, on: end()))
+        mac.run(&desk, now: 6)
+        XCTAssertEqual(desk.workspaces.layout(of: desk.workspaces.windows[3]!).slots, [[3], [], [], []])
+        XCTAssertFalse(desk.isFloating(3))
+        check(desk, mac)
+    }
+
+    func testAFloatingWindowDroppedOnATabTakesAnEmptyAreaAndFloatsWhenThereIsNone() {
+        desk.setLayout(.halves, of: second)
+        desk.drop(1, on: .tab(second))
+        mac.run(&desk, now: 6)
+        desk.drop(3, on: .tab(second))
+        mac.run(&desk, now: 7)
+        XCTAssertEqual(desk.workspaces.layout(of: second).slots, [[1], [3]])
+        XCTAssertFalse(desk.isFloating(3))
+        desk.setFloating(2, true)
+        mac.run(&desk, now: 8)
+        desk.drop(2, on: .tab(second))
+        mac.run(&desk, now: 9)
+        XCTAssertEqual(desk.workspaces.layout(of: second).slots, [[1], [3]])
+        XCTAssertTrue(desk.isFloating(2))
+        check(desk, mac)
+    }
+
+    func testAWindowThatAlwaysFloatsKeepsFloatingInANewTab() {
+        desk.alwaysFloat(3, true)
+        mac.run(&desk, now: 2)
+        desk.drop(3, on: end())
+        mac.run(&desk, now: 6)
+        XCTAssertTrue(desk.isFloating(3))
+        XCTAssertEqual(desk.workspaces.layout(of: desk.workspaces.windows[3]!).slots.flatMap { $0 }, [])
         check(desk, mac)
     }
 
