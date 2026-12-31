@@ -38,8 +38,10 @@ enum ChromeScript {
                 window = chrome.Window().make();
             }
             try {
-                window.tabs[0].url = order.addresses[0];
-                order.addresses.slice(1).forEach(address => window.tabs.push(chrome.Tab({ url: address })));
+                const blank = window.tabs.length;
+                order.addresses.forEach((address, index) => {
+                    if (index < blank) window.tabs[index].url = address; else window.tabs.push(chrome.Tab({ url: address }));
+                });
                 window.activeTabIndex = order.active + 1;
             } catch (problem) { return 'partly'; }
             return 'done';

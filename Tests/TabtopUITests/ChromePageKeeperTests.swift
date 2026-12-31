@@ -99,13 +99,15 @@ final class ChromePageKeeperTests: XCTestCase {
         function fakeWindow(id, mode, addresses) {
             const tabs = addresses.map(url => ({ url }));
             const list = { url: () => tabs.map(tab => tab.url), push: tab => tabs.push(tab) };
-            Object.defineProperty(list, '0', { get: () => tabs[0] });
+            Object.defineProperty(list, 'length', { get: () => tabs.length });
+            [0, 1, 2].forEach(index => Object.defineProperty(list, index, { get: () => tabs[index] }));
             const window = { id: () => id, mode: () => mode, name: () => 'Page ' + id, bounds: () => ({ x: 1, y: 2, width: 3, height: 4 }), tabs: list, all: tabs };
             let active = 1;
             Object.defineProperty(window, 'activeTabIndex', { get: () => Object.assign(() => active, { valueOf: () => active }), set: value => { active = value; } });
             return window;
         }
-        var all = [fakeWindow('1', 'normal', ['https://a.example/', null]), fakeWindow('2', 'incognito', ['https://secret.example/']), fakeWindow('3', 'normal', ['chrome://newtab/'])];
+        var all = [fakeWindow('1', 'normal', ['https://a.example/', null]), fakeWindow('2', 'incognito', ['https://secret.example/']), fakeWindow('3', 'normal', ['chrome://newtab/']),
+                   fakeWindow('4', 'normal', ['chrome://newtab/', 'chrome://newtab/', ''])];
         function Application(pid) {
             const windows = () => all;
             windows.byId = id => all.find(window => window.id() === id);
@@ -123,8 +125,8 @@ final class ChromePageKeeperTests: XCTestCase {
         let text = try XCTUnwrap(context.evaluateScript("run(['5'])")?.toString())
         XCTAssertFalse(text.contains("secret"))
         let windows = try JSONDecoder().decode([ChromeWindow].self, from: Data(text.utf8))
-        XCTAssertEqual(windows.map(\.isPrivate), [false, true, false])
-        XCTAssertEqual(windows.map(\.isBlank), [false, false, true])
+        XCTAssertEqual(windows.map(\.isPrivate), [false, true, false, false])
+        XCTAssertEqual(windows.map(\.isBlank), [false, false, true, true])
         XCTAssertEqual(windows[0].pages, ["https://a.example/", ""])
 
         context.evaluateScript(ChromeScript.open)
@@ -136,6 +138,8 @@ final class ChromePageKeeperTests: XCTestCase {
         XCTAssertEqual(try open(windows[0].id), "in use")
         XCTAssertEqual(try open(windows[2].id), "done")
         XCTAssertEqual(context.evaluateScript("all[2].tabs.url().join(' ')")?.toString(), "https://x.example/ https://y.example/")
+        XCTAssertEqual(try open(windows[3].id), "done")
+        XCTAssertEqual(context.evaluateScript("all[3].tabs.url().join(' ') + all[3].activeTabIndex()")?.toString(), "https://x.example/ https://y.example/ 2")
         XCTAssertEqual(try open(nil), "done")
         XCTAssertEqual(context.evaluateScript("made.length + ' ' + made[0].tabs.url().join(' ') + ' ' + made[0].activeTabIndex()")?.toString(), "1 https://x.example/ https://y.example/ 2")
     }
