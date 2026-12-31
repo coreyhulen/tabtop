@@ -100,7 +100,7 @@ enum AITools {
                protected: "what the person did in the layout editor", removesThings: true),
         operations("open_things", "Open apps, Settings, the layout editor and links", """
             Open an app in the current tab, Tabtop's own Settings window, the layout editor for a tab, or a page Tabtop links to. Only do this when the person asks. \
-            Accessibility and login-items open System Settings, where only the person can change anything.
+            Accessibility, automation and login-items open System Settings, where only the person can change anything.
             """, ["app open", "app open-chosen", "settings open", "settings close", "layout edit", "layout close-editor", "open-link"]),
         single("install_command", "Install the tabtop command", "Make a link to the tabtop command in a folder where Terminal looks for commands. It replaces nothing.", "install-cli",
                protected: "which commands are installed"),
@@ -119,10 +119,10 @@ enum AITools {
     private static func command(_ name: String) -> Command { Commands.all.first { $0.name == name }! }
 
     private static let changeSettings: AITool = {
-        let protected = ["open-at-login", "check-for-updates", "include-pre-releases", "hide-names-from-viewers", "ai-sees-titles"]
+        let protected = ["open-at-login", "check-for-updates", "include-pre-releases", "hide-names-from-viewers", "reopen-chrome-pages", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
-            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. flash-shortcuts briefly shows the keyboard shortcut for a tab the person clicks. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. include-pre-releases lets update checks offer versions that are less tested. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
+            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. flash-shortcuts briefly shows the keyboard shortcut for a tab the person clicks. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. reopen-chrome-pages saves the web addresses in numbered Chrome windows for the next restart. include-pre-releases lets update checks offer versions that are less tested. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
             """, isRepeatable: true,
                       input: Schema.object(["name": Schema.choice(Call.settingNames, "The setting."), "value": Schema.value(["string", "number", "boolean"], "The new value.")], required: ["name", "value"]),
                       actions: [.change, .openAtLogin], commands: ["settings set"], shows: [.settings]) { run in

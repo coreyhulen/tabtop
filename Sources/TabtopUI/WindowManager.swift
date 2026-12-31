@@ -23,6 +23,7 @@ final class Session {
     var titleRead: DispatchWorkItem?
     var refill: WindowRefill?
     var refillCheck: DispatchWorkItem?
+    var isOpeningWindow = false
     lazy var icon = app.icon
 
     init(_ app: NSRunningApplication) {
@@ -46,6 +47,7 @@ final class WindowManager {
 
     private let engine = Engine()
     private let store: StateStore
+    private let chromePages = ChromePageKeeper()
     private let queue = DispatchQueue(label: "tabtop.switch", qos: .userInteractive, attributes: .concurrent)
     private let focusEpoch = Epoch()
     private var sessions: [pid_t: Session] = [:]
@@ -490,11 +492,27 @@ final class WindowManager {
         }
         if isNew && !outcome.isWaiting { checkFocus(session) }
         if unseen.contains(where: { $0.isStandard && desk.records[$0.window.id] != nil }) { windowArrived(in: session) }
+        if session.bundleID == ChromePageKeeper.app { chromePages.changed(session.worker.pid) { [weak self] in self?.desk } }
+    }
+
+    func followChromeSetting() {
+        let isOn = desk.workspaces.settings.reopensChromePages
+        guard isOn != chromePages.isOn else { return }
+        chromePages.setOn(isOn)
+        guard let session = sessions.values.first(where: { $0.bundleID == ChromePageKeeper.app }),
+              !desk.isOpeningQuietly(session.worker.pid, now: now) else { return }
+        chromePages.changed(session.worker.pid, after: 0) { [weak self] in self?.desk }
     }
 
     private func windowArrived(in session: Session) {
         if session.refill == nil {
             session.refill = WindowRefill(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now)
+            if session.bundleID == ChromePageKeeper.app, desk.isOpeningQuietly(session.worker.pid, now: now) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + WindowRefill.restorePatience) { [weak self] in
+                    guard let self, self.isCurrent(session) else { return }
+                    self.chromePages.fillBlankWindows(session.worker.pid) { [weak self] in self?.desk }
+                }
+            }
         } else {
             session.refill?.windowArrived(now: now)
         }
@@ -503,7 +521,7 @@ final class WindowManager {
 
     private func openMissingWindows(of session: Session) {
         session.refillCheck?.cancel()
-        guard isCurrent(session), let step = session.refill?.next(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now) else { return }
+        guard isCurrent(session), !session.isOpeningWindow, let step = session.refill?.next(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now) else { return }
         switch step {
         case .done: break
         case .wait(let delay):
@@ -513,13 +531,28 @@ final class WindowManager {
             session.refillCheck = check
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
         case .open:
-            session.worker.submit { [weak self] in
-                let opened = session.worker.openNewWindow()
-                DispatchQueue.main.async {
-                    if !opened { session.refill?.stop() }
-                    self?.openMissingWindows(of: session)
+            session.isOpeningWindow = true
+            let isOpeningPages = session.bundleID == ChromePageKeeper.app && desk.nextNumber(of: session.bundleID).map { number in
+                chromePages.openWindow(number, session.worker.pid) { [weak self] opened in
+                    if opened { self?.finishOpening(true, in: session) } else { self?.pressNewWindow(in: session) }
                 }
-            }
+            } ?? false
+            if !isOpeningPages { pressNewWindow(in: session) }
+        }
+    }
+
+    private func pressNewWindow(in session: Session) {
+        session.worker.submit { [weak self] in
+            let opened = session.worker.openNewWindow()
+            DispatchQueue.main.async { self?.finishOpening(opened, in: session) }
+        }
+    }
+
+    private func finishOpening(_ opened: Bool, in session: Session) {
+        if !opened { session.refill?.stop() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (opened ? 1 : 0)) { [weak self] in
+            session.isOpeningWindow = false
+            self?.openMissingWindows(of: session)
         }
     }
 

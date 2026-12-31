@@ -4,11 +4,11 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case switchesToOpenedApps(Bool), flashesShortcuts(Bool), checksForUpdates(Bool), includesPrereleases(Bool), hidesNamesFromViewers(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case switchesToOpenedApps(Bool), flashesShortcuts(Bool), checksForUpdates(Bool), includesPrereleases(Bool), hidesNamesFromViewers(Bool), reopensChromePages(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case switchesToOpenedApps, flashesShortcuts, checksForUpdates, includesPrereleases, hidesNamesFromViewers, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case switchesToOpenedApps, flashesShortcuts, checksForUpdates, includesPrereleases, hidesNamesFromViewers, reopensChromePages, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
@@ -18,6 +18,7 @@ public enum SettingChange: Equatable {
         case .checksForUpdates: return .checksForUpdates
         case .includesPrereleases: return .includesPrereleases
         case .hidesNamesFromViewers: return .hidesNamesFromViewers
+        case .reopensChromePages: return .reopensChromePages
         case .defaultLayout: return .defaultLayout
         case .defaultGap: return .defaultGap
         case .allowsAI: return .allowsAI
@@ -457,6 +458,7 @@ extension Desk {
                 case .checksForUpdates(let value): $0.checksForUpdates = value
                 case .includesPrereleases(let value): $0.includesPrereleases = value
                 case .hidesNamesFromViewers(let value): $0.hidesNamesFromViewers = value
+                case .reopensChromePages(let value): $0.reopensChromePages = value
                 case .defaultLayout(let kind): $0.defaultLayout = kind
                 case .defaultGap(let gap): $0.defaultGap = gap
                 case .allowsAI(let value): $0.allowsAI = value

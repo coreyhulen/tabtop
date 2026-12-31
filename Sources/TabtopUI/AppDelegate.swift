@@ -113,6 +113,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             self?.updateRestartQuestion()
             self?.followUpdateSetting()
             self?.followNameSetting()
+            self?.manager?.followChromeSetting()
             if self?.controlServer?.isWatched == true { self?.controlFeed?.changed() }
         }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
@@ -129,6 +130,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         placeStrips()
         manager.start()
         followUpdateSetting()
+        manager.followChromeSetting()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeForMacOSToReopenApps) { [weak self] in self?.askAfterRestart() }
     }
 

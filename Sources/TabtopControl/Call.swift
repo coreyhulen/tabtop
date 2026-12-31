@@ -329,6 +329,7 @@ public struct Call {
         case "check-for-updates": return (settings.checksForUpdates ? "on" : "off", "on, off")
         case "include-pre-releases": return (settings.includesPrereleases ? "on" : "off", "on, off")
         case "hide-names-from-viewers": return (settings.hidesNamesFromViewers ? "on" : "off", "on, off")
+        case "reopen-chrome-pages": return (settings.reopensChromePages ? "on" : "off", "on, off")
         case "new-tab-layout": return (settings.defaultLayout.word, LayoutKind.allCases.map(\.word).joined(separator: ", "))
         case "new-tab-gap": return (JSONValue.number(Double(settings.defaultGap)).plain, "0 to \(Int(Config.gaps.upperBound))")
         case "ai-access": return (settings.allowsAI ? "on" : "off", "on, off")
@@ -356,6 +357,7 @@ public struct Call {
         case "check-for-updates": return .change(.checksForUpdates(try onOff()))
         case "include-pre-releases": return .change(.includesPrereleases(try onOff()))
         case "hide-names-from-viewers": return .change(.hidesNamesFromViewers(try onOff()))
+        case "reopen-chrome-pages": return .change(.reopensChromePages(try onOff()))
         case "new-tab-layout":
             guard let kind = LayoutKind(word: value) else { throw ControlError.usage("Layouts are \(LayoutKind.allCases.map(\.word).joined(separator: ", ")).") }
             return .change(.defaultLayout(kind))
@@ -415,6 +417,7 @@ extension SettingChange.Kind {
         case .checksForUpdates: return "check-for-updates"
         case .includesPrereleases: return "include-pre-releases"
         case .hidesNamesFromViewers: return "hide-names-from-viewers"
+        case .reopensChromePages: return "reopen-chrome-pages"
         case .defaultLayout: return "new-tab-layout"
         case .defaultGap: return "new-tab-gap"
         case .allowsAI: return "ai-access"
@@ -430,6 +433,7 @@ extension SettingChange.Kind {
         case .checksForUpdates: return "Check for updates every day"
         case .includesPrereleases: return "Include pre-releases in updates"
         case .hidesNamesFromViewers: return "Hide tab and group names in recordings and shared screens"
+        case .reopensChromePages: return "Open Chrome's pages again after a restart"
         case .defaultLayout: return "Layout of new tabs"
         case .defaultGap: return "Gaps of new tabs"
         case .allowsAI: return "Access for AI apps"

@@ -7,13 +7,14 @@ public enum SettingsSection: String, CaseIterable {
 }
 
 public enum AppLink: String, CaseIterable {
-    case accessibility, loginItems = "login-items"
+    case accessibility, automation, loginItems = "login-items"
     case claudeCode = "claude-code", claudeDesktop = "claude-desktop", chatGPT = "chatgpt", codex
     case grokBuild = "grok-build", grokBuildWindow = "grok-build-window", grokBot = "grok-bot", mcp
 
     public var address: String {
         switch self {
         case .accessibility: return "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        case .automation: return "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
         case .loginItems: return "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
         case .claudeCode: return "https://code.claude.com/docs/en/mcp"
         case .claudeDesktop: return "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
@@ -28,6 +29,7 @@ public enum AppLink: String, CaseIterable {
     public var title: String {
         switch self {
         case .accessibility: return "the Accessibility pane in System Settings"
+        case .automation: return "the Automation pane in System Settings"
         case .loginItems: return "the Login Items pane in System Settings"
         case .claudeCode: return "the Claude Code page about MCP"
         case .claudeDesktop: return "the page about local servers in Claude Desktop"

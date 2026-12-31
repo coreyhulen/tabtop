@@ -5,7 +5,7 @@ import Foundation
 public struct WindowRefill {
     public enum Step: Equatable { case wait(TimeInterval), open, done }
 
-    static let restorePatience: TimeInterval = 5
+    public static let restorePatience: TimeInterval = 5
     static let answerPatience: TimeInterval = 5
     static let pause: TimeInterval = 0.5
 

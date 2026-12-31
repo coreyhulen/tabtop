@@ -37,6 +37,7 @@ cat > "$staging/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$build</string>
+    <key>NSAppleEventsUsageDescription</key><string>Tabtop reads which pages each Chrome window has and opens them again after a restart. You turned this on in Settings.</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Corey Hulen. MIT License.</string>
     <key>TabtopCommit</key><string>$commit</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -71,7 +72,7 @@ case "$sign" in
 esac
 if [ -n "${NOTARIZE:-}" ]; then flags=(--options runtime --timestamp); else flags=(--timestamp=none); fi
 codesign --force "${flags[@]}" --identifier com.coreyhulen.tabtop.command --sign "$identity" "$staging/Contents/Helpers/tabtop"
-codesign --force "${flags[@]}" --sign "$identity" "$staging"
+codesign --force "${flags[@]}" --entitlements scripts/Tabtop.entitlements --sign "$identity" "$staging"
 codesign --verify --strict "$staging"
 
 "${make_way[@]}"

@@ -80,9 +80,16 @@ struct LayoutSettings: View {
                             Label { Text(look.name).lineLimit(1) } icon: { RowIcon(image: look.icon) }
                         }
                     }
+                    if model.showsChromePages {
+                        Toggle("Also open Chrome's pages again", isOn: model.setting(\.reopensChromePages, SettingChange.reopensChromePages))
+                        if model.state.settings.reopensChromePages {
+                            LabeledContent("Tabtop must be allowed to control Chrome") { Button("Open Automation Settings") { model.act(.openLink(.automation)) } }
+                        }
+                    }
                 } header: { Text("Open After a Restart") } footer: {
                     SectionNote("When your Mac restarts, Tabtop asks once and then opens these apps in their tabs."
-                        + (model.login == .off ? " For that, turn on “Open Tabtop at login” in General." : ""))
+                        + (model.login == .off ? " For that, turn on “Open Tabtop at login” in General." : "")
+                        + (model.showsChromePages ? " For Chrome's pages, give each Chrome window a number in the layout editor. Tabtop saves their web addresses on this Mac, never those of Incognito windows." : ""))
                 }
             }
             if !model.floatingEverywhere.isEmpty {

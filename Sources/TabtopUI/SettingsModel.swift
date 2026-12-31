@@ -214,6 +214,8 @@ final class SettingsModel: ObservableObject {
 
     var floatingEverywhere: [RuleRow] { state.rules.filter { $0.tab == nil } }
 
+    var showsChromePages: Bool { state.settings.reopensChromePages || appsWithATab.contains { $0.rule.bundleID == ChromePageKeeper.app } }
+
     var appsWithATab: [RuleRow] {
         state.rules.filter { $0.tab != nil }.reduce(into: []) { rows, row in if !rows.contains(where: { $0.rule.bundleID == row.rule.bundleID }) { rows.append(row) } }
     }
