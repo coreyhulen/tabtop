@@ -153,19 +153,18 @@ extension Desk {
             dock(window, in: tab, at: slot)
         case .tab(let tab):
             guard workspaces.tab(tab) != nil, tab != old else { return false }
-            move(window, from: old, to: tab)
+            move(window, to: tab)
         case .newTab(let display, let spot):
             guard let tab = workspaces.addTab(on: display, selecting: false) else { return false }
             if let spot { workspaces.place(tab, at: spot) }
-            move(window, from: old, to: tab)
+            move(window, to: tab)
         }
         return true
     }
 
-    private mutating func move(_ window: WindowID, from old: TabID, to tab: TabID) {
-        let floats = workspaces.layout(of: old).floating.contains(window)
+    private mutating func move(_ window: WindowID, to tab: TabID) {
         moveByHand(window, to: tab)
-        if floats { setFloating(window, true) }
+        setFloating(window, alwaysFloats(window))
         resend(window)
     }
 }
