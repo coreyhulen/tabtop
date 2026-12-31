@@ -256,12 +256,44 @@ final class SettingsTests: XCTestCase {
         }
     }
 
-    func testTheChromePagesSwitchFitsOffAndOn() throws {
-        for isOn in [false, true] {
+    func testWebPagesAreSavedWhenTheyAreFineAndKeptWithAReasonWhenNot() throws {
+        let box = box()
+        let model = model(box)
+        XCTAssertTrue(model.showsPages)
+        XCTAssertEqual(model.windowsWithPages, [])
+        try box.desk.perform(.addWindowRule(WebPages.app, to: box.desk.workspaces.strips[0].tabs[0].id, number: 1))
+        let after = self.model(box)
+        XCTAssertEqual(after.windowsWithPages, [.init(id: 1, tabName: "Work", pages: [])])
+        func field() -> Binding<String> { after.pagesText(after.windowsWithPages[0]) }
+        after.savePages(1)
+        XCTAssertNil(after.pagesProblems[1])
+        field().wrappedValue = "example.com   https://b.example/x"
+        after.savePages(1)
+        XCTAssertEqual(field().wrappedValue, "https://example.com https://b.example/x")
+        field().wrappedValue = "ftp://a.example"
+        after.saveTypedPages()
+        XCTAssertTrue(after.pagesProblems[1]?.contains("not a web address") == true)
+        XCTAssertEqual(field().wrappedValue, "ftp://a.example")
+        XCTAssertEqual(after.windowsWithPages[0].pages.count, 2)
+        field().wrappedValue = " "
+        after.savePages(1)
+        XCTAssertNil(after.pagesProblems[1])
+        XCTAssertEqual(after.windowsWithPages[0].pages, [])
+    }
+
+    func testTheWebPagesFit() throws {
+        for state in ["none", "empty", "filled", "refused"] {
             let box = box()
-            try box.desk.perform(.change(.reopensChromePages(isOn)))
+            if state != "none" { for (index, tab) in box.desk.workspaces.strips[0].tabs.enumerated() { try box.desk.perform(.addWindowRule(WebPages.app, to: tab.id, number: index + 1)) } }
+            if state == "filled" || state == "refused" {
+                try box.desk.perform(.setPages(WebPages.app, number: 1, ["mail.example.com", "calendar.example.com/week?view=" + String(repeating: "long", count: 40)]))
+                try box.desk.perform(.setPages(WebPages.app, number: 2, ["https://news.example.com"]))
+            }
             let model = model(box)
-            XCTAssertTrue(model.showsChromePages)
+            if state == "refused" {
+                model.pagesText(model.windowsWithPages[1]).wrappedValue = "ftp://" + String(repeating: "files.", count: 30)
+                model.savePages(2)
+            }
             for dark in [false, true] {
                 let settings = SettingsWindow(model: model, sizes: SizeMemory(load: { SettingsWindow.smallest }, save: { _ in })) {}
                 settings.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -271,12 +303,10 @@ final class SettingsTests: XCTestCase {
                 let view = try XCTUnwrap(settings.window.contentView)
                 let scroll = try XCTUnwrap(scrollView(in: view))
                 let document = try XCTUnwrap(scroll.documentView)
-                for part in 0...1 {
-                    document.scroll(CGPoint(x: 0, y: min(CGFloat(part) * scroll.contentView.bounds.height * 0.8, max(0, document.frame.height - scroll.contentView.bounds.height))))
-                    settle()
-                    XCTAssertEqual(problems(in: view, of: view), [])
-                    try picture(view.superview!, "chrome-pages-\(isOn ? "on" : "off")-\(dark ? "dark" : "light")-\(part)")
-                }
+                document.scroll(CGPoint(x: 0, y: max(0, document.frame.height - scroll.contentView.bounds.height)))
+                settle()
+                XCTAssertEqual(problems(in: view, of: view), [])
+                try picture(view.superview!, "pages-\(state)-\(dark ? "dark" : "light")")
             }
         }
     }

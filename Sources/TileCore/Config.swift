@@ -251,6 +251,7 @@ extension Desk {
             if let text = rule.titleContains, text.trimmingCharacters(in: .whitespaces).isEmpty { throw fail("A title rule for \(rule.app) is empty.") }
         }
 
+        let pages = pages
         changeSettings { $0 = preferences }
         if let arrangement { workspaces.replaceTabs(arrangement, groups: newGroups) }
         if let rules = config.rules {
@@ -260,6 +261,7 @@ extension Desk {
                     ?? rule.titleContains.map { .title(rule.app, contains: $0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? .all(rule.app)
                 return (kind, tab, rule.floats, rule.area)
             }, staysPut: Set(config.staysPut ?? Array(workspaces.stayPut)))
+            for case (.window(let bundleID, let number), let pages) in pages { workspaces.setPages(pages, ofSlot: number, of: bundleID) }
         } else if let staysPut = config.staysPut {
             workspaces.replaceStayPut(Set(staysPut))
         }

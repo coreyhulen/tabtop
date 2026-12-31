@@ -113,11 +113,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             self?.updateRestartQuestion()
             self?.followUpdateSetting()
             self?.followNameSetting()
-            self?.manager?.followChromeSetting()
             if self?.controlServer?.isWatched == true { self?.controlFeed?.changed() }
         }
         manager.onDisplaysChanged = { [weak self] in self?.placeStrips() }
         manager.onEmptyTab = { [weak self] in self?.showPicker(for: $0) }
+        manager.openPages = { Outside.launch($0, activates: false, pages: $1, again: true, done: $2) }
         manager.onDrag = { [weak self] in self?.showDrag($0) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
@@ -130,7 +130,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         placeStrips()
         manager.start()
         followUpdateSetting()
-        manager.followChromeSetting()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeForMacOSToReopenApps) { [weak self] in self?.askAfterRestart() }
     }
 
@@ -308,7 +307,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             let apps = chosenAppsToOpen()
             if apps.isEmpty, !manager.desk.workspaces.appsToOpenAfterRestart.isEmpty { throw ActionError.refused("The apps you chose are open already or not installed.") }
             try manager.perform(.openChosenApps(only: apps), focusing: .never)
-            apps.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.forEach { Outside.launch($0, activates: false) }
+            for app in apps {
+                guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { continue }
+                Outside.launch(url, activates: false, pages: manager.desk.pagesToLaunch(app))
+            }
         case .undoAI(let steps, let force): try aiChanges.undo(steps, on: self, force: force)
         case .undoImport(let force): try imports.undo(on: self, force: force)
         default:

@@ -115,6 +115,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         model.stopRecording()
+        model.saveTypedPages()
         onClose()
     }
 }

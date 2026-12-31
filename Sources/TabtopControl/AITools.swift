@@ -72,9 +72,10 @@ enum AITools {
         ]),
         operations("edit_app_rules", "Choose where apps open", """
             Change the rules that decide which tab an app's windows open in, which area of its layout they take, and whether they float. \
-            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too.
-            """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app open-after-restart", "app unassign", "window always-float"],
-                   removesThings: true, shows: [.rules]),
+            To give each window of an app its own place in the order they open, use app_assign with number and area once for each window. Windows that are open now move too. \
+            app_pages is refused unless the person allows it. Its addresses are only shown if the person shares window titles.
+            """, ["app assign", "app assign-window", "app area", "app title-rule", "app always-float", "app switch", "app open-after-restart", "app pages", "app unassign", "window always-float"],
+                   removesThings: true, shows: [.rules], protectedCommands: ["app pages": "which web pages open"]),
         operations("show_desktop", "Show or hide the desktop", "Show the desktop on a display, or go back to its tab.", ["desktop show", "desktop hide", "desktop toggle"]),
         changeSettings,
         operations("change_shortcuts", "Change keyboard shortcuts", "Change, clear or reset Tabtop's shortcuts. Refused unless the person allows it in Tabtop's settings.", [
@@ -100,7 +101,7 @@ enum AITools {
                protected: "what the person did in the layout editor", removesThings: true),
         operations("open_things", "Open apps, Settings, the layout editor and links", """
             Open an app in the current tab, Tabtop's own Settings window, the layout editor for a tab, or a page Tabtop links to. Only do this when the person asks. \
-            Accessibility, automation and login-items open System Settings, where only the person can change anything.
+            Accessibility and login-items open System Settings, where only the person can change anything.
             """, ["app open", "app open-chosen", "settings open", "settings close", "layout edit", "layout close-editor", "open-link"]),
         single("install_command", "Install the tabtop command", "Make a link to the tabtop command in a folder where Terminal looks for commands. It replaces nothing.", "install-cli",
                protected: "which commands are installed"),
@@ -119,10 +120,10 @@ enum AITools {
     private static func command(_ name: String) -> Command { Commands.all.first { $0.name == name }! }
 
     private static let changeSettings: AITool = {
-        let protected = ["open-at-login", "check-for-updates", "include-pre-releases", "hide-names-from-viewers", "reopen-chrome-pages", "ai-sees-titles"]
+        let protected = ["open-at-login", "check-for-updates", "include-pre-releases", "hide-names-from-viewers", "ai-sees-titles"]
         return AITool(name: "change_settings", title: "Change a setting", summary: """
             Change one of Tabtop's own settings. new-tab-layout is \(LayoutKind.allCases.map(\.word).joined(separator: ", ")), \
-            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. flash-shortcuts briefly shows the keyboard shortcut for a tab the person clicks. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. reopen-chrome-pages saves the web addresses in numbered Chrome windows for the next restart. include-pre-releases lets update checks offer versions that are less tested. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
+            new-tab-gap is 0 to \(Int(Config.gaps.upperBound)), and the others are on or off. flash-shortcuts briefly shows the keyboard shortcut for a tab the person clicks. hide-names-from-viewers keeps tab and group names out of screen recordings and shared screens. include-pre-releases lets update checks offer versions that are less tested. \(protected.joined(separator: " and ")) are refused unless the person allows it. ai-access and ai-changes-protected can only be read: the person changes them.
             """, isRepeatable: true,
                       input: Schema.object(["name": Schema.choice(Call.settingNames, "The setting."), "value": Schema.value(["string", "number", "boolean"], "The new value.")], required: ["name", "value"]),
                       actions: [.change, .openAtLogin], commands: ["settings set"], shows: [.settings]) { run in
@@ -188,7 +189,7 @@ enum AITools {
     }
 
     private static func operations(_ name: String, _ title: String, _ summary: String, _ commands: [String], removesThings: Bool = false, mustName: Set<String> = [],
-                                   shows: Set<AIState.Part> = [], isProtected: String? = nil) -> AITool {
+                                   shows: Set<AIState.Part> = [], isProtected: String? = nil, protectedCommands: [String: String] = [:]) -> AITool {
         let found = commands.map { (name: field($0.split(separator: " ").last.map(String.init)!), command: command($0)) }
         let isUnique = Set(found.map(\.name)).count == found.count
         let choices = found.map { isUnique ? $0.name : field($0.command.name.replacingOccurrences(of: " ", with: "_")) }
@@ -204,6 +205,7 @@ enum AITools {
             if let isProtected { try run.needPermission(for: isProtected) }
             let operation = run.input["operation"]!.string!
             let command = found[choices.firstIndex(of: operation)!].command
+            if let what = protectedCommands[command.name] { try run.needPermission(for: what) }
             var arguments: [String: [String]] = [:]
             for (key, value) in run.input.fields! where key != "operation" {
                 guard let parameter = command.parameters.first(where: { field($0.name) == key }) else {

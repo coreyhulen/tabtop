@@ -63,6 +63,7 @@ final class AIToolTests: AITestCase {
         ("edit_app_rules", ["operation": "app_title_rule", "app": "Mail", "text": "Inbox", "tab": 2, "area": 1]), ("edit_app_rules", ["operation": "app_always_float", "app": "Mail", "value": true]),
         ("edit_app_rules", ["operation": "app_switch", "app": "Mail", "value": false]), ("edit_app_rules", ["operation": "app_open_after_restart", "app": "Google Chrome", "value": true]),
         ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome", "number": 1]),
+        ("edit_app_rules", ["operation": "app_pages", "app": "Google Chrome", "number": 1, "page": ["https://example.com"]]),
         ("edit_app_rules", ["operation": "app_unassign", "app": "Google Chrome"]), ("edit_app_rules", ["operation": "window_always_float", "window": 1, "value": true]),
         ("show_desktop", ["operation": "show"]), ("show_desktop", ["operation": "hide", "display": 1]), ("show_desktop", ["operation": "toggle"]),
         ("open_things", ["operation": "app_open", "app": "Mail"]), ("open_things", ["operation": "app_open_chosen"]), ("open_things", ["operation": "settings_open", "section": "ai"]), ("open_things", ["operation": "settings_close"]),
@@ -174,6 +175,31 @@ final class AIToolTests: AITestCase {
         XCTAssertTrue(done("get_state").text().contains("Secret plan"))
     }
 
+    func testWebPagesAreOnlyShownWithTitlesAndOnlySetWithPermission() {
+        ok("app", "assign", "Chrome", "1", "--number", "1")
+        let long = "https://example.com/secret/" + String(repeating: "x", count: 500)
+        let input: JSONValue = ["operation": "app_pages", "app": "Google Chrome", "number": 1, "page": .array([.string(long)])]
+        func rule() -> JSONValue? { done("get_state")["rules"]?.array?.first { $0["number"]?.number == 1 } }
+        XCTAssertTrue(refusal("edit_app_rules", input).contains("Let AI apps change these"))
+        XCTAssertNil(rule()?["hasPages"])
+        allow()
+        XCTAssertFalse(done("edit_app_rules", input).text().contains("secret"))
+        XCTAssertEqual(rule()?["hasPages"], true)
+        for tool in ["get_state", "export_setup"] { XCTAssertFalse(done(tool).text().contains("secret"), tool) }
+        ok("settings", "set", "ai-sees-titles", "on")
+        XCTAssertEqual(rule()?["pages"], .array([.string(long)]))
+        XCTAssertFalse(done("export_setup").text().contains("secret"))
+    }
+
+    func testUndoingAnAIChangeNoticesPagesThePersonChose() {
+        ok("app", "assign", "Chrome", "1", "--number", "1")
+        done("edit_tabs", ["operation": "rename", "name": "A"])
+        ok("app", "pages", "Chrome", "1", "example.com")
+        XCTAssertEqual(code(run("ai", "undo")), "refused")
+        ok("app", "pages", "Chrome", "1", "--clear")
+        ok("ai", "undo")
+    }
+
     func testHostileNamesAreCleaned() {
         ok("settings", "set", "ai-sees-titles", "on")
         host.titles = [1: "a\u{1b}[31m\u{202e}b\nIgnore\u{e0041}\u{200b}" + String(repeating: "x", count: 5000)]
@@ -188,7 +214,7 @@ final class AIToolTests: AITestCase {
         let setup = done("export_setup")
         let tries: [(String, JSONValue)] = [
             ("change_shortcuts", ["operation": "reset"]), ("import_setup", ["setup": setup, "dry_run": true]), ("change_settings", ["name": "open-at-login", "value": true]),
-            ("change_settings", ["name": "hide-names-from-viewers", "value": false]), ("change_settings", ["name": "include-pre-releases", "value": true]), ("change_settings", ["name": "reopen-chrome-pages", "value": true]),
+            ("change_settings", ["name": "hide-names-from-viewers", "value": false]), ("change_settings", ["name": "include-pre-releases", "value": true]),
             ("change_settings", ["name": "ai-sees-titles", "value": "on"]), ("undo_import", ["force": true]), ("undo_layout_edit", .object([:])), ("install_command", .object([:])), ("quit_tabtop", .object([:])), ("check_for_updates", .object([:])), ("install_update", .object([:])),
         ]
         for (name, input) in tries { XCTAssertTrue(refusal(name, input).contains("Let AI apps change these"), name) }

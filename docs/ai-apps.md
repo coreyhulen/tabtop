@@ -20,11 +20,11 @@ remove it. It also shows when each app last connected. `tabtop ai setup <app>` p
 - ChatGPT and Codex share one setup and use the same name, so Tabtop cannot tell which of them connected.
 - `get_state` reads the setup. `apply_layout` arranges tabs and windows in one step: all of it happens or none, and
   `dry_run` shows the result first. The other tools change one thing each. `undo` goes back up to 20 changes.
-- An AI app sees app names, tab names, rules and window places. Window titles are left out until you turn on “Share window
+- An AI app sees app names, tab names, rules and window places. Window titles and the web pages you chose for Chrome windows are left out until you turn on “Share window
   titles with AI apps”. It never sees what is in a window.
 - It can open apps, Settings, the layout editor and the pages Tabtop links to. It cannot quit other apps, close windows, type, run commands or
   change macOS settings.
-- Shortcuts, open at login, sharing titles, showing names in recordings, replacing the whole setup, installing the command,
+- Shortcuts, web pages for Chrome windows, open at login, sharing titles, showing names in recordings, replacing the whole setup, installing the command,
   quitting Tabtop, undoing past your own changes and undoing what you did in the layout editor are refused until you turn on
   “Let AI apps change these”. An AI app can never change that switch, or
   the one that turns AI access on.

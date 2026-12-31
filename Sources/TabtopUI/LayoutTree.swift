@@ -34,6 +34,15 @@ struct LayoutTree: Equatable, Identifiable {
     let name: String
     let entries: [Entry]
 
+    var tabs: [TabRow] {
+        entries.flatMap { entry in
+            switch entry {
+            case .group(let group): return group.tabs
+            case .tab(let tab): return [tab]
+            }
+        }
+    }
+
     static func all(in workspaces: Workspaces, displayName: (DisplayID) -> String, look: (TileCore.Tab) -> (name: String, icon: NSImage?)) -> [LayoutTree] {
         workspaces.strips.map { strip in
             var entries: [Entry] = []
@@ -80,16 +89,18 @@ struct LayoutSettings: View {
                             Label { Text(look.name).lineLimit(1) } icon: { RowIcon(image: look.icon) }
                         }
                     }
-                    if model.showsChromePages {
-                        Toggle("Also open Chrome's pages again", isOn: model.setting(\.reopensChromePages, SettingChange.reopensChromePages))
-                        if model.state.settings.reopensChromePages {
-                            LabeledContent("Tabtop must be allowed to control Chrome") { Button("Open Automation Settings") { model.act(.openLink(.automation)) } }
-                        }
-                    }
                 } header: { Text("Open After a Restart") } footer: {
                     SectionNote("When your Mac restarts, Tabtop asks once and then opens these apps in their tabs."
-                        + (model.login == .off ? " For that, turn on “Open Tabtop at login” in General." : "")
-                        + (model.showsChromePages ? " For Chrome's pages, give each Chrome window a number in the layout editor. Tabtop saves their web addresses on this Mac, never those of Incognito windows." : ""))
+                        + (model.login == .off ? " For that, turn on “Open Tabtop at login” in General." : ""))
+                }
+            }
+            if model.showsPages {
+                Section {
+                    if model.windowsWithPages.isEmpty { Text("Give a Chrome window a number in the layout editor first.").foregroundStyle(.secondary) }
+                    ForEach(model.windowsWithPages) { PagesField(model: model, row: $0) }
+                } header: { Text("Web Pages for Chrome Windows") } footer: {
+                    SectionNote("When Tabtop opens Chrome after a restart, each window opens with its web addresses. Put a space between two addresses. "
+                        + "Use this or Chrome's own “Continue where you left off”, not both.")
                 }
             }
             if !model.floatingEverywhere.isEmpty {
@@ -115,6 +126,28 @@ struct LayoutSettings: View {
                 Text(group.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             }
             .help(group.name)
+        }
+    }
+}
+
+struct PagesField: View {
+    @ObservedObject var model: SettingsModel
+    let row: SettingsModel.PagesRow
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Window \(row.id)")
+                    Text(row.tabName).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(row.tabName)
+                }.frame(width: 150, alignment: .leading)
+                TextField("Web pages", text: model.pagesText(row), prompt: Text("https://example.com"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).focused($isFocused)
+                    .onSubmit { model.savePages(row.id) }.onChange(of: isFocused) { if !isFocused { model.savePages(row.id) } }
+                    .accessibilityLabel("Web pages for Chrome window \(row.id), \(row.tabName)")
+            }
+            if let problem = model.pagesProblems[row.id] { Text(problem).font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }

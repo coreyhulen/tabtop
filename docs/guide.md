@@ -169,30 +169,30 @@ in its tab and its area of the layout, and you stay in the tab you are in.
 - Turn on "Open Tabtop at login" in Settings > General. Without it, Tabtop asks when you open it.
 - The choice is for the whole app. The app decides which of its windows and documents come back.
 - When fewer windows come back than you gave a number, Tabtop opens new ones for the rest, each in its tab and area. They are
-  new, empty windows. It waits until no window has appeared for 5 seconds, so that a slow app is not given too many.
+  new, empty windows, except Chrome windows with web pages of their own (see below). It waits until no window has appeared for 5 seconds, so that a slow app is not given too many.
 - It uses the app's own New Window menu item. An app without one, or in a language other than English, gets no new windows. Neither
   does an app that opens no window at all. A window you chose by title is not opened, and one in full screen may not be counted.
-- "Also open Chrome's pages again" is a switch below the apps. See below.
 - An app needs a tab for this. If you choose it for a window without a pin, the window is pinned to the tab too.
 - Quitting and opening Tabtop, updating it, or logging out does not count as a restart.
 
-#### Chrome's pages
+#### Web pages for Chrome windows
 
-Chrome can bring back its own windows and pages: in Chrome, Settings > On startup > "Continue where you left off". When it does not,
-Tabtop can open them. Turn on "Also open Chrome's pages again" in Settings > Layout, or run `tabtop settings set reopen-chrome-pages on`.
-It is off unless you turn it on.
+Each numbered Chrome window can open with web pages you choose. Give the window a number first, in the layout editor or with
+`tabtop app assign`. Then type the addresses in Settings > Layout, under "Web Pages for Chrome Windows", with a space between two of them.
+Press Return or leave the field to save. In Terminal:
 
-- macOS asks once whether Tabtop may control Chrome. If you said no, allow it in System Settings > Privacy & Security > Automation.
-- Give each Chrome window a number in the layout editor. Tabtop remembers the pages of each number, not of windows pinned by title.
-- After a restart, each numbered window that does not come back opens with its own pages, in its tab and area. A window that comes
-  back empty gets its pages too. A window that already shows pages is never changed.
-- It works when Tabtop opens Chrome, after its question or with `tabtop app open-chosen`, not when you open Chrome yourself.
-- Pages are read up to 20 seconds after something changes in a Chrome window, so the last changes before a restart may be missing. Two windows that look
-  the same, with the same page in front at the same place, are left as they were remembered.
-- Only web pages come back, up to 100 for each window, without their history, tab groups, pins or what you typed in them.
-- The web addresses are saved in `chrome-pages.json` in Tabtop's folder, which only your user can read. An address can hold private things,
-  such as a sign-in link. The pages of Incognito windows are never read or saved. Turning the switch off deletes the file. AI apps and exported
-  setups never get the addresses, and an AI app can turn this on only if you let it change protected things.
+    tabtop app pages "Google Chrome" 1 https://mail.example.com https://calendar.example.com
+    tabtop app pages "Google Chrome" 1 --clear
+
+- They open when Tabtop opens Chrome after a restart or with `tabtop app open-chosen`, so turn on Chrome under "Open After a Restart" too.
+  They do not open when you open Chrome yourself, and windows that are open already do not change.
+- They are the addresses you typed, not the pages you had open last. For those, use Chrome's own setting: Settings > On startup >
+  "Continue where you left off". Use one or the other. With both, Chrome brings back its windows and adds the pages of the first
+  numbered window as extra tabs.
+- A window takes up to 20 addresses. Only web addresses work, and `https://` is added when you leave it out.
+- Chrome picks the profile, usually the one you used last.
+- The addresses are saved on this Mac with your tabs. Exported setups leave them out, and importing a setup keeps those of windows
+  with the same number. An AI app sees them only if you share window titles with AI apps, and changes them only if you let it change protected things.
 
 ### A place for each window of an app
 
@@ -325,7 +325,7 @@ Settings > General has Export and Import. `tabtop config export` and `config imp
 `export_setup` and `import_setup`.
 
 - The file holds tabs, groups, icons, layouts, app rules, shortcuts and settings, including the text you typed in
-  title rules. It never holds window titles, window places or the switches for AI apps.
+  title rules. It never holds window titles, window places, web pages for Chrome windows or the switches for AI apps.
 - Import checks the whole file first and shows what would be added, changed and removed, and what does not fit this Mac. A
   file that is damaged, from a newer version or not a Tabtop setup changes nothing.
 - The setup it replaces is saved in `Backups` in Tabtop's folder, which keeps the last five. Undo Import goes back to it
@@ -353,10 +353,10 @@ A tab is named after its apps until you rename it. Clear the name to go back to 
 
 ## Files
 
-`~/Library/Application Support/Tabtop/` holds `tabs.json` (tabs, rules, window places) and
+`~/Library/Application Support/Tabtop/` holds `tabs.json` (tabs, rules, web pages for Chrome windows, window places) and
 `journal.json` (where windows go back to). `ai-apps.json` holds which AI apps connected and when, and
-`Backups` holds the last five setups an import replaced. `chrome-pages.json` holds the web addresses in your numbered Chrome
-windows, only while you have that turned on. While Tabtop runs, `control.sock` is there too. Window titles are never saved or logged. For window rules, a salted hash of the title
+`Backups` holds the last five setups an import replaced. While Tabtop
+runs, `control.sock` is there too. Window titles are never saved or logged. For window rules, a salted hash of the title
 is saved.
 
 Switch timings: `log stream --info --predicate 'subsystem == "com.coreyhulen.tabtop"'`

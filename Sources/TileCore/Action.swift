@@ -4,11 +4,11 @@ import CoreGraphics
 import Foundation
 
 public enum SettingChange: Equatable {
-    case switchesToOpenedApps(Bool), flashesShortcuts(Bool), checksForUpdates(Bool), includesPrereleases(Bool), hidesNamesFromViewers(Bool), reopensChromePages(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
+    case switchesToOpenedApps(Bool), flashesShortcuts(Bool), checksForUpdates(Bool), includesPrereleases(Bool), hidesNamesFromViewers(Bool), defaultLayout(LayoutKind), defaultGap(CGFloat)
     case allowsAI(Bool), sharesTitlesWithAI(Bool), letsAIChangeProtected(Bool)
 
     public enum Kind: String, CaseIterable {
-        case switchesToOpenedApps, flashesShortcuts, checksForUpdates, includesPrereleases, hidesNamesFromViewers, reopensChromePages, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
+        case switchesToOpenedApps, flashesShortcuts, checksForUpdates, includesPrereleases, hidesNamesFromViewers, defaultLayout, defaultGap, allowsAI, sharesTitlesWithAI, letsAIChangeProtected
     }
 
     public var kind: Kind {
@@ -18,7 +18,6 @@ public enum SettingChange: Equatable {
         case .checksForUpdates: return .checksForUpdates
         case .includesPrereleases: return .includesPrereleases
         case .hidesNamesFromViewers: return .hidesNamesFromViewers
-        case .reopensChromePages: return .reopensChromePages
         case .defaultLayout: return .defaultLayout
         case .defaultGap: return .defaultGap
         case .allowsAI: return .allowsAI
@@ -44,7 +43,7 @@ public enum Action: Equatable {
     case focusSide(Side), swapSide(Side)
     case setLayout(TabID, LayoutKind), evenOut(TabID), setGap(TabID, CGFloat), tileNewWindows(TabID, Bool)
     case setColumns(TabID, [CGFloat]), setRows(TabID, column: Int, [CGFloat]), applyDefaults
-    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID, number: Int? = nil), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?)
+    case assignApp(String, to: TabID), assignWindow(WindowID, to: TabID, number: Int? = nil), addWindowRule(String, to: TabID, number: Int? = nil), setRuleArea(AppRule, Int?), setPages(String, number: Int, [String])
     case addTitleRule(String, contains: String, to: TabID), moveRule(AppRule, to: TabID), unassignApp(String), removeRule(AppRule)
     case floatRule(AppRule, Bool), alwaysFloatWindow(WindowID, Bool), switchToApp(String, Bool), openAfterRestart(String, Bool)
     case showDesktop(DisplayID, Bool)
@@ -60,7 +59,7 @@ public enum Action: Equatable {
         case renameGroup, iconGroup, moveGroup, sendGroup, ungroup, closeGroup
         case focusWindow, dropWindow, floatWindow, maximizeWindow, fillScreen, placeWindow, orderWindows, focusSide, swapSide
         case setLayout, evenOut, setGap, tileNewWindows, setColumns, setRows, applyDefaults
-        case assignApp, assignWindow, addWindowRule, setRuleArea, addTitleRule, moveRule, unassignApp, removeRule
+        case assignApp, assignWindow, addWindowRule, setRuleArea, setPages, addTitleRule, moveRule, unassignApp, removeRule
         case floatRule, alwaysFloatWindow, switchToApp, openAfterRestart, showDesktop
         case change, setShortcut, clearShortcut, resetShortcuts, applyConfig
         case openAtLogin, openApp, openChosenApps, openSettings, closeSettings, openLayoutEditor, closeLayoutEditor, undoLayoutEdit, openLink, installCommand, checkForUpdates, installUpdate, undoAI, undoImport, quit
@@ -110,6 +109,7 @@ public enum Action: Equatable {
         case .assignWindow: return .assignWindow
         case .addWindowRule: return .addWindowRule
         case .setRuleArea: return .setRuleArea
+        case .setPages: return .setPages
         case .addTitleRule: return .addTitleRule
         case .moveRule: return .moveRule
         case .unassignApp: return .unassignApp
@@ -417,6 +417,10 @@ extension Desk {
             case .window(let bundleID, let number): setArea(area, ofWindow: number, of: bundleID)
             case .title(let bundleID, let text): setArea(area, ofTitleRule: text, for: bundleID)
             }
+        case .setPages(let bundleID, let number, let typed):
+            try need(bundleID == WebPages.app, "Only windows of Google Chrome can open web pages.")
+            try need(workspaces.slots(for: bundleID).contains { $0.number == number }, "Choose a tab for that window number first. Tabtop opens the pages in it.")
+            workspaces.setPages(try WebPages.checked(typed), ofSlot: number, of: bundleID)
         case .addTitleRule(let bundleID, let text, let tab):
             try needTab(tab)
             try need(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "The title text is empty.")
@@ -458,7 +462,6 @@ extension Desk {
                 case .checksForUpdates(let value): $0.checksForUpdates = value
                 case .includesPrereleases(let value): $0.includesPrereleases = value
                 case .hidesNamesFromViewers(let value): $0.hidesNamesFromViewers = value
-                case .reopensChromePages(let value): $0.reopensChromePages = value
                 case .defaultLayout(let kind): $0.defaultLayout = kind
                 case .defaultGap(let gap): $0.defaultGap = gap
                 case .allowsAI(let value): $0.allowsAI = value

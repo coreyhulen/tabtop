@@ -14,11 +14,15 @@ enum Outside {
         NSWorkspace.shared.open(URL(string: link.address)!)
     }
 
-    static func launch(_ url: URL, activates: Bool = true) {
+    static func launch(_ url: URL, activates: Bool = true, pages: [String] = [], again: Bool = false, done: @escaping (Int32?) -> Void = { _ in }) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = activates
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+        configuration.arguments = WebPages.launchArguments(pages)
+        configuration.createsNewApplicationInstance = again
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
             if let error { log.error("Could not open the app: \(error.localizedDescription, privacy: .public)") }
+            let pid = app?.processIdentifier
+            DispatchQueue.main.async { done(pid) }
         }
     }
 

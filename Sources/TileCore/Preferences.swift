@@ -8,7 +8,6 @@ public struct Preferences: Codable, Equatable {
     public var checksForUpdates = true
     public var includesPrereleases = false
     public var hidesNamesFromViewers = true
-    public var reopensChromePages = false
     public var defaultLayout = LayoutKind.even
     public var defaultGap: CGFloat = 0
     public var shortcuts = Shortcuts()
@@ -30,7 +29,6 @@ public struct Preferences: Codable, Equatable {
         copy.checksForUpdates = other.checksForUpdates
         copy.includesPrereleases = other.includesPrereleases
         copy.hidesNamesFromViewers = other.hidesNamesFromViewers
-        copy.reopensChromePages = other.reopensChromePages
         return copy
     }
 
@@ -43,7 +41,6 @@ public struct Preferences: Codable, Equatable {
         checksForUpdates = try values.decodeIfPresent(Bool.self, forKey: .checksForUpdates) ?? checksForUpdates
         includesPrereleases = try values.decodeIfPresent(Bool.self, forKey: .includesPrereleases) ?? includesPrereleases
         hidesNamesFromViewers = try values.decodeIfPresent(Bool.self, forKey: .hidesNamesFromViewers) ?? hidesNamesFromViewers
-        reopensChromePages = try values.decodeIfPresent(Bool.self, forKey: .reopensChromePages) ?? reopensChromePages
         defaultLayout = try values.decodeIfPresent(LayoutKind.self, forKey: .defaultLayout) ?? defaultLayout
         defaultGap = try values.decodeIfPresent(CGFloat.self, forKey: .defaultGap) ?? defaultGap
         shortcuts = try values.decodeIfPresent(Shortcuts.self, forKey: .shortcuts) ?? shortcuts

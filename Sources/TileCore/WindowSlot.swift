@@ -29,6 +29,7 @@ public struct WindowSlot: Codable, Equatable {
     public internal(set) var area: Int?
     var last: Fingerprint?
     var floats: Bool?
+    var pages: [String]?
 
     mutating func move(to new: TabID) {
         if new != tab { area = nil }

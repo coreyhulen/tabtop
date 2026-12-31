@@ -29,6 +29,7 @@ public struct RuleRow: Equatable, Identifiable {
     public let switches: Bool
     public let opensAfterRestart: Bool
     public let area: Int?
+    public let pages: [String]
     public var id: AppRule { rule }
 }
 

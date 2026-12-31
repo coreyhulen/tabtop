@@ -295,7 +295,7 @@ public struct Desk {
         quietApps = Set(apps).subtracting(open)
     }
 
-    public func isOpeningQuietly(_ pid: Int32, now: TimeInterval) -> Bool { quietLaunches[pid].map { now < $0 } ?? false }
+    private func isOpeningQuietly(_ pid: Int32, now: TimeInterval) -> Bool { quietLaunches[pid].map { now < $0 } ?? false }
 
     public func missingWindows(pid: Int32, now: TimeInterval) -> Int {
         guard isOpeningQuietly(pid, now: now), settling[pid] == nil,

@@ -366,9 +366,11 @@ public struct Workspaces: Codable, Equatable {
     }
 
     mutating func giveSlot(_ number: Int, of bundleID: String, to window: WindowID, in tab: TabID) {
-        if let own = slots(for: bundleID).first(where: { $0.window == window }), own.number != number { removeSlot(own.number, of: bundleID) }
+        let own = slots(for: bundleID).first { $0.window == window && $0.number != number }
+        if let own { removeSlot(own.number, of: bundleID) }
         guard slots(for: bundleID).contains(where: { $0.number == number }) else {
             _ = addSlot(of: bundleID, to: tab, window: window, number: number)
+            if let pages = own?.pages { setPages(pages, ofSlot: number, of: bundleID) }
             return
         }
         fillSlots(of: bundleID, [number: window])
@@ -382,6 +384,10 @@ public struct Workspaces: Codable, Equatable {
 
     mutating func setArea(_ area: Int?, ofSlot number: Int, of bundleID: String) {
         editSlots { if $0 == bundleID && $1.number == number { $1.area = area } }
+    }
+
+    mutating func setPages(_ pages: [String], ofSlot number: Int, of bundleID: String) {
+        editSlots { if $0 == bundleID && $1.number == number { $1.pages = pages.isEmpty ? nil : pages } }
     }
 
     func areas(in tab: TabID) -> [WindowID: Int] {
@@ -728,12 +734,12 @@ public struct Workspaces: Codable, Equatable {
     public var rules: [RuleRow] {
         let apps = Set(appRules.keys).union(floatingApps ?? []).union(slottedApps).union(titleRules.map(\.bundleID))
         return apps.sorted().flatMap { bundleID -> [RuleRow] in
-            func row(_ rule: AppRule, _ tab: TabID?, area: Int? = nil) -> RuleRow {
+            func row(_ rule: AppRule, _ tab: TabID?, area: Int? = nil, pages: [String] = []) -> RuleRow {
                 RuleRow(rule: rule, tab: tab, floats: floats(rule), switches: !stayPut.contains(bundleID),
-                        opensAfterRestart: opensAfterRestart(bundleID), area: area)
+                        opensAfterRestart: opensAfterRestart(bundleID), area: area, pages: pages)
             }
             let every = appRules[bundleID] != nil || floats(.all(bundleID)) ? [row(.all(bundleID), appRules[bundleID])] : []
-            return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab, area: $0.area) }
+            return every + slots(for: bundleID).map { row(.window(bundleID, number: $0.number), $0.tab, area: $0.area, pages: $0.pages ?? []) }
                 + titleRules.filter { $0.bundleID == bundleID }.map { row(.title(bundleID, contains: $0.contains), $0.tab, area: $0.area) }
         }
     }

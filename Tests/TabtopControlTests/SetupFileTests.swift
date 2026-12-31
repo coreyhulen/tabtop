@@ -139,6 +139,19 @@ final class SetupFileTests: AITestCase {
         XCTAssertEqual(host.desk.workspaces.appsToOpenAfterRestart, ["com.apple.mail"])
     }
 
+    func testWebPagesAreNotInTheFileAndAnImportKeepsThem() throws {
+        fill()
+        ok("app", "assign", "Chrome", "1", "--number", "7")
+        ok("app", "pages", "Chrome", "7", "example.com/secret")
+        let file = try text()
+        XCTAssertFalse(file.contains("secret"))
+        let elsewhere = file.replacingOccurrences(of: id(1).uuidString, with: UUID().uuidString)
+        for text in [file, elsewhere] {
+            ok("config", "import", text)
+            XCTAssertEqual(host.desk.workspaces.slots(for: "com.google.Chrome").first { $0.number == 7 }?.pages, ["https://example.com/secret"])
+        }
+    }
+
     func testFilesThatDoNotFitAreExplained() {
         for (file, words) in [("{\"version\":2,\"future\":1}", "newer Tabtop"), ("hello", "not a Tabtop setup file"), ("{\"version\":1,", "damaged"), ("{\"name\":\"x\"}", "not a Tabtop setup file")] {
             let before = host.desk.workspaces
