@@ -33,6 +33,7 @@ It comes with no warranty, and its author is not responsible for anything it doe
   Layout to pick one and drag its windows into place. On the desktop, drag a border to resize, and drag a window onto
   another to swap them.
 - **Apps open where you want them.** Give an app, or one of its windows, a tab of its own.
+  After your Mac restarts, Tabtop can open the ones you choose again.
 - **Floating windows.** Keep a window out of the layout when it should not be tiled.
 - **A way out.** Apps you have not assigned go to a tab called Other, where windows work as they always did. Quitting
   Tabtop puts every window back where it was.

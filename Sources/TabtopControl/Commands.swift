@@ -329,7 +329,7 @@ public enum Commands {
         },
     ]
 
-    private static let ruleColumns = ["appName", "kind", "number", "titleContains", "tabName", "areaName", "alwaysFloats", "switches"]
+    private static let ruleColumns = ["appName", "kind", "number", "titleContains", "tabName", "areaName", "alwaysFloats", "switches", "opensAfterRestart"]
     private static let number = Parameter.option("number", .number, "Only the rule for this window number.")
     private static let title = Parameter.option("title", .text, "Only the rule for this title text.")
     private static let areaHelp = "An area of the tab's layout: its name, such as left, right or top-left, its number, or any."
@@ -416,6 +416,16 @@ public enum Commands {
         },
         command("app switch", "Switch to an app's tab when it opens. Off makes it stay put.", [app, .argument("value", .switchedOn, "on or off.")], actions: [.switchToApp]) { call in
             try onRules(call, .switchToApp(try call.app(), call.isOn("value")), "Changed the rule.")
+        },
+        command("app open-after-restart", "Offer to open an app in its tab after the Mac restarts. The app needs a tab first.", [app, .argument("value", .switchedOn, "on or off.")],
+                actions: [.openAfterRestart]) { call in
+            let app = try call.app()
+            try call.act(.openAfterRestart(app, call.isOn("value")))
+            return Answer(result: call.rules, message: "\(call.host.appName(app)) \(call.isOn("value") ? "opens" : "does not open") after a restart.")
+        },
+        command("app open-chosen", "Open the apps that are set to open after a restart, each in its tab. Apps that are open already stay as they are.", actions: [.openChosenApps]) { call in
+            try call.act(.openChosenApps)
+            return Answer(result: .null, message: "Opening the apps you chose.")
         },
         command("app open", "Open an app in the current tab, as the picker in an empty tab does.", [app], actions: [.openApp]) { call in
             let app = try call.app()

@@ -121,6 +121,24 @@ final class SetupFileTests: AITestCase {
         XCTAssertEqual(host.desk.workspaces, before)
     }
 
+    func testAppsThatOpenAfterARestartAreInTheFileAndOlderFilesKeepThem() throws {
+        fill()
+        let without = try text()
+        XCTAssertEqual(code(run("app", "open-after-restart", "Finder", "on")), "refused")
+        ok("app", "open-after-restart", "Mail", "on")
+        XCTAssertEqual(ok("app", "list").array?.filter { $0["opensAfterRestart"] == true }.compactMap { $0["appName"]?.string }, ["Mail"])
+        let with = try text()
+        XCTAssertEqual(try SetupFile(without, for: host).summary.changes, [.init(what: "Apps that open after a restart", added: [], changed: [], removed: ["Mail"])])
+        ok("config", "import", without)
+        XCTAssertEqual(host.desk.workspaces.appsToOpenAfterRestart, [])
+        ok("config", "import", with)
+        XCTAssertEqual(host.desk.workspaces.appsToOpenAfterRestart, ["com.apple.mail"])
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(with.utf8)) as? [String: Any])
+        older["openAfterRestart"] = nil
+        ok("config", "import", String(decoding: try JSONSerialization.data(withJSONObject: older), as: UTF8.self))
+        XCTAssertEqual(host.desk.workspaces.appsToOpenAfterRestart, ["com.apple.mail"])
+    }
+
     func testFilesThatDoNotFitAreExplained() {
         for (file, words) in [("{\"version\":2,\"future\":1}", "newer Tabtop"), ("hello", "not a Tabtop setup file"), ("{\"version\":1,", "damaged"), ("{\"name\":\"x\"}", "not a Tabtop setup file")] {
             let before = host.desk.workspaces

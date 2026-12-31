@@ -72,6 +72,19 @@ struct LayoutSettings: View {
                     }
                 } header: { Text(model.state.displays.count > 1 ? display.name : "Tab Groups and Tabs") }
             }
+            if !model.appsWithATab.isEmpty {
+                Section {
+                    ForEach(model.appsWithATab) { row in
+                        let look = model.look(row.rule.bundleID)
+                        Toggle(isOn: Binding(get: { row.opensAfterRestart }, set: { model.act(.openAfterRestart(row.rule.bundleID, $0)) })) {
+                            Label { Text(look.name).lineLimit(1) } icon: { RowIcon(image: look.icon) }
+                        }
+                    }
+                } header: { Text("Open After a Restart") } footer: {
+                    SectionNote("When your Mac restarts, Tabtop asks once and then opens these apps in their tabs."
+                        + (model.login == .off ? " For that, turn on “Open Tabtop at login” in General." : ""))
+                }
+            }
             if !model.floatingEverywhere.isEmpty {
                 Section {
                     ForEach(model.floatingEverywhere) { rule in

@@ -779,6 +779,40 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(real.desk.workspaces.layout(of: model.tab).kind, .rows)
     }
 
+    func testOpeningAfterARestartIsChosenInTheMenuAndWithThePin() {
+        let real = RealDesk(desk(3, .thirds))
+        let model = model(on: real)
+        model.setOpensAfterRestart(1, true)
+        XCTAssertEqual(model.pinType(1), "1st window")
+        XCTAssertTrue(model.opensAfterRestart(1))
+        XCTAssertEqual(real.saves, 1)
+        model.undo()
+        XCTAssertFalse(model.opensAfterRestart(1))
+        XCTAssertNil(model.pinType(1))
+        model.pin(2, number: 1, opensAfterRestart: true)
+        XCTAssertEqual(real.saves, 2)
+        model.pin(3, title: "Spring", opensAfterRestart: true)
+        XCTAssertEqual(real.saves, 3)
+        XCTAssertEqual(Set(real.desk.workspaces.appsToOpenAfterRestart), ["Safari", "Calendar"])
+        XCTAssertTrue(model.rules.allSatisfy(\.opensAfterRestart))
+        model.setOpensAfterRestart(2, false)
+        XCTAssertEqual(real.desk.workspaces.appsToOpenAfterRestart, ["Calendar"])
+        XCTAssertEqual(model.pinType(2), "1st window")
+    }
+
+    func testAppsThatOpenAfterARestartAreMarked() throws {
+        for dark in [false, true] {
+            let model = model(desk(3, .grid))
+            for window in [WindowID(1), 3] { model.setOpensAfterRestart(window, true) }
+            model.add("Music", to: .area(4))
+            model.act(.openAfterRestart("Music", true))
+            model.add("Maps", to: .floating)
+            model.act(.openAfterRestart("Maps", true))
+            model.put(3, .shelf)
+            try picture(editor(model, dark: dark), "editor-restart-\(dark ? "dark" : "light")")
+        }
+    }
+
     func testTheDisplayPickerPreviewsTheOtherDisplay() throws {
         let real = RealDesk(desk(3, .largeLeft, displays: 2))
         let model = model(on: real)

@@ -396,6 +396,15 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(performed, [.applyConfig, .undoImport])
     }
 
+    func testEveryAppWithATabCanOpenAfterARestart() {
+        let box = box()
+        let model = model(box)
+        XCTAssertEqual(model.appsWithATab.map(\.rule.bundleID), ["com.google.Chrome", "iterm", "vm"])
+        model.act(.openAfterRestart("iterm", true))
+        XCTAssertEqual(model.appsWithATab.map(\.opensAfterRestart), [false, true, false])
+        XCTAssertEqual(box.desk.workspaces.appsToOpenAfterRestart, ["iterm"])
+    }
+
     func testTheFitCheckNoticesContentWiderThanItsWindow() {
         let root = NSView(frame: CGRect(x: 0, y: 0, width: 500, height: 400))
         root.addSubview(NSButton(frame: CGRect(x: 450, y: 10, width: 100, height: 20)))

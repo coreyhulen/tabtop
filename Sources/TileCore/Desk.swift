@@ -163,6 +163,8 @@ public struct Desk {
     private var expected: [String: (tab: TabID, until: TimeInterval)] = [:]
     private var corrections = Limiter<WindowID>(limit: 3, period: 10)
     private var settling: [Int32: Settling] = [:]
+    private var quietApps: Set<String> = []
+    private var quietLaunches: [Int32: TimeInterval] = [:]
     private var isStarting = true
     private var tiledInOther: Set<WindowID> = []
     private var shownTabs: Set<TabID> = []
@@ -183,6 +185,7 @@ public struct Desk {
     static let quietPeriod: TimeInterval = 1
     static let longestSettling: TimeInterval = 6
     static let launchPeriod: TimeInterval = 30
+    static let quietLaunchPeriod: TimeInterval = 60
 
     public init(displays: [DisplayArea], saved: SavedDesk? = nil, journal: Journal? = nil) {
         self.displays = displays
@@ -287,7 +290,15 @@ public struct Desk {
         return outcome
     }
 
+    mutating func openQuietly(_ apps: [String]) {
+        let open = Set(records.values.map(\.info.bundleID))
+        quietApps = Set(apps).subtracting(open)
+    }
+
+    private func isOpeningQuietly(_ pid: Int32, now: TimeInterval) -> Bool { quietLaunches[pid].map { now < $0 } ?? false }
+
     public mutating func appLaunched(pid: Int32, bundleID: String, now: TimeInterval) {
+        if quietApps.remove(bundleID) != nil { quietLaunches[pid] = now + Self.quietLaunchPeriod }
         guard !workspaces.slots(for: bundleID).isEmpty, ids(pid: pid).isEmpty else { return }
         settling[pid] = Settling(launched: now)
     }
@@ -416,7 +427,7 @@ public struct Desk {
             }
         }
 
-        switches = switches && (picked != nil || !workspaces.staysPut(info.bundleID, in: tab))
+        switches = switches && (picked != nil || !workspaces.staysPut(info.bundleID, in: tab) && !isOpeningQuietly(info.pid, now: now))
         let wasTiledInOther = tiledInOther.remove(info.id) != nil && workspaces.isOther(tab)
         if workspaces.isOther(tab) || info.isDialog { home = Fit.clearOfStrip(wasTiledInOther ? original : start, displays) }
         if !wasTiledInOther, let kept = memory?.saved.homes[setup], displayID(of: kept) == workspaces.strip(holding: tab)?.display {
@@ -1193,7 +1204,7 @@ public struct Desk {
         }
         workspaces.freeSlot(of: info.id)
         workspaces.assign(info.id, to: rule.tab)
-        if workspaces.staysPut(info.bundleID, in: rule.tab) {
+        if workspaces.staysPut(info.bundleID, in: rule.tab) || isOpeningQuietly(info.pid, now: now) {
             issuedFocus[info.id] = now + 1
         } else {
             workspaces.select(rule.tab)

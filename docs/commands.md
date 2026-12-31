@@ -91,6 +91,8 @@ Choose where apps open.
 - `tabtop app unassign <app> [--number <number>] [--title <title>]`: Remove an app's rule for all windows, or one rule with --number or --title.
 - `tabtop app always-float <app> <value> [--number <number>] [--title <title>]`: Always float an app's windows.
 - `tabtop app switch <app> <value>`: Switch to an app's tab when it opens. Off makes it stay put.
+- `tabtop app open-after-restart <app> <value>`: Offer to open an app in its tab after the Mac restarts. The app needs a tab first.
+- `tabtop app open-chosen`: Open the apps that are set to open after a restart, each in its tab. Apps that are open already stay as they are.
 - `tabtop app open <app>`: Open an app in the current tab, as the picker in an empty tab does.
 - `tabtop app installed [search]`: List the apps on this Mac that can be opened or assigned.
 
@@ -180,7 +182,7 @@ What AI apps can use. Several take an `operation`.
 - `edit_groups`: Make and change tab groups. Operations: `new`, `new_with_tab`, `add`, `remove`, `new_tab`, `rename`, `icon`, `select`, `move`, `send`, `ungroup`. Same as `tabtop group new`, `tabtop group new-with-tab`, `tabtop group add`, `tabtop group remove`, `tabtop group new-tab`, `tabtop group rename`, `tabtop group icon`, `tabtop group select`, `tabtop group move`, `tabtop group send`, `tabtop group ungroup`.
 - `edit_windows`: Move and arrange windows. Operations: `focus`, `swap`, `send`, `new_tab`, `float`, `tile`, `maximize`, `unmaximize`, `fill`, `unfill`, `frame`. Same as `tabtop window focus`, `tabtop window swap`, `tabtop window send`, `tabtop window new-tab`, `tabtop window float`, `tabtop window tile`, `tabtop window maximize`, `tabtop window unmaximize`, `tabtop window fill`, `tabtop window unfill`, `tabtop window frame`.
 - `edit_layout`: Change a tab's layout. Operations: `set`, `next`, `order`, `even`, `gap`, `widths`, `heights`, `new_windows`, `apply_defaults`. Same as `tabtop layout set`, `tabtop layout next`, `tabtop layout order`, `tabtop layout even`, `tabtop layout gap`, `tabtop layout widths`, `tabtop layout heights`, `tabtop layout new-windows`, `tabtop layout apply-defaults`.
-- `edit_app_rules`: Choose where apps open. Operations: `app_assign`, `app_assign_window`, `app_area`, `app_title_rule`, `app_always_float`, `app_switch`, `app_unassign`, `window_always_float`. Same as `tabtop app assign`, `tabtop app assign-window`, `tabtop app area`, `tabtop app title-rule`, `tabtop app always-float`, `tabtop app switch`, `tabtop app unassign`, `tabtop window always-float`.
+- `edit_app_rules`: Choose where apps open. Operations: `app_assign`, `app_assign_window`, `app_area`, `app_title_rule`, `app_always_float`, `app_switch`, `app_open_after_restart`, `app_unassign`, `window_always_float`. Same as `tabtop app assign`, `tabtop app assign-window`, `tabtop app area`, `tabtop app title-rule`, `tabtop app always-float`, `tabtop app switch`, `tabtop app open-after-restart`, `tabtop app unassign`, `tabtop window always-float`.
 - `show_desktop`: Show or hide the desktop. Operations: `show`, `hide`, `toggle`. Same as `tabtop desktop show`, `tabtop desktop hide`, `tabtop desktop toggle`.
 - `change_settings`: Change a setting. Same as `tabtop settings set`.
 - `change_shortcuts`: Change keyboard shortcuts. Operations: `set`, `clear`, `reset`. Same as `tabtop shortcuts set`, `tabtop shortcuts clear`, `tabtop shortcuts reset`.
@@ -188,7 +190,7 @@ What AI apps can use. Several take an `operation`.
 - `import_setup`: Replace the whole setup. Same as `tabtop config import`.
 - `undo_import`: Undo the last import. Same as `tabtop config undo-import`.
 - `undo_layout_edit`: Undo a change in the layout editor. Same as `tabtop layout undo`.
-- `open_things`: Open apps, Settings, the layout editor and links. Operations: `app_open`, `settings_open`, `settings_close`, `layout_edit`, `layout_close_editor`, `open_link`. Same as `tabtop app open`, `tabtop settings open`, `tabtop settings close`, `tabtop layout edit`, `tabtop layout close-editor`, `tabtop open-link`.
+- `open_things`: Open apps, Settings, the layout editor and links. Operations: `app_open`, `app_open_chosen`, `settings_open`, `settings_close`, `layout_edit`, `layout_close_editor`, `open_link`. Same as `tabtop app open`, `tabtop app open-chosen`, `tabtop settings open`, `tabtop settings close`, `tabtop layout edit`, `tabtop layout close-editor`, `tabtop open-link`.
 - `install_command`: Install the tabtop command. Same as `tabtop install-cli`.
 - `check_for_updates`: Check for a new Tabtop. Same as `tabtop update check`.
 - `install_update`: Update Tabtop. Same as `tabtop update install`.

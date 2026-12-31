@@ -100,6 +100,8 @@ public struct SetupFile {
             compare("App rules", table(rules(old)), table(rules(new)), (rules(old) + rules(new)).map(\.0), name: named),
             SetupSummary.Change(what: "Apps that do not switch to their tab", added: Set(new.staysPut ?? []).subtracting(old.staysPut ?? []).sorted().map(after.appName), changed: [],
                                 removed: Set(old.staysPut ?? []).subtracting(new.staysPut ?? []).sorted().map(after.appName)),
+            SetupSummary.Change(what: "Apps that open after a restart", added: Set(new.openAfterRestart ?? []).subtracting(old.openAfterRestart ?? []).sorted().map(after.appName), changed: [],
+                                removed: Set(old.openAfterRestart ?? []).subtracting(new.openAfterRestart ?? []).sorted().map(after.appName)),
             compare("Shortcuts", table(shortcuts(old)), table(shortcuts(new)), ShortcutAction.allCases.map(\.title), name: named),
             compare("Settings", table(settings(was)), table(settings(will)), SettingChange.Kind.allCases.map(\.title), name: named),
         ]
@@ -109,7 +111,7 @@ public struct SetupFile {
 
     private static func warnings(_ config: Config, _ text: String, _ host: ControlHost) -> [String] {
         var found: [String] = []
-        let apps = Set((config.rules ?? []).map(\.app) + (config.staysPut ?? []))
+        let apps = Set((config.rules ?? []).map(\.app) + (config.staysPut ?? []) + (config.openAfterRestart ?? []))
         let missing = apps.filter { !host.isInstalled($0) }.map(host.appName).sorted()
         if !missing.isEmpty { found.append("Not installed on this Mac: \(SetupSummary.listed(missing)). Their rules wait until you install them.") }
         let strips = host.desk.workspaces.strips

@@ -49,6 +49,7 @@ public struct Config: Codable, Equatable {
     public var groups: [Group]?
     public var rules: [Rule]?
     public var staysPut: [String]?
+    public var openAfterRestart: [String]?
 
     public static let gaps: ClosedRange<CGFloat> = 0...100
     static let windowNumbers = 1...999
@@ -142,6 +143,7 @@ extension Desk {
             return rule
         }
         config.staysPut = workspaces.stayPut.sorted()
+        config.openAfterRestart = workspaces.appsToOpenAfterRestart.sorted()
         return config
     }
 
@@ -261,6 +263,7 @@ extension Desk {
         } else if let staysPut = config.staysPut {
             workspaces.replaceStayPut(Set(staysPut))
         }
+        if let apps = config.openAfterRestart { workspaces.replaceRestartApps(Set(apps)) }
         for (window, record) in records where workspaces.windows[window] == nil {
             let info = record.info
             let home = workspaces.titleRule(for: info.bundleID, title: info.title)?.tab ?? workspaces.slot(of: window)?.slot.tab

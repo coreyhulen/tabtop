@@ -16,6 +16,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var settingsWindow: SettingsWindow?
     private var iconPicker: IconPicker?
     private var layoutEditor: LayoutEditor?
+    private var restartQuestion: RestartQuestion?
+    private let restarts = RestartCheck()
+    private static let timeForMacOSToReopenApps = 5.0
     private var isSwitchingPicker = false
     private var controlServer: ControlServer?
     private var controlFeed: ChangeFeed?
@@ -107,6 +110,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         self.manager = manager
         manager.onChange = { [weak self] in
             self?.updateStrips()
+            self?.updateRestartQuestion()
             self?.followUpdateSetting()
             self?.followNameSetting()
             if self?.controlServer?.isWatched == true { self?.controlFeed?.changed() }
@@ -116,7 +120,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         manager.onDrag = { [weak self] in self?.showDrag($0) }
         manager.isTypingInTabtop = { [weak self] in
             guard let self else { return false }
-            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true
+            return self.settingsWindow?.isKey == true || self.layoutEditor?.isKeyWindow == true || self.iconPicker?.isKeyWindow == true || self.restartQuestion?.isKeyWindow == true
         }
         manager.onSaveFailure = { [weak self] _ in self?.saveFailed = true }
         let hotKeys = HotKeys { [weak self] in self?.press($0) }
@@ -125,6 +129,39 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         placeStrips()
         manager.start()
         followUpdateSetting()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeForMacOSToReopenApps) { [weak self] in self?.askAfterRestart() }
+    }
+
+    private func chosenAppsToOpen() -> [String] {
+        (manager?.desk.workspaces.appsToOpenAfterRestart ?? []).filter { NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty && isInstalled($0) }
+    }
+
+    private func restartApps() -> [RestartApp] {
+        guard let workspaces = manager?.desk.workspaces else { return [] }
+        return chosenAppsToOpen().map { app in
+            let found = look(of: app)
+            let tabs = workspaces.strips.flatMap(\.tabs).filter { $0.hasOwnName && workspaces.assignedApps(to: $0.id).contains(app) }
+            return RestartApp(id: app, name: found.name, icon: found.icon, tabs: tabs.map(\.name).joined(separator: ", "))
+        }
+    }
+
+    private func askAfterRestart() {
+        guard manager != nil, restarts.isFirstSinceRestart(), case let apps = restartApps(), !apps.isEmpty else { return }
+        let question = RestartQuestion(apps: apps, open: { [weak self] in self?.perform(.openChosenApps) }) { [weak self] in
+            guard let self else { return }
+            let closed = self.restartQuestion
+            self.restartQuestion = nil
+            DispatchQueue.main.async { withExtendedLifetime(closed) {} }
+            self.giveFocusBack()
+        }
+        restartQuestion = question
+        question.show(on: manager?.desk.workspaces.focusedStrip.flatMap { screen(for: $0.display) })
+        windowHider.hideShownWindows()
+    }
+
+    private func updateRestartQuestion() {
+        guard let restartQuestion else { return }
+        restartQuestion.update(restartApps())
     }
 
     private func followNameSetting() {
@@ -265,6 +302,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .openApp(let bundleID):
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw ActionError.refused("That app is not installed.") }
             manager.pick(bundleID: bundleID) { Outside.launch(url) }
+        case .openChosenApps:
+            let apps = chosenAppsToOpen()
+            if apps.isEmpty, !manager.desk.workspaces.appsToOpenAfterRestart.isEmpty { throw ActionError.refused("The apps you chose are open already or not installed.") }
+            try manager.perform(action, focusing: .never)
+            apps.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.forEach { Outside.launch($0, activates: false) }
         case .undoAI(let steps, let force): try aiChanges.undo(steps, on: self, force: force)
         case .undoImport(let force): try imports.undo(on: self, force: force)
         default:
@@ -389,6 +431,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if controlServer?.isWatched == true { controlFeed?.changed() }
         settingsWindow?.close()
         layoutEditor?.close()
+        restartQuestion?.close()
         iconPicker?.close()
         hotKeys = nil
         shortcutFlash.end()
