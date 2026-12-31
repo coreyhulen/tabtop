@@ -329,7 +329,7 @@ public enum Commands {
         },
     ]
 
-    private static let ruleColumns = ["appName", "kind", "number", "titleContains", "tabName", "areaName", "alwaysFloats", "switches", "opensAfterRestart"]
+    private static let ruleColumns = ["appName", "kind", "number", "titleContains", "tabName", "areaName", "alwaysFloats", "switches", "opensAfterRestart", "pages"]
     private static let number = Parameter.option("number", .number, "Only the rule for this window number.")
     private static let title = Parameter.option("title", .text, "Only the rule for this title text.")
     private static let areaHelp = "An area of the tab's layout: its name, such as left, right or top-left, its number, or any."
@@ -422,6 +422,15 @@ public enum Commands {
             let app = try call.app()
             try call.act(.openAfterRestart(app, call.isOn("value")))
             return Answer(result: call.rules, message: "\(call.host.appName(app)) \(call.isOn("value") ? "opens" : "does not open") after a restart.")
+        },
+        command("app pages", "Choose the web pages that one numbered window of Google Chrome opens with after a restart. They replace those chosen before.", [
+            app, .argument("number", .number, "Which window, counted in the order they open. It needs a tab first."),
+            .argument("page", .text, "Web addresses, up to 20.", isRequired: false, repeats: true), .flag("clear", "Open an empty window again."),
+        ], actions: [.setPages]) { call in
+            let (app, number, pages) = (try call.app(), try call.whole("number")!, call.arguments["page"] ?? [])
+            guard call.has("clear") != call.has("page") else { throw ControlError.usage("Give the web addresses, or --clear.") }
+            return try onRules(call, .setPages(app, number: number, pages),
+                               pages.isEmpty ? "\(call.host.appName(app)), window \(number), opens without pages." : "\(call.host.appName(app)), window \(number), opens with \(pages.count == 1 ? "1 web page" : "\(pages.count) web pages") after a restart.")
         },
         command("app open-chosen", "Open the apps that are set to open after a restart, each in its tab, with a new window for each numbered window that does not come back. Apps that are open already stay as they are.", actions: [.openChosenApps]) { call in
             try call.act(.openChosenApps())

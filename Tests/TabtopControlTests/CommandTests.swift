@@ -102,7 +102,7 @@ final class CoverageTests: ControlTestCase {
         ["app", "assign", "Chrome", "2", "--number", "2", "--area", "right"], ["app", "area", "Chrome", "right", "--number", "1"],
         ["app", "assign-window", "Mail", "2", "--area", "left"], ["app", "assign-window", "Mail", "2", "--window", "3"], ["app", "assign-window", "Mail", "2", "--window", "3", "--number", "2"],
         ["app", "title-rule", "Mail", "Inbox", "2", "--area", "left"], ["app", "unassign", "Chrome"],
-        ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open-after-restart", "Chrome", "on"], ["app", "open-chosen"], ["app", "open", "Mail"],
+        ["app", "unassign", "Chrome", "--number", "1"], ["app", "always-float", "Mail", "on"], ["app", "switch", "Mail", "off"], ["app", "open-after-restart", "Chrome", "on"], ["app", "pages", "Chrome", "1", "https://example.com", "example.org"], ["app", "open-chosen"], ["app", "open", "Mail"],
         ["desktop", "show"], ["desktop", "hide"], ["desktop", "toggle", "2"],
         ["settings", "set", "flash-shortcuts", "off"], ["settings", "set", "hide-names-from-viewers", "off"], ["settings", "set", "include-pre-releases", "on"], ["settings", "set", "open-at-login", "on"], ["settings", "open"],
         ["shortcuts", "set", "newTab", "ctrl+cmd+y"], ["shortcuts", "clear", "newTab"], ["shortcuts", "reset"], ["quit"], ["settings", "open", "layout"], ["settings", "close"],
@@ -152,6 +152,22 @@ final class CoverageTests: ControlTestCase {
             let hidden = (seen[command.name] ?? []).subtracting(command.actions)
             XCTAssertTrue(hidden.isEmpty || ["tab reopen", "config import"].contains(command.name), "\(command.name) also does \(hidden)")
         }
+    }
+
+    func testTheCommandSetsShowsAndClearsPages() {
+        ok("app", "assign", "Chrome", "1", "--number", "2")
+        func pages() -> JSONValue? { ok("app", "list").array?.first { $0["number"]?.number == 2 }?["pages"] }
+        XCTAssertEqual(pages(), .null)
+        ok("app", "pages", "Chrome", "2", "example.com/a?b=c", "http://localhost:3000")
+        XCTAssertEqual(pages(), ["https://example.com/a?b=c", "http://localhost:3000"])
+        XCTAssertEqual(code(run("app", "pages", "Chrome", "2")), "usage")
+        XCTAssertEqual(code(run("app", "pages", "Chrome", "2", "example.com", "--clear")), "usage")
+        for refused in [["Chrome", "3", "example.com"], ["Mail", "1", "example.com"], ["Chrome", "2", "file:///etc/hosts"]] {
+            XCTAssertEqual(code(run("app", "pages", refused[0], refused[1], refused[2])), "refused", "\(refused)")
+        }
+        XCTAssertEqual(pages()?.array?.count, 2)
+        ok("app", "pages", "Chrome", "2", "--clear")
+        XCTAssertEqual(pages(), .null)
     }
 
     private func respond(_ words: [String]) throws -> Response {

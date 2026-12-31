@@ -310,6 +310,7 @@ public struct Call {
                 "area": row.area.map { JSONValue($0) } ?? .null, "areaName": JSONValue(areaName(row)),
                 "titleContains": title, "tab": JSONValue(row.tab?.uuidString), "tabName": row.tab.map { .string(name(of: $0)) } ?? .null,
                 "alwaysFloats": .bool(row.floats), "switches": .bool(row.switches), "opensAfterRestart": .bool(row.opensAfterRestart),
+                "pages": row.pages.isEmpty ? .null : .array(row.pages.map(JSONValue.string)),
             ])
         })
     }

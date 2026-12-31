@@ -22,7 +22,7 @@ enum AIText {
         switch value {
         case .string(let text): return .string(clean(text, longest: longest))
         case .array(let values): return .array(values.map { clean($0, longest: longest) })
-        case .object(let fields): return .object(Dictionary(fields.map { (clean($0.key), clean($0.value, longest: longest)) }) { $1 })
+        case .object(let fields): return .object(Dictionary(fields.map { (clean($0.key), clean($0.value, longest: $0.key == "pages" ? Command.longestText : longest)) }) { $1 })
         default: return value
         }
     }
@@ -74,6 +74,7 @@ struct AIState {
         if parts.contains(.rules) { state["rules"] = .array((call.rules.array ?? []).map { rule in
             var fields = rule.fields ?? [:]
             fields["staysPut"] = .bool(fields.removeValue(forKey: "switches") == false)
+            if !call.workspaces.settings.sharesTitlesWithAI, let pages = fields.removeValue(forKey: "pages") { fields["hasPages"] = .bool(pages != .null) }
             return trimmed(fields)
         }) }
         if parts.contains(.settings) { state["settings"] = .object(Dictionary(uniqueKeysWithValues: Call.settingNames.map { ($0, .string(call.setting($0).value)) })) }

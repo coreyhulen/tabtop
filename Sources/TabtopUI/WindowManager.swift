@@ -23,6 +23,7 @@ final class Session {
     var titleRead: DispatchWorkItem?
     var refill: WindowRefill?
     var refillCheck: DispatchWorkItem?
+    var extraLaunches = ExtraLaunches()
     lazy var icon = app.icon
 
     init(_ app: NSRunningApplication) {
@@ -40,6 +41,7 @@ final class WindowManager {
     var onDisplaysChanged: () -> Void = {}
     var onDrag: (WindowDrag?) -> Void = { _ in }
     var isTypingInTabtop: () -> Bool = { false }
+    var openPages: (URL, [String], @escaping (Int32?) -> Void) -> Void = { $2(nil) }
 
     private(set) var fullScreenDisplays: Set<DisplayID> = []
     private var checkedFullScreen: Set<WindowID> = []
@@ -61,6 +63,7 @@ final class WindowManager {
     private var appsThatStealFocus: Set<String> = []
     private static let desktopClickPeriod = 0.5
     private static let newWindowPatience = 2.0
+    private static let extraLaunchPeriod = 1.0
 
     init(store: StateStore) {
         self.store = store
@@ -169,7 +172,8 @@ final class WindowManager {
     private func addSession(_ app: NSRunningApplication, arrival: Desk.Arrival) {
         let pid = app.processIdentifier
         guard isRunning, sessions[pid] == nil, pid != getpid(), pid > 0, !app.isTerminated,
-              app.activationPolicy == .regular else { return }
+              app.activationPolicy == .regular,
+              !sessions.values.contains(where: { $0.bundleID == app.bundleIdentifier && $0.extraLaunches.isExtra(pid) }) else { return }
         let session = Session(app)
         sessions[pid] = session
         if arrival == .opened || app.launchDate.map({ Date().timeIntervalSince($0) < 10 }) ?? false {
@@ -503,7 +507,7 @@ final class WindowManager {
 
     private func openMissingWindows(of session: Session) {
         session.refillCheck?.cancel()
-        guard isCurrent(session), let step = session.refill?.next(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now) else { return }
+        guard isCurrent(session), !session.extraLaunches.isWaiting, let step = session.refill?.next(missing: desk.missingWindows(pid: session.worker.pid, now: now), now: now) else { return }
         switch step {
         case .done: break
         case .wait(let delay):
@@ -513,12 +517,25 @@ final class WindowManager {
             session.refillCheck = check
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
         case .open:
+            let pages = desk.pagesOfNextWindow(of: session.bundleID)
+            if !pages.isEmpty, let url = session.app.bundleURL { return open(pages, with: url, in: session) }
             session.worker.submit { [weak self] in
                 let opened = session.worker.openNewWindow()
                 DispatchQueue.main.async {
                     if !opened { session.refill?.stop() }
                     self?.openMissingWindows(of: session)
                 }
+            }
+        }
+    }
+
+    private func open(_ pages: [String], with url: URL, in session: Session) {
+        session.extraLaunches.started()
+        openPages(url, pages) { [weak self] pid in
+            session.extraLaunches.launched(pid)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.extraLaunchPeriod) {
+                session.extraLaunches.finished()
+                self?.openMissingWindows(of: session)
             }
         }
     }

@@ -87,6 +87,8 @@ final class SettingsModel: ObservableObject {
     private(set) var stepsToForce = 0
     @Published var recording: ShortcutAction?
     @Published var shortcutProblem: String?
+    @Published private(set) var typedPages: [Int: String] = [:]
+    @Published private(set) var pagesProblems: [Int: String] = [:]
     @Published var hasAccess: Bool
 
     struct WaitingImport: Identifiable {
@@ -211,6 +213,34 @@ final class SettingsModel: ObservableObject {
     func setting<Value>(_ path: KeyPath<Preferences, Value>, _ change: @escaping (Value) -> SettingChange) -> Binding<Value> {
         Binding(get: { self.state.settings[keyPath: path] }, set: { self.act(.change(change($0))) })
     }
+
+    struct PagesRow: Identifiable, Equatable {
+        let id: Int
+        let tabName: String
+        let pages: [String]
+    }
+
+    var showsPages: Bool { appsWithATab.contains { $0.rule.bundleID == WebPages.app } }
+
+    var windowsWithPages: [PagesRow] {
+        let tabs = state.displays.flatMap(\.tabs)
+        return state.rules.compactMap { row -> PagesRow? in
+            guard case .window(WebPages.app, let number) = row.rule else { return nil }
+            return PagesRow(id: number, tabName: tabs.first { $0.id == row.tab }?.name ?? "", pages: row.pages)
+        }
+    }
+
+    func pagesText(_ row: PagesRow) -> Binding<String> {
+        Binding(get: { self.typedPages[row.id] ?? row.pages.joined(separator: " ") }, set: { self.typedPages[row.id] = $0 })
+    }
+
+    func savePages(_ number: Int) {
+        guard let typed = typedPages[number] else { return }
+        pagesProblems[number] = problem(with: .setPages(WebPages.app, number: number, WebPages.words(in: typed)))
+        if pagesProblems[number] == nil { typedPages[number] = nil }
+    }
+
+    func saveTypedPages() { typedPages.keys.sorted().forEach(savePages) }
 
     var floatingEverywhere: [RuleRow] { state.rules.filter { $0.tab == nil } }
 
