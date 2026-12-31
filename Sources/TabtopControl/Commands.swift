@@ -424,7 +424,7 @@ public enum Commands {
             return Answer(result: call.rules, message: "\(call.host.appName(app)) \(call.isOn("value") ? "opens" : "does not open") after a restart.")
         },
         command("app open-chosen", "Open the apps that are set to open after a restart, each in its tab. Apps that are open already stay as they are.", actions: [.openChosenApps]) { call in
-            try call.act(.openChosenApps)
+            try call.act(.openChosenApps())
             return Answer(result: .null, message: "Opening the apps you chose.")
         },
         command("app open", "Open an app in the current tab, as the picker in an empty tab does.", [app], actions: [.openApp]) { call in

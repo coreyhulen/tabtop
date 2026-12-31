@@ -49,7 +49,7 @@ public enum Action: Equatable {
     case showDesktop(DisplayID, Bool)
     case change(SettingChange), setShortcut(ShortcutAction, Shortcut), clearShortcut(ShortcutAction), resetShortcuts
     case applyConfig(Config)
-    case openAtLogin(Bool), openApp(String), openChosenApps, openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
+    case openAtLogin(Bool), openApp(String), openChosenApps(only: [String]? = nil), openSettings(SettingsSection?), closeSettings, openLayoutEditor(TabID), closeLayoutEditor, undoLayoutEdit, openLink(AppLink), installCommand
     case checkForUpdates, installUpdate
     case undoAI(steps: Int, force: Bool), undoImport(force: Bool), quit
 
@@ -440,9 +440,9 @@ extension Desk {
         case .openAfterRestart(let bundleID, let value):
             try need(!value || workspaces.rules.contains { $0.rule.bundleID == bundleID && $0.tab != nil }, "Choose a tab for that app first, so that Tabtop knows where it opens.")
             workspaces.setOpensAfterRestart(bundleID, value)
-        case .openChosenApps:
+        case .openChosenApps(let closed):
             try need(!workspaces.appsToOpenAfterRestart.isEmpty, "No app is set to open after a restart.")
-            openQuietly(workspaces.appsToOpenAfterRestart)
+            openQuietly(workspaces.appsToOpenAfterRestart.filter { closed?.contains($0) ?? true })
         case .showDesktop(let display, let value):
             try needDisplay(display)
             workspaces.setDesktop(value, on: display)

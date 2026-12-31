@@ -147,7 +147,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     private func askAfterRestart() {
         guard manager != nil, restarts.isFirstSinceRestart(), case let apps = restartApps(), !apps.isEmpty else { return }
-        let question = RestartQuestion(apps: apps, open: { [weak self] in self?.perform(.openChosenApps) }) { [weak self] in
+        let question = RestartQuestion(apps: apps, open: { [weak self] in self?.perform(.openChosenApps()) }) { [weak self] in
             guard let self else { return }
             let closed = self.restartQuestion
             self.restartQuestion = nil
@@ -305,7 +305,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         case .openChosenApps:
             let apps = chosenAppsToOpen()
             if apps.isEmpty, !manager.desk.workspaces.appsToOpenAfterRestart.isEmpty { throw ActionError.refused("The apps you chose are open already or not installed.") }
-            try manager.perform(action, focusing: .never)
+            try manager.perform(.openChosenApps(only: apps), focusing: .never)
             apps.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.forEach { Outside.launch($0, activates: false) }
         case .undoAI(let steps, let force): try aiChanges.undo(steps, on: self, force: force)
         case .undoImport(let force): try imports.undo(on: self, force: force)

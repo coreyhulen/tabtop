@@ -10,7 +10,7 @@ final class RestartAppsTests: PlacementTestCase {
         let (_, start, first, second) = twoTabs()
         var desk = start
         XCTAssertThrowsError(try choose("mail", &desk))
-        XCTAssertThrowsError(try desk.perform(.openChosenApps))
+        XCTAssertThrowsError(try desk.perform(.openChosenApps()))
         try desk.perform(.floatRule(.all("mail"), true))
         XCTAssertThrowsError(try choose("mail", &desk))
         try desk.perform(.assignApp("mail", to: second))
@@ -48,7 +48,7 @@ final class RestartAppsTests: PlacementTestCase {
             var desk = start
             try desk.perform(.assignApp("mail", to: second))
             try choose("mail", &desk)
-            if opensQuietly { try desk.perform(.openChosenApps) }
+            if opensQuietly { try desk.perform(.openChosenApps()) }
             mac.add(9, "mail", small)
             desk.appLaunched(pid: mac.owners[9]!.pid, bundleID: "mail", now: 9)
             _ = observe(&desk, mac, .opened, now: 12)
@@ -62,12 +62,26 @@ final class RestartAppsTests: PlacementTestCase {
         }
     }
 
+    func testAnAppThatRunsWithoutAWindowIsNotTreatedAsOpenedAgain() throws {
+        let (mac, start, _, second) = twoTabs()
+        var desk = start
+        try desk.perform(.assignApp("mail", to: second))
+        try desk.perform(.assignApp("web", to: second))
+        try choose("mail", &desk)
+        try choose("web", &desk)
+        try desk.perform(.openChosenApps(only: ["web"]))
+        mac.add(9, "mail", small)
+        desk.appLaunched(pid: mac.owners[9]!.pid, bundleID: "mail", now: 9)
+        _ = observe(&desk, mac, .opened, now: 10)
+        XCTAssertEqual(desk.workspaces.strips[0].activeID, second)
+    }
+
     func testOpeningAnAppByHandAfterItWasOpenAlreadyStillSwitches() throws {
         let (mac, start, first, second) = twoTabs()
         var desk = start
         try desk.perform(.assignApp("b", to: second))
         try choose("b", &desk)
-        try desk.perform(.openChosenApps)
+        try desk.perform(.openChosenApps())
         XCTAssertEqual(desk.workspaces.strips[0].activeID, first)
         desk.appLaunched(pid: mac.owners[2]!.pid, bundleID: "b", now: 9)
         launch(9, "b", mac, &desk)
