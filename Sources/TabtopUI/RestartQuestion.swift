@@ -46,10 +46,10 @@ struct RestartView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Open your apps again?").font(.headline)
-            Text("Your Mac restarted. These apps open in the tabs you chose for them.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(model.apps.count == 1 ? "Open your app again?" : "Open your apps again?").font(.headline)
+            Text(model.apps.count == 1 ? "Your Mac restarted. This app opens in the tab you chose for it." : "Your Mac restarted. These apps open in the tabs you chose for them.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
-                VStack(spacing: 0) { ForEach(model.apps, content: row) }
+                VStack(spacing: 0) { ForEach(model.apps, content: row) }.padding(.trailing, model.apps.count > Self.mostRows ? 12 : 0)
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: CGFloat(min(model.apps.count, Self.mostRows)) * Self.rowHeight)
